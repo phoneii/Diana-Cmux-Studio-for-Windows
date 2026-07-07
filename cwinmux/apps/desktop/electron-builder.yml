@@ -1,0 +1,34 @@
+appId: com.cwinmux.app
+productName: cwinmux
+copyright: cwinmux contributors (GPL-3.0-or-later)
+
+# node-pty prebuilds are fetched/staged by scripts/build-win.mjs, not rebuilt
+# from source at package time.
+npmRebuild: false
+
+directories:
+  # Artifacts land at the repo-root cwinmux/dist so \\wsl$ pickup matches PLAN.
+  output: ../../dist
+  buildResources: build
+
+# Only the built output ships; sources and dev deps are excluded.
+files:
+  - dist/main/**
+  - dist/preload/**
+  - dist/renderer/**
+  - package.json
+
+# node-pty's native .node must stay outside the asar so it can be dlopen'd.
+asarUnpack:
+  - "**/node_modules/node-pty/**"
+
+# Placeholder for M1+ (shell-integration scripts, terminfo, bundled themes,
+# app icon). Populated as those packages land.
+extraResources: []
+
+win:
+  target:
+    - zip
+    - dir
+  # x64 first; arm64 is a later target.
+  # icon is added with app icon/identity work in M0 workstream B.
