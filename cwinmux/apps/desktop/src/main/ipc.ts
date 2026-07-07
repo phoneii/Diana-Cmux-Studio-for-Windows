@@ -1,29 +1,49 @@
 /**
- * Terminal IPC: wires renderer <-> SessionHost.
+ * Terminal IPC: wires renderer <-> SessionHost, plus the M1 surfaces —
+ * OSC event routing, shell-integration spawn injection, theme delivery, and
+ * web-link opening.
  *
  * Output batching: PTYs can emit many small chunks per frame. We coalesce
  * per-surface output and flush on a ~4ms timer so we send at most one
  * `term:data` IPC message per surface per flush window, keeping the IPC
  * message count (and renderer wakeups) sane under heavy output.
  *
+ * OSC parsing sits on the same onData hot path but BEFORE batching and is
+ * observe-only: one OscEventParser per surface (inside OscEventHub), the raw
+ * stream is forwarded to the renderer unmodified.
+ *
  * The keystroke path is intentionally thin: renderer write -> ipcMain.on ->
  * host.write, with no buffering or state store in between.
  */
-import { ipcMain, type BrowserWindow } from "electron";
+import { ipcMain, shell, type BrowserWindow } from "electron";
 import type { SessionEvents, SpawnSpec, SurfaceId } from "../../../../packages/pty/src/session-host";
 import { Channels, type RendererSpawnSpec, type SpawnResult } from "../shared/ipc";
 import { loadSessionHost, type LoadedHost } from "./session-host-loader";
 import { resolveCommand } from "./shell-resolver";
+import { integrationFor } from "./shell-integration";
+import { OscEventHub } from "./osc-events";
+import { ThemeService } from "./theme";
 
 const FLUSH_MS = 4;
 
-export async function registerTerminalIpc(win: BrowserWindow): Promise<LoadedHost> {
+export interface RegisteredIpc extends LoadedHost {
+  oscHub: OscEventHub;
+  theme: ThemeService;
+}
+
+export async function registerTerminalIpc(win: BrowserWindow): Promise<RegisteredIpc> {
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
 
   const send = (channel: string, payload: unknown): void => {
     if (win.isDestroyed() || win.webContents.isDestroyed()) return;
     win.webContents.send(channel, payload);
   };
+
+  // M1: per-surface OSC event extraction + routing (title/prompt-mark/notification).
+  const oscHub = new OscEventHub(send);
+
+  // M1: theme engine — resolve once, push again whenever the OS scheme flips.
+  const theme = new ThemeService((payload) => send(Channels.theme, payload));
 
   const flush = (surfaceId: SurfaceId): void => {
     const buf = pending.get(surfaceId);
@@ -40,6 +60,8 @@ export async function registerTerminalIpc(win: BrowserWindow): Promise<LoadedHos
 
   const events: SessionEvents = {
     onData(surfaceId, data) {
+      // OSC extraction first (pre-batching, observe-only; stream unmodified).
+      oscHub.feed(surfaceId, data);
       let buf = pending.get(surfaceId);
       if (!buf) {
         buf = { chunks: [], timer: null };
@@ -51,6 +73,7 @@ export async function registerTerminalIpc(win: BrowserWindow): Promise<LoadedHos
     onExit(surfaceId, exitCode) {
       flush(surfaceId); // drain buffered output before signalling exit
       pending.delete(surfaceId);
+      oscHub.detach(surfaceId);
       send(Channels.exit, { surfaceId, exitCode });
     },
   };
@@ -59,9 +82,37 @@ export async function registerTerminalIpc(win: BrowserWindow): Promise<LoadedHos
   const { host } = loaded;
 
   ipcMain.handle(Channels.spawn, async (_e, spec: RendererSpawnSpec): Promise<SpawnResult> => {
-    const command = resolveCommand(spec.shell);
-    const full: SpawnSpec = { ...spec, command };
-    return host.spawn(full);
+    const posixCwd = spec.cwd && spec.cwd.startsWith("/") ? spec.cwd : undefined;
+    const resolveOpts: { distro?: string; posixCwd?: string } = {};
+    if (spec.distro !== undefined) resolveOpts.distro = spec.distro;
+    if (posixCwd !== undefined) resolveOpts.posixCwd = posixCwd;
+    const resolved = resolveCommand(spec.shell, resolveOpts);
+
+    // Shell integration: swap in the injection argv + env when this shell has
+    // an OSC 133 integration (bash/zsh/pwsh) and the user hasn't opted out
+    // (CWINMUX_SHELL_INTEGRATION=0). The injection argv is complete — it
+    // replaces the default interactive argv rather than appending to it.
+    const integration = integrationFor(resolved.file);
+    const args = integration ? integration.extraArgs : resolved.args;
+
+    const full: SpawnSpec = {
+      surfaceId: spec.surfaceId,
+      shell: resolved.kind,
+      cols: spec.cols,
+      rows: spec.rows,
+      command: { file: resolved.file, args },
+    };
+    if (spec.cwd !== undefined) full.cwd = spec.cwd;
+    if (spec.distro !== undefined) full.distro = spec.distro;
+    if (integration) full.env = integration.extraEnv;
+
+    oscHub.attach(spec.surfaceId);
+    try {
+      return await host.spawn(full);
+    } catch (err) {
+      oscHub.detach(spec.surfaceId);
+      throw err;
+    }
   });
 
   ipcMain.on(Channels.write, (_e, surfaceId: SurfaceId, data: string) => {
@@ -76,5 +127,28 @@ export async function registerTerminalIpc(win: BrowserWindow): Promise<LoadedHos
     void host.kill(surfaceId);
   });
 
-  return loaded;
+  // M1: bounded per-surface OSC event log (renderer test hook / e2e).
+  ipcMain.handle(Channels.getOscEvents, (_e, surfaceId: SurfaceId) =>
+    oscHub.getEvents(surfaceId),
+  );
+
+  // M1: current resolved theme for late-mounting renderers.
+  ipcMain.handle(Channels.getTheme, () => theme.current());
+
+  // M1: web-links addon → OS browser. http(s) only; anything else is dropped.
+  ipcMain.on(Channels.openExternal, (_e, url: string) => {
+    if (typeof url !== "string") return;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+    void shell.openExternal(url).catch((err) => {
+      console.warn(`[cwinmux] openExternal failed for ${url}:`, err);
+    });
+  });
+
+  return { ...loaded, oscHub, theme };
 }

@@ -7,11 +7,16 @@ import { app, BrowserWindow } from "electron";
 import { join } from "node:path";
 import { createMainWindow } from "./window";
 import { registerTerminalIpc } from "./ipc";
+import { initShellIntegration } from "./shell-integration";
 
 // Single window for M0; multi-window arrives in M8.
 let mainWindow: BrowserWindow | null = null;
 
 async function start(): Promise<void> {
+  // M1: materialize the OSC 133 shell-integration scripts once per app run
+  // (userData/shell-integration, versioned; no-op when already current).
+  initShellIntegration();
+
   mainWindow = createMainWindow();
   await registerTerminalIpc(mainWindow);
 

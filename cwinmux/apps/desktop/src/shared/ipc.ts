@@ -3,11 +3,21 @@
  *
  * Channel names and payload shapes live here so all three processes agree on
  * one definition. Terminal domain types (SurfaceId, SpawnSpec, ShellKind) come
- * from the stable SessionHost contract in packages/pty.
+ * from the stable SessionHost contract in packages/pty; OSC event and theme
+ * shapes come from @cwinmux/osc and @cwinmux/ghostty-theme (type-only imports,
+ * erased at build — no node code leaks into the preload/renderer bundles).
  */
-import type { SpawnSpec, SurfaceId } from "../../../../packages/pty/src/session-host";
+import type { SpawnSpec, ShellKind, SurfaceId } from "../../../../packages/pty/src/session-host";
+import type {
+  OscTerminalEvent,
+  OscNotificationSource,
+  PromptMark,
+} from "@cwinmux/osc";
+import type { Appearance, XtermTheme } from "@cwinmux/ghostty-theme";
 
-export type { SurfaceId };
+export type { SurfaceId, ShellKind };
+export type { OscTerminalEvent, OscNotificationSource, PromptMark };
+export type { Appearance, XtermTheme };
 
 /** Channel identifiers. Keep them namespaced (`term:`) for the growing surface. */
 export const Channels = {
@@ -17,17 +27,32 @@ export const Channels = {
   kill: "term:kill",
   data: "term:data",
   exit: "term:exit",
+  // M1: OSC-derived terminal events (observe-only, routed from main).
+  title: "term:title",
+  promptMark: "term:prompt-mark",
+  notification: "term:notification",
+  getOscEvents: "term:get-osc-events",
+  // M1: open a web link discovered by the web-links addon in the OS browser.
+  openExternal: "term:open-external",
+  // M1: theme engine — main resolves appearance, renderer applies it.
+  theme: "term:theme",
+  getTheme: "term:get-theme",
 } as const;
 
 /**
- * What the renderer supplies when spawning a surface. The renderer owns the
- * SurfaceId and picks a ShellKind; the main process resolves the concrete
- * executable (the full Store-alias/WSL resolver lands in M1).
+ * A shell request from the renderer. `"auto"` means "let main pick the platform
+ * default" (win32: resolved default shell — pwsh 7 → 5.1 → cmd; linux: posix).
  */
-export type RendererSpawnSpec = Pick<
-  SpawnSpec,
-  "surfaceId" | "shell" | "cols" | "rows" | "cwd"
->;
+export type ShellRequest = ShellKind | "auto";
+
+/**
+ * What the renderer supplies when spawning a surface. The renderer owns the
+ * SurfaceId and names a shell (usually `"auto"`); the main process resolves the
+ * concrete executable (Store-alias-safe) and applies shell-integration args/env.
+ */
+export type RendererSpawnSpec = Pick<SpawnSpec, "surfaceId" | "cols" | "rows" | "cwd" | "distro"> & {
+  shell: ShellRequest;
+};
 
 export interface SpawnResult {
   pid: number;
@@ -45,6 +70,41 @@ export interface TermExitEvent {
   exitCode: number;
 }
 
+/** main -> renderer window/tab title change (OSC 0/2), throttled in main. */
+export interface TermTitleEvent {
+  surfaceId: SurfaceId;
+  title: string;
+}
+
+/** main -> renderer FinalTerm prompt/command mark (OSC 133). */
+export interface TermPromptMarkEvent {
+  surfaceId: SurfaceId;
+  mark: PromptMark;
+  exitCode?: number;
+}
+
+/** main -> renderer desktop notification (OSC 9/777/99). */
+export interface TermNotificationEvent {
+  surfaceId: SurfaceId;
+  source: OscNotificationSource;
+  title: string | null;
+  body: string;
+}
+
+/** A stored OSC terminal event with a capture timestamp (test hook). */
+export type StoredOscEvent = OscTerminalEvent & { ts: number };
+
+/**
+ * Resolved appearance payload sent to the renderer. Main computes the xterm
+ * ITheme and CSS custom properties (the ghostty-theme package touches node:fs,
+ * so it never runs in the sandboxed renderer) and ships plain objects.
+ */
+export interface ThemePayload {
+  appearance: Appearance;
+  xtermTheme: XtermTheme;
+  cssVars: Record<string, string>;
+}
+
 /**
  * The surface API exposed on `window.cwinmux` by the preload bridge.
  * on* methods return an unsubscribe function.
@@ -57,6 +117,16 @@ export interface CwinmuxApi {
   kill(surfaceId: SurfaceId): void;
   onData(cb: (event: TermDataEvent) => void): () => void;
   onExit(cb: (event: TermExitEvent) => void): () => void;
+  onTitle(cb: (event: TermTitleEvent) => void): () => void;
+  onPromptMark(cb: (event: TermPromptMarkEvent) => void): () => void;
+  onNotification(cb: (event: TermNotificationEvent) => void): () => void;
+  /** Test/e2e hook: last N OSC events observed for a surface, oldest-first. */
+  getOscEvents(surfaceId: SurfaceId): Promise<StoredOscEvent[]>;
+  /** Open a URL (from the web-links addon) in the OS default browser. */
+  openExternal(url: string): void;
+  /** Current resolved theme (also pushed on system-scheme change). */
+  getTheme(): Promise<ThemePayload>;
+  onTheme(cb: (payload: ThemePayload) => void): () => void;
 }
 
 declare global {

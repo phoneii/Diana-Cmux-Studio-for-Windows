@@ -22,9 +22,13 @@ files:
 asarUnpack:
   - "**/node_modules/node-pty/**"
 
-# Placeholder for M1+ (shell-integration scripts, terminfo, bundled themes,
-# app icon). Populated as those packages land.
-extraResources: []
+# M1: bundle the upstream Ghostty theme catalog (450+ themes) so the packaged
+# app resolves themes from process.resourcesPath/ghostty-themes (see
+# src/main/theme.ts findThemeDir). Shell-integration scripts are NOT bundled —
+# they are materialized into userData at runtime from string constants.
+extraResources:
+  - from: ../../../Resources/ghostty/themes
+    to: ghostty-themes
 
 win:
   target:

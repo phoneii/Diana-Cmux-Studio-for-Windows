@@ -9,10 +9,22 @@ import {
   type CwinmuxApi,
   type RendererSpawnSpec,
   type SpawnResult,
+  type StoredOscEvent,
   type SurfaceId,
   type TermDataEvent,
   type TermExitEvent,
+  type TermNotificationEvent,
+  type TermPromptMarkEvent,
+  type TermTitleEvent,
+  type ThemePayload,
 } from "../shared/ipc";
+
+/** Subscribe to a main->renderer channel; returns the unsubscribe. */
+function on<T>(channel: string, cb: (payload: T) => void): () => void {
+  const listener = (_e: IpcRendererEvent, payload: T): void => cb(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
 const api: CwinmuxApi = {
   platform: process.platform,
@@ -32,17 +44,26 @@ const api: CwinmuxApi = {
     ipcRenderer.send(Channels.kill, surfaceId);
   },
 
-  onData: (cb: (event: TermDataEvent) => void): (() => void) => {
-    const listener = (_e: IpcRendererEvent, payload: TermDataEvent): void => cb(payload);
-    ipcRenderer.on(Channels.data, listener);
-    return () => ipcRenderer.removeListener(Channels.data, listener);
+  onData: (cb: (event: TermDataEvent) => void) => on(Channels.data, cb),
+  onExit: (cb: (event: TermExitEvent) => void) => on(Channels.exit, cb),
+
+  // M1: OSC-derived terminal events.
+  onTitle: (cb: (event: TermTitleEvent) => void) => on(Channels.title, cb),
+  onPromptMark: (cb: (event: TermPromptMarkEvent) => void) => on(Channels.promptMark, cb),
+  onNotification: (cb: (event: TermNotificationEvent) => void) =>
+    on(Channels.notification, cb),
+
+  getOscEvents: (surfaceId: SurfaceId): Promise<StoredOscEvent[]> =>
+    ipcRenderer.invoke(Channels.getOscEvents, surfaceId),
+
+  // M1: web-links addon → OS browser (validated main-side; http/https only).
+  openExternal: (url: string): void => {
+    ipcRenderer.send(Channels.openExternal, url);
   },
 
-  onExit: (cb: (event: TermExitEvent) => void): (() => void) => {
-    const listener = (_e: IpcRendererEvent, payload: TermExitEvent): void => cb(payload);
-    ipcRenderer.on(Channels.exit, listener);
-    return () => ipcRenderer.removeListener(Channels.exit, listener);
-  },
+  // M1: theme engine.
+  getTheme: (): Promise<ThemePayload> => ipcRenderer.invoke(Channels.getTheme),
+  onTheme: (cb: (payload: ThemePayload) => void) => on(Channels.theme, cb),
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

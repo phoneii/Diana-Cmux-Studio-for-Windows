@@ -16,7 +16,9 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build:win": "node scripts/build-win.mjs",
-    "e2e": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/smoke.e2e.mjs'",
+    "e2e": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/run-all.mjs'",
+    "e2e:smoke": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/smoke.e2e.mjs'",
+    "e2e:m1": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m1.e2e.mjs'",
     "fetch:node-pty-win32": "node scripts/fetch-node-pty-win32.mjs"
   },
   "devDependencies": {
