@@ -48,9 +48,11 @@ SOFTWARE.
     `packages/shell-integration/`
   - MS-Store shell alias resolution (`src/shared/shellResolution.ts`) →
     `packages/pty/src/lib/shell-resolution.ts`
-- Planned per PLAN.md: OSC 9/777/99 notification parsing, agent detection
-  patterns, session snapshot patterns. This list is kept current as ports
-  land.
+  - OSC 9/777/99 notification parsing, OSC 133 prompt-event log, title
+    sanitization (`src/main/pty/OscParser.ts`, `oscNotification.ts`,
+    `PromptEventLog.ts`, `titleDetect.ts`) → `packages/osc/`
+- Planned per PLAN.md: agent detection patterns, session snapshot patterns.
+  This list is kept current as ports land.
 
 ```
 MIT License
