@@ -1,0 +1,455 @@
+/**
+ * `runCli` — the pure, injectable CLI entry (argv + io + client factory →
+ * exit code). The bin wrapper wires the real process/io/client around it.
+ *
+ * Behavior follows docs/cli-contract.md conventions: global options, env
+ * resolution (`CMUX_*` first, `CWINMUX_*` aliases), ref/index/UUID handles,
+ * `--json` / `--id-format` presentation, and no-socket verbs.
+ */
+import {
+  isUuid,
+  resolveSocketPassword,
+  resolveSocketRefFromEnv,
+  type JsonObject,
+} from "@cwinmux/control-protocol";
+import {
+  parseFlag,
+  parseGlobalArgs,
+  parseOption,
+  parseRepeatedOption,
+  unescapeSendText,
+  type IdFormat,
+  type ParsedGlobalArgs,
+} from "./args.js";
+import { CLIError } from "./errors.js";
+import { formatIDs, jsonString, textHandle } from "./format.js";
+import { HELP_TEXT, USAGE, VERSION, WELCOME_TEXT, versionText } from "./help.js";
+import type { ClientFactory, CliClient, CliIO } from "./io.js";
+import { normalizeSurfaceHandle, normalizeWorkspaceHandle } from "./refs.js";
+
+export { VERSION };
+
+const NO_SOCKET_COMMANDS = new Set(["help", "version", "welcome"]);
+
+interface CommandContext {
+  readonly io: CliIO;
+  readonly client: CliClient;
+  readonly json: boolean;
+  readonly idFormat: IdFormat;
+  readonly window: string | undefined;
+}
+
+/** Runs the CLI. Returns the process exit code. */
+export async function runCli(
+  argv: readonly string[],
+  io: CliIO,
+  clientFactory: ClientFactory,
+): Promise<number> {
+  let parsed: ParsedGlobalArgs;
+  try {
+    parsed = parseGlobalArgs(argv);
+  } catch (error) {
+    return fail(io, error);
+  }
+
+  // No-socket dispatch first (contract: help/version/welcome never connect).
+  if (parsed.wantsVersion || parsed.command === "version") {
+    io.stdout(versionText());
+    return 0;
+  }
+  if (parsed.wantsHelp || parsed.command === undefined || parsed.command === "help") {
+    io.stdout(HELP_TEXT);
+    return parsed.command === undefined && !parsed.wantsHelp && argv.length > 0 ? 1 : 0;
+  }
+
+  const command = parsed.command;
+  const wantsCommandHelp = parsed.commandArgs.includes("--")
+    ? parsed.commandArgs.slice(0, parsed.commandArgs.indexOf("--")).includes("--help")
+    : parsed.commandArgs.includes("--help");
+  if (wantsCommandHelp) {
+    const usage = USAGE[command];
+    if (usage !== undefined) {
+      io.stdout(usage);
+      return 0;
+    }
+  }
+
+  if (command === "welcome") {
+    io.stdout(WELCOME_TEXT);
+    return 0;
+  }
+
+  if (!isKnownCommand(command)) {
+    io.stderr(`Unknown command: ${command}. Run 'cwinmux help' for usage.`);
+    return 1;
+  }
+
+  // Socket resolution (env conflicts fail before connecting; contract :51).
+  let socketRef = parsed.socket;
+  if (socketRef === undefined) {
+    const resolution = resolveSocketRefFromEnv(io.env);
+    if (resolution.conflict !== undefined) {
+      io.stderr(resolution.conflict);
+      return 1;
+    }
+    socketRef = resolution.ref;
+  }
+  if (socketRef === undefined) {
+    const platform = io.platform ?? process.platform;
+    if (platform === "win32") {
+      socketRef = "\\\\.\\pipe\\cwinmux";
+    } else {
+      io.stderr(
+        "No socket path. Use --socket <path> or set CMUX_SOCKET_PATH (CWINMUX_SOCKET_PATH).",
+      );
+      return 1;
+    }
+  }
+  const password = resolveSocketPassword(io.env, parsed.password);
+
+  let client: CliClient;
+  try {
+    client = await clientFactory(socketRef, password !== undefined ? { password } : {});
+  } catch (error) {
+    return fail(io, error);
+  }
+
+  const context: CommandContext = {
+    io,
+    client,
+    json: parsed.json,
+    idFormat: parsed.idFormat,
+    window: parsed.window,
+  };
+
+  try {
+    await dispatch(command, [...parsed.commandArgs], context);
+    return 0;
+  } catch (error) {
+    return fail(io, error);
+  } finally {
+    client.close();
+  }
+}
+
+function isKnownCommand(command: string): boolean {
+  return NO_SOCKET_COMMANDS.has(command) || command in VERB_TABLE;
+}
+
+function fail(io: CliIO, error: unknown): number {
+  if (error instanceof CLIError) {
+    io.stderr(error.message);
+    return error.exitCode;
+  }
+  io.stderr(error instanceof Error ? error.message : String(error));
+  return 1;
+}
+
+// MARK: - Verbs
+
+type Verb = (args: string[], context: CommandContext) => Promise<void>;
+
+const VERB_TABLE: Record<string, Verb> = {
+  ping: runPing,
+  identify: runIdentify,
+  capabilities: runCapabilities,
+  "list-workspaces": runListWorkspaces,
+  "new-workspace": runNewWorkspace,
+  "select-workspace": runSelectWorkspace,
+  "close-workspace": runCloseWorkspace,
+  "list-surfaces": runListSurfaces,
+  send: runSend,
+  notify: runNotify,
+};
+
+async function dispatch(command: string, args: string[], context: CommandContext): Promise<void> {
+  const verb = VERB_TABLE[command];
+  if (verb === undefined) {
+    throw new CLIError(`Unknown command: ${command}`);
+  }
+  await verb(args, context);
+}
+
+async function runPing(_args: string[], context: CommandContext): Promise<void> {
+  // Upstream sends the v1 `ping` and prints the raw reply (CLI/cmux.swift:3584).
+  const response = await context.client.sendV1("ping");
+  if (response.startsWith("ERROR:")) {
+    throw new CLIError(response);
+  }
+  context.io.stdout(response);
+}
+
+async function runIdentify(args: string[], context: CommandContext): Promise<void> {
+  const { value: workspaceArg, rest: rest0 } = parseOption(args, "--workspace");
+  const { value: surfaceArg, rest: rest1 } = parseOption(rest0, "--surface");
+  const { value: windowArg, rest: rest2 } = parseOption(rest1, "--window");
+  const { present: noCaller } = parseFlag(rest2, "--no-caller");
+
+  const params: JsonObject = {};
+  const windowHandle = windowArg ?? context.window;
+  if (windowHandle !== undefined) {
+    params["window_id"] = windowHandle;
+  }
+  if (!noCaller) {
+    // Caller context defaults from the cmux terminal env (contract :53-54).
+    const envWorkspace =
+      windowHandle === undefined ? context.io.env["CMUX_WORKSPACE_ID"] : undefined;
+    const envSurface =
+      windowHandle === undefined && workspaceArg === undefined
+        ? context.io.env["CMUX_SURFACE_ID"]
+        : undefined;
+    const workspaceRaw = workspaceArg ?? envWorkspace;
+    const surfaceRaw = surfaceArg ?? envSurface;
+    const caller: JsonObject = {};
+    if (workspaceRaw !== undefined && (isUuid(workspaceRaw) || workspaceArg !== undefined)) {
+      const workspaceId = await normalizeWorkspaceHandle(workspaceRaw, context.client);
+      if (workspaceId !== undefined) caller["workspace_id"] = workspaceId;
+    }
+    if (surfaceRaw !== undefined && (isUuid(surfaceRaw) || surfaceArg !== undefined)) {
+      const surfaceId = await normalizeSurfaceHandle(
+        surfaceRaw,
+        context.client,
+        typeof caller["workspace_id"] === "string" ? (caller["workspace_id"] as string) : undefined,
+      );
+      if (surfaceId !== undefined) caller["surface_id"] = surfaceId;
+    }
+    if (Object.keys(caller).length > 0) {
+      params["caller"] = caller;
+    }
+  }
+
+  const result = await context.client.request("system.identify", params);
+  // identify always prints JSON (CLI/cmux.swift:4270-4271).
+  context.io.stdout(jsonString(formatIDs(result, context.idFormat)));
+}
+
+async function runCapabilities(_args: string[], context: CommandContext): Promise<void> {
+  const result = await context.client.request("system.capabilities");
+  context.io.stdout(jsonString(result));
+}
+
+async function runListWorkspaces(args: string[], context: CommandContext): Promise<void> {
+  const { value: windowArg } = parseOption(args, "--window");
+  const params: JsonObject = {};
+  const windowHandle = windowArg ?? context.window;
+  if (windowHandle !== undefined) params["window_id"] = windowHandle;
+
+  const payload = await context.client.request("workspace.list", params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  // Text format per upstream runWorkspaceListCommand (CLI/cmux.swift:7352+).
+  const workspaces = Array.isArray(payload["workspaces"])
+    ? (payload["workspaces"] as JsonObject[])
+    : [];
+  if (workspaces.length === 0) {
+    context.io.stdout("No workspaces");
+    return;
+  }
+  for (const workspace of workspaces) {
+    const selected = workspace["selected"] === true;
+    const handle = textHandle(workspace, context.idFormat);
+    const title = typeof workspace["title"] === "string" ? (workspace["title"] as string) : "";
+    let remoteTag = "";
+    const remote = workspace["remote"];
+    if (typeof remote === "object" && remote !== null && !Array.isArray(remote)) {
+      const remoteObject = remote as JsonObject;
+      if (remoteObject["enabled"] === true) {
+        const transport =
+          typeof remoteObject["transport"] === "string"
+            ? (remoteObject["transport"] as string)
+            : "remote";
+        const state =
+          typeof remoteObject["state"] === "string" ? (remoteObject["state"] as string) : "unknown";
+        remoteTag = `  [${transport}:${state}]`;
+      }
+    }
+    const prefix = selected ? "* " : "  ";
+    const selTag = selected ? "  [selected]" : "";
+    const titlePart = title.length === 0 ? "" : `  ${title}`;
+    context.io.stdout(`${prefix}${handle}${titlePart}${remoteTag}${selTag}`);
+  }
+}
+
+async function runNewWorkspace(args: string[], context: CommandContext): Promise<void> {
+  const { value: title, rest: rest0 } = parseOption(args, "--title");
+  const { value: cwd, rest: rest1 } = parseOption(rest0, "--cwd");
+  const { value: command, rest: rest2 } = parseOption(rest1, "--command");
+  const { value: description, rest: rest3 } = parseOption(rest2, "--description");
+  const { values: envPairs } = parseRepeatedOption(rest3, "--env");
+
+  const params: JsonObject = {};
+  if (title !== undefined) params["title"] = title;
+  if (cwd !== undefined) params["cwd"] = cwd;
+  if (command !== undefined) params["command"] = command;
+  if (description !== undefined) params["description"] = description;
+  if (envPairs.length > 0) {
+    const workspaceEnv: JsonObject = {};
+    for (const pair of envPairs) {
+      const eq = pair.indexOf("=");
+      if (eq <= 0) {
+        throw new CLIError(`--env expects KEY=VALUE, got '${pair}'`);
+      }
+      workspaceEnv[pair.slice(0, eq)] = pair.slice(eq + 1);
+    }
+    params["workspace_env"] = workspaceEnv;
+  }
+
+  const payload = await context.client.request("workspace.create", params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  context.io.stdout(textHandle(payload, context.idFormat, "workspace"));
+}
+
+async function runSelectWorkspace(args: string[], context: CommandContext): Promise<void> {
+  await runWorkspaceMutation("workspace.select", "select-workspace", args, context);
+}
+
+async function runCloseWorkspace(args: string[], context: CommandContext): Promise<void> {
+  await runWorkspaceMutation("workspace.close", "close-workspace", args, context);
+}
+
+async function runWorkspaceMutation(
+  method: string,
+  commandName: string,
+  args: string[],
+  context: CommandContext,
+): Promise<void> {
+  const { value: workspaceArg, rest } = parseOption(args, "--workspace");
+  const positional = rest.filter((token) => token !== "--");
+  const raw = workspaceArg ?? positional[0];
+  if (raw === undefined) {
+    throw new CLIError(`${commandName} requires --workspace <id|ref|index>`);
+  }
+  const workspaceId = await normalizeWorkspaceHandle(raw, context.client, context.window);
+  const params: JsonObject = { workspace_id: workspaceId ?? raw };
+  if (context.window !== undefined) params["window_id"] = context.window;
+  const payload = await context.client.request(method, params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  context.io.stdout("OK");
+}
+
+async function runListSurfaces(args: string[], context: CommandContext): Promise<void> {
+  const { value: workspaceArg } = parseOption(args, "--workspace");
+  const params: JsonObject = {};
+  const workspaceRaw = workspaceArg ?? context.io.env["CMUX_WORKSPACE_ID"];
+  if (workspaceRaw !== undefined) {
+    const workspaceId = await normalizeWorkspaceHandle(workspaceRaw, context.client);
+    if (workspaceId !== undefined) params["workspace_id"] = workspaceId;
+  }
+
+  const payload = await context.client.request("surface.list", params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  const surfaces = Array.isArray(payload["surfaces"])
+    ? (payload["surfaces"] as JsonObject[])
+    : [];
+  if (surfaces.length === 0) {
+    context.io.stdout("No surfaces");
+    return;
+  }
+  for (const surface of surfaces) {
+    const focused = surface["focused"] === true;
+    const handle = textHandle(surface, context.idFormat);
+    const type = typeof surface["type"] === "string" ? (surface["type"] as string) : "";
+    const title = typeof surface["title"] === "string" ? (surface["title"] as string) : "";
+    const prefix = focused ? "* " : "  ";
+    const titlePart = title.length === 0 ? "" : `  ${title}`;
+    const focusTag = focused ? "  [focused]" : "";
+    context.io.stdout(`${prefix}${handle}  ${type}${titlePart}${focusTag}`);
+  }
+}
+
+async function runSend(args: string[], context: CommandContext): Promise<void> {
+  const { value: workspaceArg, rest: rest0 } = parseOption(args, "--workspace");
+  const { value: surfaceArg, rest: rest1 } = parseOption(rest0, "--surface");
+  const { value: windowArg, rest: rest2 } = parseOption(rest1, "--window");
+
+  // Text = remaining tokens (after a bare `--`, everything is payload).
+  const textTokens = rest2[0] === "--" ? rest2.slice(1) : rest2;
+  const rawText = textTokens.join(" ");
+  if (rawText.length === 0) {
+    throw new CLIError("send requires text");
+  }
+  const text = unescapeSendText(rawText);
+
+  // Caller-context defaults from the cmux terminal env (contract :53-54).
+  const envWorkspace =
+    workspaceArg === undefined && windowArg === undefined && context.window === undefined
+      ? context.io.env["CMUX_WORKSPACE_ID"]
+      : undefined;
+  const envSurface =
+    surfaceArg === undefined && workspaceArg === undefined && windowArg === undefined &&
+    context.window === undefined
+      ? context.io.env["CMUX_SURFACE_ID"]
+      : undefined;
+
+  const params: JsonObject = { text };
+  const windowHandle = windowArg ?? context.window;
+  if (windowHandle !== undefined) params["window_id"] = windowHandle;
+  const workspaceRaw = workspaceArg ?? envWorkspace;
+  const workspaceId =
+    workspaceRaw !== undefined
+      ? await normalizeWorkspaceHandle(workspaceRaw, context.client, windowHandle)
+      : undefined;
+  if (workspaceId !== undefined) params["workspace_id"] = workspaceId;
+  const surfaceRaw = surfaceArg ?? envSurface;
+  const surfaceId =
+    surfaceRaw !== undefined
+      ? await normalizeSurfaceHandle(surfaceRaw, context.client, workspaceId)
+      : undefined;
+  if (surfaceId !== undefined) params["surface_id"] = surfaceId;
+
+  const payload = await context.client.request("surface.send_text", params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  context.io.stdout("OK");
+}
+
+async function runNotify(args: string[], context: CommandContext): Promise<void> {
+  // Defaults per upstream (CLI/cmux.swift:4974-4976).
+  const { value: title, rest: rest0 } = parseOption(args, "--title");
+  const { value: subtitle, rest: rest1 } = parseOption(rest0, "--subtitle");
+  const { value: body, rest: rest2 } = parseOption(rest1, "--body");
+  const { value: workspaceArg, rest: rest3 } = parseOption(rest2, "--workspace");
+  const { value: surfaceArg } = parseOption(rest3, "--surface");
+
+  const params: JsonObject = {
+    title: title ?? "Notification",
+    subtitle: subtitle ?? "",
+    body: body ?? "",
+  };
+  if (context.window !== undefined) params["window_id"] = context.window;
+  const workspaceRaw = workspaceArg ?? context.io.env["CMUX_WORKSPACE_ID"];
+  const workspaceId =
+    workspaceRaw !== undefined
+      ? await normalizeWorkspaceHandle(workspaceRaw, context.client, context.window)
+      : undefined;
+  if (workspaceId !== undefined) params["workspace_id"] = workspaceId;
+  const surfaceRaw = surfaceArg ?? context.io.env["CMUX_SURFACE_ID"];
+  const surfaceId =
+    surfaceRaw !== undefined
+      ? await normalizeSurfaceHandle(surfaceRaw, context.client, workspaceId)
+      : undefined;
+  if (surfaceId !== undefined) params["surface_id"] = surfaceId;
+
+  // notification.create — server handling lands in M3; the CLI sends it
+  // regardless (an M3-less server answers method_not_found, which surfaces
+  // as a normal error).
+  const payload = await context.client.request("notification.create", params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  context.io.stdout("OK");
+}
