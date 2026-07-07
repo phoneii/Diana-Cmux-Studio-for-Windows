@@ -39,3 +39,14 @@ export {
   isPosixPath,
 } from "./lib/args.js";
 export { buildSpawnEnv, cleanProcessEnv } from "./lib/identity.js";
+export {
+  bareShellCandidates,
+  findWindowsPwsh7,
+  getWindowsDefaultShell,
+  isWslAvailable,
+  resolveBareShellName,
+  resolveLaunchableWindowsExe,
+  windowsGitBashCandidates,
+  windowsPowerShell51Path,
+  windowsPwsh7Candidates,
+} from "./lib/shell-resolution.js";
