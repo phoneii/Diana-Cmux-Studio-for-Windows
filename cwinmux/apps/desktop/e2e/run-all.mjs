@@ -6,7 +6,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const suites = ["smoke.e2e.mjs", "m1.e2e.mjs"];
+const suites = ["smoke.e2e.mjs", "m1.e2e.mjs", "m2.e2e.mjs"];
 
 let failed = 0;
 for (const suite of suites) {

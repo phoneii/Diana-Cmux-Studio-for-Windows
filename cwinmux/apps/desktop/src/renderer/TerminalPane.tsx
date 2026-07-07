@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
@@ -6,15 +6,22 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { SerializeAddon } from "@xterm/addon-serialize";
-import type { RendererSpawnSpec, XtermTheme } from "../shared/ipc";
+import type { XtermTheme } from "../shared/ipc";
 import { FindBar } from "./FindBar";
-import { registerSurface, unregisterSurface } from "./test-hook";
+import { registerPane, unregisterPane } from "./pane-registry";
+import { matchChord, dispatch } from "./keybindings/dispatch";
 
-interface TerminalPaneProps {
-  spec: Omit<RendererSpawnSpec, "surfaceId" | "cols" | "rows">;
-  onPid: (pid: number) => void;
+export interface TerminalPaneProps {
+  /** Stable surface id (`surface:<n>`) — one PTY per surface. */
+  surfaceId: string;
+  /** Whether this pane holds focus within its workspace (border styling). */
+  focused: boolean;
   /** Resolved theme from main (null until the first payload arrives). */
   theme: XtermTheme | null;
+  /** Reports the spawned PTY's pid + resolved shell/cwd to the store. */
+  onSpawned: (surfaceId: string, runtime: { pid: number; shell: string; cwd: string }) => void;
+  /** User focused this pane (click / xterm focus) — store should follow. */
+  onFocusRequest: (surfaceId: string) => void;
 }
 
 /** Pre-theme fallback so the first paint isn't a white flash. */
@@ -33,18 +40,35 @@ const SEARCH_DECORATIONS = {
 } as const;
 
 /**
- * Single full-window terminal surface. Keystroke path is direct:
+ * One terminal surface = one leaf in a workspace's split tree. The PTY spawns
+ * on mount and is killed on unmount (surface close). The init effect keys on
+ * `surfaceId` ONLY, so title/focus/sidebar changes never remount the terminal
+ * (verified in e2e via stable pid). Keystroke path is direct:
  * xterm.onData -> window.cwinmux.write -> IPC -> host.write (no store between).
  *
- * M1 addons: search (Ctrl+F find bar), web-links (OS browser via IPC),
- * unicode11, serialize (test hook / future session restore).
+ * Chords: Ctrl+F opens the per-pane find bar; every other registered chord is
+ * routed through the single dispatch layer (which returns false to xterm so
+ * the key never reaches the shell). Unregistered keys fall through to the PTY.
  */
-export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
+function TerminalPaneImpl({
+  surfaceId,
+  focused,
+  theme,
+  onSpawned,
+  onFocusRequest,
+}: TerminalPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const searchRef = useRef<SearchAddon | null>(null);
+  const pidRef = useRef<number | null>(null);
   const themeRef = useRef<XtermTheme | null>(theme);
   themeRef.current = theme;
+
+  // Stable callbacks via refs so the init effect stays keyed on surfaceId only.
+  const onSpawnedRef = useRef(onSpawned);
+  onSpawnedRef.current = onSpawned;
+  const onFocusRef = useRef(onFocusRequest);
+  onFocusRef.current = onFocusRequest;
 
   const [findOpen, setFindOpen] = useState(false);
   const findOpenRef = useRef(false);
@@ -68,7 +92,6 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
     const fit = new FitAddon();
     term.loadAddon(fit);
 
-    // M1 addons.
     const search = new SearchAddon();
     term.loadAddon(search);
     searchRef.current = search;
@@ -88,10 +111,10 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
 
     term.open(container);
 
-    // Ctrl+F opens the find bar instead of sending \x06 to the shell.
+    // Chord routing: Ctrl+F -> find bar; other chords -> single dispatch layer.
     term.attachCustomKeyEventHandler((ev) => {
+      if (ev.type !== "keydown") return true;
       if (
-        ev.type === "keydown" &&
         ev.ctrlKey &&
         !ev.shiftKey &&
         !ev.altKey &&
@@ -101,11 +124,11 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
         setFindOpen(true);
         return false;
       }
+      const chord = matchChord(ev);
+      if (chord && dispatch(chord)) return false; // handled — keep it off the PTY
       return true;
     });
 
-    // Prefer WebGL; fall back to the default (canvas/DOM) renderer if the
-    // context can't be created or is lost.
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
@@ -116,18 +139,26 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
 
     fit.fit();
 
-    const surfaceId = crypto.randomUUID();
     let disposed = false;
 
-    registerSurface(surfaceId, {
+    registerPane(surfaceId, {
+      getRect: () => containerRef.current?.getBoundingClientRect() ?? null,
+      focus: () => term.focus(),
       serialize: () => serialize.serialize(),
+      getPid: () => pidRef.current,
       findBarOpen: () => findOpenRef.current,
     });
+
+    // Any focus landing inside this pane makes it the workspace's focused pane.
+    const onFocusIn = (): void => onFocusRef.current(surfaceId);
+    container.addEventListener("focusin", onFocusIn);
+    const onMouseDown = (): void => onFocusRef.current(surfaceId);
+    container.addEventListener("mousedown", onMouseDown);
 
     // Renderer -> host keystrokes (thin path).
     const dataSub = term.onData((d) => window.cwinmux.write(surfaceId, d));
 
-    // Host -> renderer output/exit.
+    // Host -> renderer output/exit (filtered by surfaceId).
     const offData = window.cwinmux.onData((e) => {
       if (e.surfaceId === surfaceId) term.write(e.data);
     });
@@ -138,20 +169,20 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
     });
 
     void window.cwinmux
-      .spawn({ ...spec, surfaceId, cols: term.cols, rows: term.rows })
-      .then(({ pid }) => {
+      .spawn({ shell: "auto", surfaceId, cols: term.cols, rows: term.rows })
+      .then(({ pid, shell, cwd }) => {
         if (disposed) {
           window.cwinmux.kill(surfaceId);
           return;
         }
-        onPid(pid);
+        pidRef.current = pid;
+        onSpawnedRef.current(surfaceId, { pid, shell, cwd });
         term.focus();
       })
       .catch((err) => {
         term.write(`\r\n\x1b[31m[spawn failed: ${String(err)}]\x1b[0m\r\n`);
       });
 
-    // Fit on container resize, then push new dimensions to the PTY.
     const ro = new ResizeObserver(() => {
       fit.fit();
       window.cwinmux.resize(surfaceId, term.cols, term.rows);
@@ -161,23 +192,25 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
     return () => {
       disposed = true;
       ro.disconnect();
+      container.removeEventListener("focusin", onFocusIn);
+      container.removeEventListener("mousedown", onMouseDown);
       dataSub.dispose();
       offData();
       offExit();
-      unregisterSurface(surfaceId);
+      unregisterPane(surfaceId);
       window.cwinmux.kill(surfaceId);
       term.dispose();
       termRef.current = null;
       searchRef.current = null;
+      pidRef.current = null;
     };
-  }, [spec, onPid]);
+    // Intentionally keyed on surfaceId ONLY — see the doc comment above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surfaceId]);
 
-  // Theme changes (initial resolve + OS scheme flips) apply live; the
-  // terminal is NOT recreated.
+  // Theme changes apply live; the terminal is NOT recreated.
   useEffect(() => {
-    if (theme && termRef.current) {
-      termRef.current.options.theme = theme;
-    }
+    if (theme && termRef.current) termRef.current.options.theme = theme;
   }, [theme]);
 
   const doQuery = useCallback((q: string) => {
@@ -209,7 +242,10 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
   }, []);
 
   return (
-    <div className="terminal-pane">
+    <div
+      className={focused ? "terminal-pane focused" : "terminal-pane"}
+      data-surface-id={surfaceId}
+    >
       <div className="terminal-host" ref={containerRef} />
       {findOpen && (
         <FindBar onQuery={doQuery} onNext={doNext} onPrev={doPrev} onClose={doClose} />
@@ -217,3 +253,10 @@ export function TerminalPane({ spec, onPid, theme }: TerminalPaneProps) {
     </div>
   );
 }
+
+/**
+ * Memoized: with stable callbacks, a pane only re-renders when its own
+ * `focused`/`theme` change — not when a sibling splits, a divider drags, or a
+ * workspace title updates. Guards against xterm remount / typing latency.
+ */
+export const TerminalPane = memo(TerminalPaneImpl);

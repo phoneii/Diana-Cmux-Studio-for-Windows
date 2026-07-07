@@ -2,25 +2,91 @@
  * Renderer-side test hook (`window.cwinmuxTest`) for the e2e harness.
  *
  * The xterm WebGL renderer draws the buffer to a canvas, so e2e cannot assert
- * terminal content from the DOM. This registry exposes what tests need:
- * the live surface ids (to feed window.cwinmux.getOscEvents) and each
- * surface's serialized buffer (@xterm/addon-serialize — the same call session
- * restore will use later).
- *
- * Renderer-owned global, separate from the preload's frozen `window.cwinmux`.
+ * terminal content or geometry from the DOM. This hook exposes what tests need:
+ * the live surface ids, each surface's serialized buffer + pid + pane rect, and
+ * a serializable snapshot of the whole layout (workspaces + split trees +
+ * focus). Reads from the workspace store and the pane registry — no component
+ * plumbing required.
  */
+import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
+import type { TreeNode } from "./store/tree";
+import { getPane, paneRect } from "./pane-registry";
 
-export interface SurfaceTestHooks {
-  /** Serialized terminal buffer (xterm serialize addon). */
-  serialize: () => string;
-  /** Whether this pane's find bar overlay is currently open. */
-  findBarOpen: () => boolean;
+export interface LayoutSnapshot {
+  activeWorkspaceId: string;
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  workspaces: Array<{
+    id: string;
+    title: string;
+    focusedSurfaceId: string;
+    tree: TreeNode;
+  }>;
+}
+
+export interface PaneRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface CwinmuxTestApi {
+  /** Surface ids across all workspaces. */
   surfaces: () => string[];
   serialize: (surfaceId: string) => string | null;
   findBarOpen: (surfaceId: string) => boolean;
+  /** Live PTY pid for a surface (null until spawn resolves). */
+  pid: (surfaceId: string) => number | null;
+  /** Bounding rect of a pane's host element (screen coords). */
+  paneRect: (surfaceId: string) => PaneRect | null;
+  /** Serializable layout snapshot (workspaces + trees + focus). */
+  layout: () => LayoutSnapshot;
+  /** Focused surface of the active workspace. */
+  focusedSurface: () => string | null;
+}
+
+const api: CwinmuxTestApi = {
+  surfaces: () => {
+    const out: string[] = [];
+    for (const ws of useWorkspaceStore.getState().workspaces) {
+      collect(ws.tree, out);
+    }
+    return out;
+  },
+  serialize: (surfaceId) => getPane(surfaceId)?.serialize() ?? null,
+  findBarOpen: (surfaceId) => getPane(surfaceId)?.findBarOpen() ?? false,
+  pid: (surfaceId) => getPane(surfaceId)?.getPid() ?? null,
+  paneRect: (surfaceId) => {
+    const r = paneRect(surfaceId);
+    return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+  },
+  layout: () => {
+    const s = useWorkspaceStore.getState();
+    return {
+      activeWorkspaceId: s.activeWorkspaceId,
+      sidebarCollapsed: s.sidebarCollapsed,
+      sidebarWidth: s.sidebarWidth,
+      workspaces: s.workspaces.map((ws) => ({
+        id: ws.id,
+        title: workspaceTitle(ws, s.surfaces),
+        focusedSurfaceId: ws.focusedSurfaceId,
+        tree: ws.tree,
+      })),
+    };
+  },
+  focusedSurface: () => {
+    const s = useWorkspaceStore.getState();
+    return s.workspaces.find((w) => w.id === s.activeWorkspaceId)?.focusedSurfaceId ?? null;
+  },
+};
+
+function collect(node: TreeNode, out: string[]): void {
+  if (node.type === "leaf") out.push(node.surfaceId);
+  else {
+    collect(node.first, out);
+    collect(node.second, out);
+  }
 }
 
 declare global {
@@ -29,18 +95,4 @@ declare global {
   }
 }
 
-const registry = new Map<string, SurfaceTestHooks>();
-
-export function registerSurface(surfaceId: string, hooks: SurfaceTestHooks): void {
-  registry.set(surfaceId, hooks);
-}
-
-export function unregisterSurface(surfaceId: string): void {
-  registry.delete(surfaceId);
-}
-
-window.cwinmuxTest = {
-  surfaces: () => [...registry.keys()],
-  serialize: (surfaceId) => registry.get(surfaceId)?.serialize() ?? null,
-  findBarOpen: (surfaceId) => registry.get(surfaceId)?.findBarOpen() ?? false,
-};
+window.cwinmuxTest = api;

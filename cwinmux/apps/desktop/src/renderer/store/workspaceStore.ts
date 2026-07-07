@@ -1,0 +1,360 @@
+/**
+ * Workspace store — the single mutation path for cwinmux's layout state
+ * (cmux shared-behavior policy: keyboard, sidebar clicks, CLI later, all go
+ * through these actions, never through ad-hoc component state).
+ *
+ * State shape (all plain JSON, serializable for M3 session restore):
+ *   - workspaces: ordered; id `workspace:<n>` monotonic
+ *   - each workspace owns a split tree of surfaces (`surface:<n>`)
+ *   - surfaces: global metadata map (title/shell/cwd/pid), keyed by surfaceId,
+ *     so OSC title events (keyed by surfaceId) route in O(1)
+ *   - activeWorkspaceId + per-workspace focusedSurfaceId
+ *   - sidebar collapse + width (width persisted to localStorage)
+ *
+ * Perf: components subscribe via narrow selectors. Sidebar rows read value
+ * snapshots (see selectSidebarRows) so an unrelated workspace's title change
+ * does not invalidate every row; terminal panes never read this store.
+ */
+import { create } from "zustand";
+import {
+  type Orientation,
+  type TreeNode,
+  collectSurfaces,
+  equalize,
+  leaf,
+  removeLeaf,
+  setRatio,
+  splitLeaf,
+  surfaceCount,
+} from "./tree";
+
+export interface SurfaceMeta {
+  id: string;
+  /** Renderer's shell request until spawn resolves the concrete kind. */
+  shell: string;
+  cwd: string | null;
+  pid: number | null;
+  /** OSC 0/2 title, null until the shell/agent sets one. */
+  title: string | null;
+}
+
+export interface Workspace {
+  id: string;
+  /** User rename overriding the auto (focused-surface) title; null = auto. */
+  customTitle: string | null;
+  tree: TreeNode;
+  focusedSurfaceId: string;
+}
+
+const SIDEBAR_WIDTH_KEY = "cwinmux.sidebarWidth";
+const DEFAULT_SIDEBAR_WIDTH = 240; // cmux SessionPersistencePolicy.defaultSidebarWidth
+export const MIN_SIDEBAR_WIDTH = 180;
+export const MAX_SIDEBAR_WIDTH = 600; // cmux maximumSidebarWidth
+
+function loadSidebarWidth(): number {
+  try {
+    const v = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+    if (Number.isFinite(v) && v >= MIN_SIDEBAR_WIDTH && v <= MAX_SIDEBAR_WIDTH) return v;
+  } catch {
+    /* no localStorage (SSR/tests) */
+  }
+  return DEFAULT_SIDEBAR_WIDTH;
+}
+
+function persistSidebarWidth(w: number): void {
+  try {
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(w));
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface WorkspaceStore {
+  workspaces: Workspace[];
+  activeWorkspaceId: string;
+  surfaces: Record<string, SurfaceMeta>;
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+
+  // monotonic counters (kept in-state so restore can resume them)
+  wsSeq: number;
+  surfaceSeq: number;
+  nodeSeq: number;
+
+  // --- workspace lifecycle ---
+  newWorkspace: () => void;
+  closeWorkspace: (workspaceId: string) => void;
+  selectWorkspace: (workspaceId: string) => void;
+  selectWorkspaceByIndex: (index: number) => void;
+  reorderWorkspace: (fromIndex: number, toIndex: number) => void;
+  setCustomTitle: (workspaceId: string, title: string | null) => void;
+
+  // --- splits / surfaces ---
+  splitRight: (workspaceId?: string) => void;
+  splitDown: (workspaceId?: string) => void;
+  closeSurface: (surfaceId: string) => void;
+  focusSurface: (workspaceId: string, surfaceId: string) => void;
+  setRatio: (workspaceId: string, nodeId: string, ratio: number) => void;
+  equalizeSplits: (workspaceId?: string) => void;
+
+  // --- surface runtime metadata (from TerminalPane / OSC) ---
+  setSurfaceRuntime: (
+    surfaceId: string,
+    runtime: { pid: number; shell: string; cwd: string },
+  ) => void;
+  setSurfaceTitle: (surfaceId: string, title: string) => void;
+
+  // --- chrome ---
+  toggleSidebar: () => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  setSidebarWidth: (width: number) => void;
+}
+
+/** Auto title for a workspace: custom rename, else focused surface's OSC title. */
+export function workspaceTitle(ws: Workspace, surfaces: Record<string, SurfaceMeta>): string {
+  if (ws.customTitle && ws.customTitle.trim()) return ws.customTitle;
+  const t = surfaces[ws.focusedSurfaceId]?.title;
+  if (t && t.trim()) return t;
+  return "Terminal";
+}
+
+export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
+  /** Allocate a fresh surface id + register empty metadata. Mutates draft maps. */
+  function makeSurface(
+    surfaces: Record<string, SurfaceMeta>,
+    seq: number,
+  ): { id: string; nextSeq: number } {
+    const id = `surface:${seq}`;
+    surfaces[id] = { id, shell: "auto", cwd: null, pid: null, title: null };
+    return { id, nextSeq: seq + 1 };
+  }
+
+  type SeqState = Pick<WorkspaceStore, "surfaces" | "surfaceSeq" | "wsSeq" | "nodeSeq">;
+
+  function makeWorkspace(state: SeqState): {
+    workspace: Workspace;
+    surfaces: Record<string, SurfaceMeta>;
+    wsSeq: number;
+    surfaceSeq: number;
+    nodeSeq: number;
+  } {
+    const surfaces = { ...state.surfaces };
+    const { id: surfaceId, nextSeq } = makeSurface(surfaces, state.surfaceSeq);
+    const wsId = `workspace:${state.wsSeq}`;
+    const workspace: Workspace = {
+      id: wsId,
+      customTitle: null,
+      tree: leaf(`node:${state.nodeSeq}`, surfaceId),
+      focusedSurfaceId: surfaceId,
+    };
+    return {
+      workspace,
+      surfaces,
+      wsSeq: state.wsSeq + 1,
+      surfaceSeq: nextSeq,
+      nodeSeq: state.nodeSeq + 1,
+    };
+  }
+
+  function doSplit(workspaceId: string | undefined, orientation: Orientation): void {
+    const state = get();
+    const wsId = workspaceId ?? state.activeWorkspaceId;
+    const ws = state.workspaces.find((w) => w.id === wsId);
+    if (!ws) return;
+    const surfaces = { ...state.surfaces };
+    const { id: newSurfaceId, nextSeq } = makeSurface(surfaces, state.surfaceSeq);
+    const nodeId = `node:${state.nodeSeq}`;
+    const tree = splitLeaf(ws.tree, ws.focusedSurfaceId, orientation, nodeId, newSurfaceId);
+    set({
+      surfaces,
+      surfaceSeq: nextSeq,
+      nodeSeq: state.nodeSeq + 1,
+      workspaces: state.workspaces.map((w) =>
+        w.id === wsId ? { ...w, tree, focusedSurfaceId: newSurfaceId } : w,
+      ),
+    });
+  }
+
+  // Initial: one workspace, one surface.
+  const seed = makeWorkspace({ surfaces: {}, surfaceSeq: 1, wsSeq: 1, nodeSeq: 1 });
+
+  return {
+    workspaces: [seed.workspace],
+    activeWorkspaceId: seed.workspace.id,
+    surfaces: seed.surfaces,
+    sidebarCollapsed: false,
+    sidebarWidth: loadSidebarWidth(),
+    wsSeq: seed.wsSeq,
+    surfaceSeq: seed.surfaceSeq,
+    nodeSeq: seed.nodeSeq,
+
+    newWorkspace: () => {
+      const state = get();
+      const made = makeWorkspace(state);
+      set({
+        workspaces: [...state.workspaces, made.workspace],
+        activeWorkspaceId: made.workspace.id,
+        surfaces: made.surfaces,
+        wsSeq: made.wsSeq,
+        surfaceSeq: made.surfaceSeq,
+        nodeSeq: made.nodeSeq,
+      });
+    },
+
+    closeWorkspace: (workspaceId) => {
+      const state = get();
+      const idx = state.workspaces.findIndex((w) => w.id === workspaceId);
+      if (idx < 0) return;
+      const ws = state.workspaces[idx];
+      if (!ws) return;
+
+      // Drop this workspace's surface metadata.
+      const surfaces = { ...state.surfaces };
+      for (const sid of collectSurfaces(ws.tree)) delete surfaces[sid];
+
+      const remaining = state.workspaces.filter((w) => w.id !== workspaceId);
+
+      // There must always be at least one workspace.
+      if (remaining.length === 0) {
+        const made = makeWorkspace({ ...state, surfaces });
+        set({
+          workspaces: [made.workspace],
+          activeWorkspaceId: made.workspace.id,
+          surfaces: made.surfaces,
+          wsSeq: made.wsSeq,
+          surfaceSeq: made.surfaceSeq,
+          nodeSeq: made.nodeSeq,
+        });
+        return;
+      }
+
+      let active = state.activeWorkspaceId;
+      if (active === workspaceId) {
+        // Focus the neighbor (previous, else next).
+        const neighbor = remaining[Math.min(idx, remaining.length - 1)] ?? remaining[0];
+        if (neighbor) active = neighbor.id;
+      }
+      set({ workspaces: remaining, activeWorkspaceId: active, surfaces });
+    },
+
+    selectWorkspace: (workspaceId) => {
+      if (get().workspaces.some((w) => w.id === workspaceId)) {
+        set({ activeWorkspaceId: workspaceId });
+      }
+    },
+
+    selectWorkspaceByIndex: (index) => {
+      const ws = get().workspaces[index];
+      if (ws) set({ activeWorkspaceId: ws.id });
+    },
+
+    reorderWorkspace: (fromIndex, toIndex) => {
+      const state = get();
+      const list = [...state.workspaces];
+      if (
+        fromIndex < 0 ||
+        fromIndex >= list.length ||
+        toIndex < 0 ||
+        toIndex >= list.length ||
+        fromIndex === toIndex
+      ) {
+        return;
+      }
+      const [moved] = list.splice(fromIndex, 1);
+      if (!moved) return;
+      list.splice(toIndex, 0, moved);
+      set({ workspaces: list });
+    },
+
+    setCustomTitle: (workspaceId, title) => {
+      set({
+        workspaces: get().workspaces.map((w) =>
+          w.id === workspaceId ? { ...w, customTitle: title } : w,
+        ),
+      });
+    },
+
+    splitRight: (workspaceId) => doSplit(workspaceId, "horizontal"),
+    splitDown: (workspaceId) => doSplit(workspaceId, "vertical"),
+
+    closeSurface: (surfaceId) => {
+      const state = get();
+      const ws = state.workspaces.find((w) => collectSurfaces(w.tree).includes(surfaceId));
+      if (!ws) return;
+
+      const { tree, focus } = removeLeaf(ws.tree, surfaceId);
+      if (tree === null) {
+        // Last pane in the workspace -> close the workspace.
+        get().closeWorkspace(ws.id);
+        return;
+      }
+      const surfaces = { ...state.surfaces };
+      delete surfaces[surfaceId];
+      set({
+        surfaces,
+        workspaces: state.workspaces.map((w) =>
+          w.id === ws.id
+            ? { ...w, tree, focusedSurfaceId: focus ?? w.focusedSurfaceId }
+            : w,
+        ),
+      });
+    },
+
+    focusSurface: (workspaceId, surfaceId) => {
+      set({
+        workspaces: get().workspaces.map((w) =>
+          w.id === workspaceId ? { ...w, focusedSurfaceId: surfaceId } : w,
+        ),
+      });
+    },
+
+    setRatio: (workspaceId, nodeId, ratio) => {
+      set({
+        workspaces: get().workspaces.map((w) =>
+          w.id === workspaceId ? { ...w, tree: setRatio(w.tree, nodeId, ratio) } : w,
+        ),
+      });
+    },
+
+    equalizeSplits: (workspaceId) => {
+      const wsId = workspaceId ?? get().activeWorkspaceId;
+      set({
+        workspaces: get().workspaces.map((w) =>
+          w.id === wsId ? { ...w, tree: equalize(w.tree) } : w,
+        ),
+      });
+    },
+
+    setSurfaceRuntime: (surfaceId, runtime) => {
+      const state = get();
+      const meta = state.surfaces[surfaceId];
+      if (!meta) return;
+      set({
+        surfaces: {
+          ...state.surfaces,
+          [surfaceId]: { ...meta, pid: runtime.pid, shell: runtime.shell, cwd: runtime.cwd },
+        },
+      });
+    },
+
+    setSurfaceTitle: (surfaceId, title) => {
+      const state = get();
+      const meta = state.surfaces[surfaceId];
+      if (!meta || meta.title === title) return;
+      set({ surfaces: { ...state.surfaces, [surfaceId]: { ...meta, title } } });
+    },
+
+    toggleSidebar: () => set({ sidebarCollapsed: !get().sidebarCollapsed }),
+    setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+    setSidebarWidth: (width) => {
+      const w = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(width)));
+      persistSidebarWidth(w);
+      set({ sidebarWidth: w });
+    },
+  };
+});
+
+/** Count of live surfaces in a workspace (for close-confirm gating). */
+export function workspaceSurfaceCount(ws: Workspace): number {
+  return surfaceCount(ws.tree);
+}

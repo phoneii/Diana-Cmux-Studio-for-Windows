@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Titlebar } from "./Titlebar";
-import { TerminalPane } from "./TerminalPane";
-import type { RendererSpawnSpec, ThemePayload } from "../shared/ipc";
+import { Sidebar } from "./Sidebar";
+import { WorkspaceView } from "./WorkspaceView";
+import { useWorkspaceStore } from "./store/workspaceStore";
+import { installWindowKeybindings } from "./keybindings/dispatch";
+import "./test-hook";
+import type { ThemePayload } from "../shared/ipc";
 
-type PaneSpec = Omit<RendererSpawnSpec, "surfaceId" | "cols" | "rows">;
-
-/** Apply the theme's CSS custom properties to :root (titlebar, scrollbars,
- *  find bar and future chrome all read these vars). */
+/** Apply the theme's CSS custom properties to :root. */
 function applyCssVars(vars: Record<string, string>): void {
   const root = document.documentElement;
   for (const [name, value] of Object.entries(vars)) {
@@ -15,15 +16,18 @@ function applyCssVars(vars: Record<string, string>): void {
 }
 
 export function App() {
-  const [pid, setPid] = useState<number | null>(null);
-  const [title, setTitle] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemePayload | null>(null);
 
-  // `auto`: main resolves the platform default shell (win32: Store-alias-safe
-  // pwsh 7 → 5.1 → cmd; linux: $SHELL) and applies shell integration.
-  const spec = useMemo<PaneSpec>(() => ({ shell: "auto" }), []);
+  const workspaces = useWorkspaceStore((s) => s.workspaces);
+  const activeId = useWorkspaceStore((s) => s.activeWorkspaceId);
+  const sidebarCollapsed = useWorkspaceStore((s) => s.sidebarCollapsed);
+  const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
+  const setSidebarWidth = useWorkspaceStore((s) => s.setSidebarWidth);
+  const setSurfaceTitle = useWorkspaceStore((s) => s.setSurfaceTitle);
 
-  const onPid = useCallback((p: number) => setPid(p), []);
+  // Single keyboard dispatch layer for non-terminal focus (terminals route
+  // through the same matchChord/dispatch from their custom key handler).
+  useEffect(() => installWindowKeybindings(), []);
 
   // Theme engine: initial fetch + live pushes (OS scheme flips re-resolve).
   useEffect(() => {
@@ -42,10 +46,11 @@ export function App() {
     if (theme) applyCssVars(theme.cssVars);
   }, [theme]);
 
-  // OSC 0/2 titles land in the titlebar strip (single surface in M1, so no
-  // per-surface filtering yet). Notifications just log — real UI is M3.
+  // OSC 0/2 titles route to the owning surface (keyed by surfaceId); the
+  // workspace title follows its focused surface. Notifications log for now
+  // (rings/panel/toasts are M3).
   useEffect(() => {
-    const offTitle = window.cwinmux.onTitle((e) => setTitle(e.title));
+    const offTitle = window.cwinmux.onTitle((e) => setSurfaceTitle(e.surfaceId, e.title));
     const offNotification = window.cwinmux.onNotification((e) => {
       console.log(
         `[cwinmux] notification (${e.source}): ${e.title ? `${e.title}: ` : ""}${e.body}`,
@@ -55,12 +60,66 @@ export function App() {
       offTitle();
       offNotification();
     };
-  }, []);
+  }, [setSurfaceTitle]);
+
+  // Sidebar resize drag (pointer-based; width persisted in the store).
+  const resizingRef = useRef(false);
+  const onResizeDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const el = e.currentTarget;
+      el.setPointerCapture(e.pointerId);
+      resizingRef.current = true;
+      document.body.classList.add("resizing-sidebar");
+      const move = (ev: PointerEvent): void => {
+        if (!resizingRef.current) return;
+        setSidebarWidth(ev.clientX);
+      };
+      const up = (ev: PointerEvent): void => {
+        resizingRef.current = false;
+        document.body.classList.remove("resizing-sidebar");
+        el.releasePointerCapture(ev.pointerId);
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+    },
+    [setSidebarWidth],
+  );
+
+  const xtermTheme = theme?.xtermTheme ?? null;
 
   return (
     <div className="app">
-      <Titlebar pid={pid} shell={spec.shell} title={title} />
-      <TerminalPane spec={spec} onPid={onPid} theme={theme?.xtermTheme ?? null} />
+      <Titlebar />
+      <div className="app-body">
+        {!sidebarCollapsed && (
+          <>
+            <div className="sidebar-slot" style={{ width: sidebarWidth }}>
+              <Sidebar />
+            </div>
+            <div
+              className="sidebar-resizer"
+              onPointerDown={onResizeDown}
+              role="separator"
+              aria-orientation="vertical"
+            />
+          </>
+        )}
+        <main className="main-area">
+          {workspaces.map((ws) => (
+            <WorkspaceView
+              key={ws.id}
+              workspaceId={ws.id}
+              tree={ws.tree}
+              focusedSurfaceId={ws.focusedSurfaceId}
+              active={ws.id === activeId}
+              theme={xtermTheme}
+            />
+          ))}
+        </main>
+      </div>
     </div>
   );
 }

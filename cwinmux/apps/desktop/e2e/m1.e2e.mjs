@@ -118,11 +118,15 @@ async function main() {
   );
 
   await page.waitForSelector(".xterm", { state: "visible", timeout: 20_000 });
-  const meta = await waitFor(async () => {
-    const t = await page.locator(".titlebar .meta").textContent().catch(() => null);
-    return t && /pid \d+/.test(t) ? t : undefined;
+  // M2 moved the pid off the titlebar; assert the spawned pid via the hook.
+  const pid = await waitFor(async () => {
+    const p = await page.evaluate(() => {
+      const s = window.cwinmuxTest?.surfaces?.()[0];
+      return s ? window.cwinmuxTest.pid(s) : null;
+    });
+    return p && p > 0 ? p : undefined;
   }, 15_000);
-  check("terminal mounted and shell spawned", Boolean(meta), meta ?? "no pid in titlebar");
+  check("terminal mounted and shell spawned", Boolean(pid), pid ? `pid ${pid}` : "no pid");
 
   // Shell-integration scripts materialized at startup.
   check(
@@ -205,7 +209,7 @@ async function main() {
   await page.keyboard.type("printf '\\033]0;my-title\\007' && sleep 2", { delay: 15 });
   await page.keyboard.press("Enter");
   const titlebarText = await waitFor(async () => {
-    const t = await page.locator(".titlebar .term-title").textContent().catch(() => null);
+    const t = await page.locator(".titlebar-title-text").textContent().catch(() => null);
     return t === "my-title" ? t : undefined;
   }, 10_000, 50);
   check("(c) titlebar strip text updated to my-title", Boolean(titlebarText));

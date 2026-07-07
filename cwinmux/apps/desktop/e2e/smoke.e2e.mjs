@@ -118,15 +118,16 @@ async function main() {
   await page.waitForSelector(".xterm", { state: "visible", timeout: 20_000 });
   check("window opened and .xterm terminal mounted", true);
 
-  // --- 3. titlebar shows spawned shell pid --------------------------------
-  const meta = await waitFor(async () => {
-    const t = await page
-      .locator(".titlebar .meta")
-      .textContent()
-      .catch(() => null);
-    return t && /pid \d+/.test(t) ? t : undefined;
+  // --- 3. shell spawned with a real pid (via layout test hook) ------------
+  // M2 moved the pid off the titlebar; it's exposed per-surface on the hook.
+  const pid = await waitFor(async () => {
+    const p = await page.evaluate(() => {
+      const s = window.cwinmuxTest?.surfaces?.()[0];
+      return s ? window.cwinmuxTest.pid(s) : null;
+    });
+    return p && p > 0 ? p : undefined;
   }, 15_000);
-  check("titlebar shows spawned shell pid", Boolean(meta), meta ?? "no 'pid N' in titlebar");
+  check("shell spawned with a real pid", Boolean(pid), pid ? `pid ${pid}` : "no pid");
 
   const gpu = await app.evaluate(({ app: a }) => a.getGPUFeatureStatus()).catch(() => null);
   const usingWebgl = await page.evaluate(

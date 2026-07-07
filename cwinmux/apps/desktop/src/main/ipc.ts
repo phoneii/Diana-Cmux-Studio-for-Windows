@@ -16,6 +16,7 @@
  * host.write, with no buffering or state store in between.
  */
 import { ipcMain, shell, type BrowserWindow } from "electron";
+import { homedir } from "node:os";
 import type { SessionEvents, SpawnSpec, SurfaceId } from "../../../../packages/pty/src/session-host";
 import { Channels, type RendererSpawnSpec, type SpawnResult } from "../shared/ipc";
 import { loadSessionHost, type LoadedHost } from "./session-host-loader";
@@ -25,6 +26,17 @@ import { OscEventHub } from "./osc-events";
 import { ThemeService } from "./theme";
 
 const FLUSH_MS = 4;
+
+/** Collapse the home-directory prefix to `~` for a compact sidebar label. */
+function collapseHome(p: string): string {
+  const home = homedir();
+  if (p === home) return "~";
+  const sep = home.endsWith("\\") || home.endsWith("/") ? "" : p[home.length];
+  if (p.startsWith(home) && (sep === "/" || sep === "\\")) {
+    return "~" + p.slice(home.length);
+  }
+  return p;
+}
 
 export interface RegisteredIpc extends LoadedHost {
   oscHub: OscEventHub;
@@ -95,20 +107,27 @@ export async function registerTerminalIpc(win: BrowserWindow): Promise<Registere
     const integration = integrationFor(resolved.file);
     const args = integration ? integration.extraArgs : resolved.args;
 
+    // New surfaces start in the user's home directory unless the renderer
+    // asked for a specific cwd (session restore, split cwd-inheritance later).
+    // This gives the sidebar a meaningful cwd label and matches how a fresh
+    // terminal tab behaves in cmux.
+    const effectiveCwd = spec.cwd ?? homedir();
+
     const full: SpawnSpec = {
       surfaceId: spec.surfaceId,
       shell: resolved.kind,
       cols: spec.cols,
       rows: spec.rows,
       command: { file: resolved.file, args },
+      cwd: effectiveCwd,
     };
-    if (spec.cwd !== undefined) full.cwd = spec.cwd;
     if (spec.distro !== undefined) full.distro = spec.distro;
     if (integration) full.env = integration.extraEnv;
 
     oscHub.attach(spec.surfaceId);
     try {
-      return await host.spawn(full);
+      const { pid } = await host.spawn(full);
+      return { pid, shell: resolved.kind, cwd: collapseHome(effectiveCwd) };
     } catch (err) {
       oscHub.detach(spec.surfaceId);
       throw err;

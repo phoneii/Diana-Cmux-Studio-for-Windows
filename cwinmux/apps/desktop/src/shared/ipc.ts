@@ -56,6 +56,10 @@ export type RendererSpawnSpec = Pick<SpawnSpec, "surfaceId" | "cols" | "rows" | 
 
 export interface SpawnResult {
   pid: number;
+  /** Concrete shell kind main resolved for this surface (sidebar metadata). */
+  shell: ShellKind;
+  /** Home-collapsed working directory of the spawned surface (sidebar metadata). */
+  cwd: string;
 }
 
 /** main -> renderer output event. */

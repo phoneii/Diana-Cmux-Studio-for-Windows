@@ -5,6 +5,11 @@
   --fg: #d4d4d4;
   --titlebar-h: 36px;
   --ui-font: Inter, "Segoe UI", system-ui, sans-serif;
+  /* cmux active-pane / notification accent (~#3B82F6 family). */
+  --cmux-accent: #3b82f6;
+  --sidebar-bg: color-mix(in srgb, var(--cmux-terminal-bg, #1e1e1e) 94%, black);
+  --sidebar-fg: var(--cmux-terminal-fg, #cfcfcf);
+  --divider: color-mix(in srgb, var(--cmux-terminal-fg, #888) 14%, transparent);
 }
 
 * {
@@ -22,60 +27,338 @@ body,
   overflow: hidden;
 }
 
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+}
+
 .app {
   display: flex;
   flex-direction: column;
   height: 100vh;
 }
 
-/* Slim custom titlebar strip — grows into the real titlebar in M2.
-   -webkit-app-region: drag makes it a window drag handle. Colors follow the
-   theme vars: the strip is the terminal background darkened by an overlay. */
+.app-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+
+/* ---------- titlebar ---------- */
 .titlebar {
   height: var(--titlebar-h);
   min-height: var(--titlebar-h);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 6px;
   font-size: 12px;
-  color: var(--cmux-terminal-fg, #9d9d9d);
-  background: color-mix(in srgb, var(--cmux-terminal-bg, #181818) 88%, black);
-  border-bottom: 1px solid color-mix(in srgb, var(--cmux-terminal-fg, #2a2a2a) 12%, transparent);
+  color: var(--cmux-terminal-fg, #b9b9b9);
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #181818) 90%, black);
+  border-bottom: 1px solid var(--divider);
   -webkit-app-region: drag;
   user-select: none;
 }
 
-.titlebar .app-name {
-  font-weight: 600;
-  color: var(--cmux-terminal-fg, var(--fg));
+.titlebar-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
 }
 
-.titlebar .term-title {
+.tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #cfcfcf) 78%, transparent);
+  cursor: pointer;
+}
+.tb-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 14%, transparent);
+  color: var(--cmux-terminal-fg, #fff);
+}
+.tb-btn.on {
+  color: var(--cmux-terminal-fg, #fff);
+}
+.tb-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.titlebar-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+.titlebar-folder {
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #cfcfcf) 70%, transparent);
+  flex: 0 0 auto;
+}
+.titlebar-title-text {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--cmux-terminal-fg, #eaeaea);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 40vw;
-  opacity: 0.9;
 }
 
-.titlebar .meta {
-  margin-left: auto;
-  opacity: 0.7;
+/* Fills remaining space so the whole strip drags; on win32 the overlay
+   window controls sit at the far right within this region. */
+.titlebar-drag {
+  flex: 1 1 auto;
+  height: 100%;
+  -webkit-app-region: drag;
 }
 
+/* ---------- sidebar ---------- */
+.sidebar-slot {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.sidebar {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--divider);
+}
+
+.sidebar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--sidebar-fg);
+  user-select: none;
+}
+.sidebar-row:hover {
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 8%, transparent);
+}
+.sidebar-row.active {
+  background: var(--cmux-accent);
+  color: #fff;
+}
+
+.sidebar-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.sidebar-dot.on {
+  background: var(--cmux-accent);
+}
+.sidebar-row.active .sidebar-dot.on {
+  background: #fff;
+}
+
+.sidebar-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sidebar-row-title {
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--sidebar-fg) 92%, white);
+}
+.sidebar-row.active .sidebar-row-title {
+  color: #fff;
+}
+.sidebar-row-meta {
+  font-size: 11.5px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--sidebar-fg) 52%, transparent);
+}
+.sidebar-row.active .sidebar-row-meta {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.sidebar-row-close {
+  flex: 0 0 auto;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
+}
+.sidebar-row:hover .sidebar-row-close {
+  display: inline-flex;
+}
+.sidebar-row-close:hover {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  opacity: 1;
+}
+
+.sidebar-add {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 6px 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-family: var(--ui-font);
+  text-align: left;
+  color: color-mix(in srgb, var(--sidebar-fg) 70%, transparent);
+  background: transparent;
+  border: 1px dashed var(--divider);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sidebar-add:hover {
+  color: var(--sidebar-fg);
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 6%, transparent);
+  border-color: color-mix(in srgb, var(--cmux-terminal-fg, #888) 24%, transparent);
+}
+.sidebar-add-plus {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* resize handle between sidebar and main */
+.sidebar-resizer {
+  flex: 0 0 4px;
+  width: 4px;
+  cursor: col-resize;
+  background: transparent;
+}
+.sidebar-resizer:hover,
+body.resizing-sidebar .sidebar-resizer {
+  background: var(--cmux-accent);
+}
+
+/* ---------- main area / workspaces / splits ---------- */
+.main-area {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  background: var(--cmux-terminal-bg, var(--bg));
+}
+
+.workspace-view {
+  display: none;
+}
+.workspace-view.active {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.split-container {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.split-container.horizontal {
+  flex-direction: row;
+}
+.split-container.vertical {
+  flex-direction: column;
+}
+
+.split-child {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+}
+.split-child.grow {
+  flex: 1 1 0;
+}
+
+.split-divider {
+  flex: 0 0 auto;
+  background: var(--divider);
+  z-index: 5;
+}
+.split-divider.horizontal {
+  width: 4px;
+  cursor: col-resize;
+}
+.split-divider.vertical {
+  height: 4px;
+  cursor: row-resize;
+}
+.split-divider:hover {
+  background: var(--cmux-accent);
+}
+
+/* ---------- terminal pane ---------- */
 .terminal-pane {
   position: relative;
   flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
   min-height: 0;
   background: var(--cmux-terminal-bg, var(--bg));
+  border: 1.5px solid transparent;
+}
+/* Focused pane: thin accent ring (cmux active-pane border). Unfocused panes
+   are subtly dimmed when more than one pane is visible. */
+.terminal-pane.focused {
+  border-color: color-mix(in srgb, var(--cmux-accent) 85%, transparent);
 }
 
 .terminal-host {
   height: 100%;
-  padding: 6px;
+  padding: 4px 6px;
 }
-
 .terminal-host .xterm {
   height: 100%;
 }
@@ -83,8 +366,7 @@ body,
 /* Scrollbar follows the theme. */
 .xterm .xterm-viewport {
   background-color: var(--cmux-terminal-bg, var(--bg)) !important;
-  scrollbar-color: color-mix(in srgb, var(--cmux-terminal-fg, #666) 35%, transparent)
-    transparent;
+  scrollbar-color: color-mix(in srgb, var(--cmux-terminal-fg, #666) 35%, transparent) transparent;
 }
 .xterm .xterm-viewport::-webkit-scrollbar {
   width: 10px;
@@ -97,8 +379,7 @@ body,
   border-radius: 5px;
 }
 
-/* Minimal Ctrl+F find bar overlay (M1) — full cmux-look find bar lands with
-   the M2 chrome. Colors come from the theme vars. */
+/* ---------- find bar ---------- */
 .find-bar {
   position: absolute;
   top: 8px;
@@ -113,7 +394,6 @@ body,
   border: 1px solid color-mix(in srgb, var(--cmux-terminal-fg, #444) 25%, transparent);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
-
 .find-bar .find-input {
   width: 180px;
   padding: 3px 6px;
@@ -125,11 +405,9 @@ body,
   border-radius: 4px;
   outline: none;
 }
-
 .find-bar .find-input:focus {
   border-color: var(--cmux-terminal-selection-bg, #3f638b);
 }
-
 .find-bar .find-btn {
   display: inline-flex;
   align-items: center;
@@ -145,7 +423,6 @@ body,
   border-radius: 4px;
   cursor: pointer;
 }
-
 .find-bar .find-btn:hover {
   background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 18%, transparent);
 }
