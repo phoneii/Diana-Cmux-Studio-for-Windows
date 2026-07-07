@@ -11,11 +11,28 @@
  *
  * Win32 uses ConPTY via node-pty with the bundled conpty.dll and an inbox
  * fallback; POSIX uses node-pty's forkpty path for the Linux/mac dev loop.
+ *
+ * PTY module loading is lazy with a fallback chain: official node-pty first
+ * (ships win32/darwin prebuilds in its tarball), then @lydell/node-pty (ships
+ * linux prebuilds as optionalDependencies) — so the Linux dev/e2e loop gets a
+ * real PTY without a C++ toolchain. On Windows the official module always
+ * wins; @lydell is a devDependency and never packaged.
  */
 
-import * as pty from "node-pty";
+import type * as pty from "node-pty";
 import * as path from "path";
 import { spawn as spawnChild } from "child_process";
+
+type PtyModule = typeof import("node-pty");
+
+let ptyModulePromise: Promise<PtyModule> | undefined;
+
+export function loadPtyModule(): Promise<PtyModule> {
+  ptyModulePromise ??= import("node-pty").catch(
+    () => import("@lydell/node-pty") as Promise<PtyModule>,
+  );
+  return ptyModulePromise;
+}
 
 import type {
   SessionEvents,
@@ -84,7 +101,8 @@ export class InProcessSessionHost implements SessionHost {
         ? this.buildWin32Spawn(spec, env)
         : this.buildPosixSpawn(spec);
 
-    const ptyProcess = this.spawnPty(resolved, env, spec);
+    const ptyModule = await loadPtyModule();
+    const ptyProcess = this.spawnPty(ptyModule, resolved, env, spec);
 
     const session: Session = {
       pty: ptyProcess,
@@ -249,6 +267,7 @@ export class InProcessSessionHost implements SessionHost {
   }
 
   private spawnPty(
+    ptyModule: PtyModule,
     resolved: ResolvedSpawn,
     env: Record<string, string>,
     spec: SpawnSpec,
@@ -262,7 +281,7 @@ export class InProcessSessionHost implements SessionHost {
     };
 
     if (process.platform !== "win32") {
-      return pty.spawn(resolved.file, resolved.args, baseOptions);
+      return ptyModule.spawn(resolved.file, resolved.args, baseOptions);
     }
 
     // Win32: prefer node-pty's bundled modern conpty.dll — the OS-inbox ConPTY
@@ -274,14 +293,14 @@ export class InProcessSessionHost implements SessionHost {
       useConptyDll: true,
     };
     try {
-      return pty.spawn(resolved.file, resolved.args, winOptions);
+      return ptyModule.spawn(resolved.file, resolved.args, winOptions);
     } catch (err) {
       // eslint-disable-next-line no-console
       console.warn(
         "[cwinmux] spawn with bundled conpty.dll failed, retrying with inbox ConPTY:",
         err,
       );
-      return pty.spawn(resolved.file, resolved.args, {
+      return ptyModule.spawn(resolved.file, resolved.args, {
         ...winOptions,
         useConptyDll: false,
       });

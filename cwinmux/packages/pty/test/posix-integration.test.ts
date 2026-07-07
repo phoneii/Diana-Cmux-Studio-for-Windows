@@ -1,15 +1,20 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { createRequire } from "module";
 
-// Probe node-pty's native module loadability at collection time. On a slim CI
-// image without a C++ toolchain the native addon may not have built; when that
-// is the case the whole integration suite is skipped gracefully (the pure-logic
-// unit suites still cover all the ported policy).
+// Probe PTY module loadability at collection time, mirroring the runtime
+// fallback chain in loadPtyModule(): official node-pty first, then
+// @lydell/node-pty (prebuilt linux binaries, no C++ toolchain needed). Only
+// when NEITHER loads is the integration suite skipped (pure-logic unit suites
+// still cover all the ported policy).
 let nodePtyLoadable = false;
 let loadError = "";
 try {
   const require = createRequire(import.meta.url);
-  require("node-pty");
+  try {
+    require("node-pty");
+  } catch {
+    require("@lydell/node-pty");
+  }
   nodePtyLoadable = true;
 } catch (err) {
   loadError = err instanceof Error ? err.message : String(err);

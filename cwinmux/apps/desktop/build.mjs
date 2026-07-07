@@ -10,7 +10,10 @@
 // app falls back to DevEchoHost instead of failing at boot.
 import { build } from "esbuild";
 
-const external = ["electron", "node-pty"];
+// @lydell/node-pty is packages/pty's Linux-dev fallback (devDependency, never
+// packaged for Windows) — its dynamic import must stay external so a packaged
+// app just rejects it inside the loader's fallback chain.
+const external = ["electron", "node-pty", "@lydell/node-pty"];
 
 /** @type {import("esbuild").BuildOptions} */
 const common = {
