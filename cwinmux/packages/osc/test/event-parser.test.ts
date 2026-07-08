@@ -1,5 +1,5 @@
 /**
- * OscEventParser integration coverage (cwinmux, new for this package):
+ * OscEventParser integration coverage (cmux-win, new for this package):
  * typed-event routing, chunk-boundary splits at every offset, hostile-input
  * bounds, ConEmu OSC 9 false positives.
  */

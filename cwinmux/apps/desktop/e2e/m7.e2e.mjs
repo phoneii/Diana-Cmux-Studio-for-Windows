@@ -36,7 +36,7 @@ mkdirSync(shotsDir, { recursive: true });
 
 const ELECTRON_TEE = join(__dirname, "electron-tee.sh");
 const MAIN_LOG = join(shotsDir, "m7-main-process.log");
-const CLI = join(repoRoot, "packages/cli/dist/cwinmux.cjs");
+const CLI = join(repoRoot, "packages/cli/dist/cmux-win.cjs");
 const SOCK = join(tmpdir(), `cwinmux-e2e-m7-${process.pid}.sock`);
 const CONFIG_DIR = mkdtempSync(join(tmpdir(), `cwinmux-e2e-m7-cfg-${process.pid}-`));
 const CONFIG_PATH = join(CONFIG_DIR, "cmux.json");
@@ -148,7 +148,7 @@ async function main() {
 
   const page = await app.firstWindow({ timeout: 30_000 });
   page.on("console", (m) => console.log(`[renderer] ${m.type()}: ${m.text()}`));
-  await waitFor(() => readMainLog().match(/\[cwinmux\] control server listening on .*/)?.[0], 15_000);
+  await waitFor(() => readMainLog().match(/\[cmux-win\] control server listening on .*/)?.[0], 15_000);
   await page.waitForFunction(() => Boolean(window.cwinmuxTest) && window.cwinmuxTest.surfaces().length > 0, {
     timeout: 20_000,
   });
@@ -157,11 +157,11 @@ async function main() {
   // --- 1. platform integration registered without error ----------------------
   const log = readMainLog();
   check("tray API registered (or gracefully unavailable) without crash",
-    /\[cwinmux\] tray (registered|unavailable)/.test(log), (log.match(/\[cwinmux\] tray[^\n]*/) ?? [""])[0]);
+    /\[cmux-win\] tray (registered|unavailable)/.test(log), (log.match(/\[cmux-win\] tray[^\n]*/) ?? [""])[0]);
   check("global hotkey registered (or gracefully unavailable)",
-    /\[cwinmux\] global hotkey (registered|unbound|registration rejected|unavailable)/.test(log),
-    (log.match(/\[cwinmux\] global hotkey[^\n]*/) ?? [""])[0]);
-  check("native app menu installed", /\[cwinmux\] app menu installed/.test(log));
+    /\[cmux-win\] global hotkey (registered|unbound|registration rejected|unavailable)/.test(log),
+    (log.match(/\[cmux-win\] global hotkey[^\n]*/) ?? [""])[0]);
+  check("native app menu installed", /\[cmux-win\] app menu installed/.test(log));
 
   // --- 2. events stream: workspace.created ----------------------------------
   const eventsProc = spawn(process.execPath, [CLI, "--socket", SOCK, "events", "--category", "workspace"], {

@@ -1,13 +1,13 @@
 /**
  * MetadataService — the main-process owner of the sidebar metadata pipeline
- * (@cwinmux/metadata's MetadataHub). cmux surfaces git branch/dirty/ahead-behind,
+ * (@cmux-win/metadata's MetadataHub). cmux surfaces git branch/dirty/ahead-behind,
  * a PR chip, and listening ports on each workspace's sidebar row; this service
  * composes those providers behind the hub's single timer wheel and pushes a
  * throttled snapshot to the renderer per workspace.
  *
  * Scoping (see packages/metadata/WIRING.md §2): upstream cmux scopes git/PR/port
  * polling per terminal surface, using the surface's process as the scan root.
- * cwinmux subscribes ONE hub subscription per workspace, keyed to that
+ * cmux-win subscribes ONE hub subscription per workspace, keyed to that
  * workspace's *primary* surface — the first surface spawned into it (its
  * focused/first pane). Git/ports track that surface's cwd + pid; PR follows the
  * branch the git provider resolves. When the primary surface exits, the service
@@ -32,7 +32,7 @@ import {
   PortScanner,
   CwdTracker,
   type MetadataSnapshot,
-} from "@cwinmux/metadata";
+} from "@cmux-win/metadata";
 import { Channels } from "../../shared/ipc";
 
 interface SurfaceInfo {

@@ -1,5 +1,5 @@
 /**
- * cwinmux Windows default keybindings: cmux's macOS defaults run through a
+ * cmux-win Windows default keybindings: cmux's macOS defaults run through a
  * Cmd→Ctrl translation with explicit, per-chord collision resolution.
  *
  * Base translation rule (`naiveWindowsChord`):

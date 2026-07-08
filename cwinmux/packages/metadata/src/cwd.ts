@@ -10,7 +10,7 @@
  *      host. Two forms are recognized:
  *        - **OSC 7** (`ESC ] 7 ; file://<host>/<path> (BEL|ST)`) — the
  *          de-facto standard (iTerm2, VS Code, Windows Terminal, most shell
- *          "OSC 7" snippets) that cwinmux's own `packages/shell-integration`
+ *          "OSC 7" snippets) that cmux-win's own `packages/shell-integration`
  *          does **not yet emit** (checked: `PWSH_INIT` / `BASH_INIT` /
  *          `ZSH_RC` in that package only emit OSC 133 prompt marks). This
  *          package ships the parser; wiring shell-integration to emit OSC 7

@@ -1,4 +1,4 @@
-# WIRING — `@cwinmux/agents` → app integration contract (M5)
+# WIRING — `@cmux-win/agents` → app integration contract (M5)
 
 This package is **pure logic**: no Electron, no PTY ownership, no process
 enumeration, no socket server. It gives the app (`apps/desktop`, owned by
@@ -16,10 +16,10 @@ NOW: **Claude Code, Codex, Pi**. The rest are detection-only stubs.
 For each terminal **surface** the app owns one `AgentDetector` and shares one
 `ActivityMonitor` (keyed by surface id). Both are fed the raw PTY output
 **after** the app's existing OSC parse, on the same hot path as
-`@cwinmux/osc`. Keystroke path stays off this (CLAUDE.md rule).
+`@cmux-win/osc`. Keystroke path stays off this (CLAUDE.md rule).
 
 ```ts
-import { AgentDetector, ActivityMonitor } from "@cwinmux/agents";
+import { AgentDetector, ActivityMonitor } from "@cmux-win/agents";
 
 const activity = new ActivityMonitor(); // one per app (or per surface)
 const detector = new AgentDetector();   // one per surface
@@ -66,7 +66,7 @@ for a surface, prefer it and treat detector output as corroboration.
 import {
   planInstall, applyInstall, applyRemove,
   generateBridgeScript, defaultBridgeInstallPath, installBridge,
-} from "@cwinmux/agents";
+} from "@cmux-win/agents";
 
 const ctx = {
   platform: "win",                 // or "posix" for a WSL distro / Linux
@@ -95,7 +95,7 @@ fails a turn). Deliberate divergence from cmux: the bridge is **self-guarding**
 (it checks the disable env var + socket ref itself) so the same command works in
 `cmd`/`pwsh`/`bash` with **no POSIX shell wrapper**.
 
-**The app MUST implement this control method** (`@cwinmux/control-protocol`
+**The app MUST implement this control method** (`@cmux-win/control-protocol`
 server, `AGENT_HOOK_METHOD` = `"agent.hook"`):
 
 ```jsonc
@@ -132,23 +132,23 @@ tool reports `disabledReason: "user_present" | "config_off"` (see
 `payload.tool_response`.
 
 **Raw-OSC suppression**: on any surface where a hook-integrated agent is live,
-the app should drop raw OSC 9/777 desktop notifications (`@cwinmux/osc`) to
+the app should drop raw OSC 9/777 desktop notifications (`@cmux-win/osc`) to
 avoid double-notifying — the hook is authoritative.
 
 ---
 
-## 3. `cwinmux hooks setup` CLI verb mapping
+## 3. `cmux-win hooks setup` CLI verb mapping
 
 Mirror `docs/cli-contract.md` (upstream `cmux hooks …`); honor `CMUX_*` env,
 alias `CWINMUX_*`. The CLI (`packages/cli`) calls into this package:
 
 | CLI verb | this package |
 | --- | --- |
-| `cwinmux hooks setup [agent…]` / `--agent <name>` | for each hook-capable agent whose binary is on PATH: `installBridge` + `applyInstall(planInstall(id, ctx))`. Skip agents not on PATH; print a summary. |
-| `cwinmux hooks uninstall [agent…]` | `applyRemove(planInstall(id, ctx))` |
-| `cwinmux hooks <agent> install` / `uninstall` | single-agent forms |
-| `cwinmux hooks <agent> <event>` (+ `claude-hook`, `codex` aliases) | **runtime** hook handler — normally the bridge posts directly; these verbs remain as CLI fallbacks that forward the same `agent.hook` request. `hooks feed --source <agent>` → Feed context. |
-| `cwinmux claude-teams` | (later) launch Claude with team integration; teammates as splits (M8). |
+| `cmux-win hooks setup [agent…]` / `--agent <name>` | for each hook-capable agent whose binary is on PATH: `installBridge` + `applyInstall(planInstall(id, ctx))`. Skip agents not on PATH; print a summary. |
+| `cmux-win hooks uninstall [agent…]` | `applyRemove(planInstall(id, ctx))` |
+| `cmux-win hooks <agent> install` / `uninstall` | single-agent forms |
+| `cmux-win hooks <agent> <event>` (+ `claude-hook`, `codex` aliases) | **runtime** hook handler — normally the bridge posts directly; these verbs remain as CLI fallbacks that forward the same `agent.hook` request. `hooks feed --source <agent>` → Feed context. |
+| `cmux-win claude-teams` | (later) launch Claude with team integration; teammates as splits (M8). |
 
 Supported agent names track `docs/agent-hooks.md`; `agentById` accepts aliases
 (`rovo`→`rovodev`, `hermes`→`hermes-agent`). Only `claude`/`codex`/`pi` install
@@ -176,7 +176,7 @@ for the row.
 ## 5. Session index → resume UI
 
 ```ts
-import { readAgentSessions } from "@cwinmux/agents";
+import { readAgentSessions } from "@cmux-win/agents";
 const sessions = readAgentSessions("claude", { platform, home }, { cwdFilter, limit });
 // SessionEntry: { id, agent, sessionId, title, preview?, cwd?, gitBranch?,
 //                 modifiedMs, filePath?, resumeCommand, specifics }
@@ -204,7 +204,7 @@ The app enumerates processes (Windows process APIs / `ps` in WSL) and passes
 identities to the **pure matcher**:
 
 ```ts
-import { matchProcesses } from "@cwinmux/agents";
+import { matchProcesses } from "@cmux-win/agents";
 const matches = matchProcesses(runningProcs, platform); // [{ agentId, matchedOn, matchedToken }]
 ```
 

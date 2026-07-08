@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/shell-integration",
+  "name": "@cmux-win/shell-integration",
   "version": "0.1.0",
-  "description": "OSC 133 in-band shell integration scripts (pwsh/PowerShell 5.1/bash/zsh/cmd) for cwinmux (Windows fork of cmux).",
+  "description": "OSC 133 in-band shell integration scripts (pwsh/PowerShell 5.1/bash/zsh/cmd) for cmux-win (Windows fork of cmux).",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",

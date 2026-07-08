@@ -1,10 +1,10 @@
 /**
- * NotificationService — the main-process owner of cwinmux's notification state
- * machine (@cwinmux/notifications), cmux's signature feature on Windows.
+ * NotificationService — the main-process owner of cmux-win's notification state
+ * machine (@cmux-win/notifications), cmux's signature feature on Windows.
  *
  * Responsibilities:
  *   - Feed OSC 9/777/99 notifications (from OscEventHub) and control-socket
- *     `cwinmux notify` (notification.create) into the pure store, attributing
+ *     `cmux-win notify` (notification.create) into the pure store, attributing
  *     each to its owning workspace via the surface→workspace binding stamped
  *     at spawn.
  *   - Keep the store's FocusContext current: window focus from the
@@ -24,9 +24,9 @@ import {
   NotificationStore,
   type FocusContext,
   type NotificationSource,
-} from "@cwinmux/notifications";
-import { ok, err, type ControlServer } from "@cwinmux/control-protocol";
-import type { JsonObject } from "@cwinmux/control-protocol";
+} from "@cmux-win/notifications";
+import { ok, err, type ControlServer } from "@cmux-win/control-protocol";
+import type { JsonObject } from "@cmux-win/control-protocol";
 import { Channels, type NotifAction, type NotifActionResult, type NotifFocusPush } from "../../shared/ipc";
 import type { RendererBridge } from "../control/renderer-bridge";
 import type { EventService } from "../events/event-service";
@@ -153,7 +153,7 @@ export class NotificationService {
     this.pushFeed(workspaceId, surfaceId, title ?? "", body);
   }
 
-  /** Control-socket `cwinmux notify` (notification.create). */
+  /** Control-socket `cmux-win notify` (notification.create). */
   createFromSocket(input: {
     title: string;
     subtitle: string;
@@ -358,7 +358,7 @@ export class NotificationService {
     const n = this.store.get(id);
     if (n === null) return;
     const toast = new ElectronNotification({
-      title: n.title || "cwinmux",
+      title: n.title || "cmux-win",
       body: n.body,
       ...(n.subtitle ? { subtitle: n.subtitle } : {}),
     });

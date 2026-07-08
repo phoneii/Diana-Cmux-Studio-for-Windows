@@ -1,5 +1,5 @@
 /**
- * @cwinmux/agents — catalog-driven agent integration framework for cwinmux.
+ * @cmux-win/agents — catalog-driven agent integration framework for cmux-win.
  *
  * Adding an agent is a catalog entry (+ at most a tiny adapter), never a code
  * fork (PLAN.md M5/M8). This package is pure logic (no Electron, no PTY

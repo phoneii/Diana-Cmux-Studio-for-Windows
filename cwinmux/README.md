@@ -1,30 +1,33 @@
-# cwinmux — cmux for Windows
+# cmux-win — cmux for Windows
 
-A Windows port of [cmux](https://github.com/manaflow-ai/cmux), the terminal
-for AI coding agents. This directory contains the Windows app; everything
-else in the repo is upstream cmux (macOS), kept as the behavioral spec
-(pinned at `bd0b24b`). GPL-3.0-or-later, like upstream.
+cmux-win is a Windows port of [cmux](https://github.com/manaflow-ai/cmux), the
+Ghostty-based terminal for AI coding agents (Claude Code, Codex, and more)
+that otherwise has no official Windows build. cmux-win brings that same
+terminal experience to Windows 10/11 and WSL2. This directory contains the
+Windows app; everything else in the repo is upstream cmux (macOS), kept as
+the behavioral spec (pinned at `bd0b24b`). GPL-3.0-or-later, like upstream.
 
 **Same features, same look, same protocols, on Windows:** vertical workspace
 sidebar with git/PR/port/notification metadata, split panes + canvas mode,
 notification rings/panel/toasts, multi-agent integration (Claude Code,
 Codex, Pi, Gemini, Cursor, Copilot, Kimi, OpenCode, Amp, Rovo, Hermes),
 command palette, in-app browser + markdown/diff panels, session restore,
-cmux-compatible control socket + `cwinmux` CLI, settings with live-reload
+cmux-compatible control socket + `cmux-win` CLI (the original `cwinmux`
+command still works too, as a permanent alias), settings with live-reload
 `~/.config/cmux/cmux.json` — and **WSL2 first-class**: per-distro shells,
 an in-WSL CLI, and a loopback relay so agents inside WSL reach the app with
 zero setup. Non-goals: mobile companion, cloud VMs, billing, telemetry.
 
 ## Install (Windows 10/11 x64)
 
-Grab `dist/cwinmux-<version>-win.zip`, extract, run `cwinmux.exe`.
+Grab `dist/cmux-win-<version>-win.zip`, extract, run `cmux-win.exe`.
 Unsigned dev builds trigger SmartScreen: More info → Run anyway.
 
 ## Quick start
 
 - `Ctrl+N` new workspace · `Alt+Shift+=` / `Alt+Shift+-` split · `Ctrl+Shift+P` palette · `Ctrl+,` settings · `Ctrl+Alt+B` file explorer/dock
-- Inside any pane: `cwinmux ping`, `cwinmux notify --title Hi --body There`, `cwinmux top`, `cwinmux diff`, `cwinmux markdown README.md`
-- Agents: `cwinmux hooks setup --agent claude` (or `--agent all`), then run your agent — rings/badges/toasts fire when it needs you. In WSL: `cwinmux wsl install-cli --distro Ubuntu` first.
+- Inside any pane: `cmux-win ping`, `cmux-win notify --title Hi --body There`, `cmux-win top`, `cmux-win diff`, `cmux-win markdown README.md`
+- Agents: `cmux-win hooks setup --agent claude` (or `--agent all`), then run your agent — rings/badges/toasts fire when it needs you. In WSL: `cmux-win wsl install-cli --distro Ubuntu` first.
 - Full keybinding table: `packages/keybindings/KEYBINDINGS.md`. Config: `%USERPROFILE%\.config\cmux\cmux.json` (cmux-compatible JSONC).
 
 ## Development
@@ -45,3 +48,15 @@ host lacks GUI libraries (no root needed). See `PLAN.md` for architecture
 and milestones, `WINDOWS-CHECKLIST.md` for the Windows-only acceptance
 items, `THIRD_PARTY_NOTICES.md` + per-package `ATTRIBUTION.md` for code
 adapted from the MIT-licensed wmux projects (amirlehmam, openwong2kim).
+
+### Internal codename
+
+This project was developed under the codename **cwinmux**. Wire- and
+state-level identifiers deliberately keep that name for stability across
+upgrades — environment variables (`CWINMUX_*`), the named pipe
+(`\\.\pipe\cwinmux`), the WSL relay directory (`%LOCALAPPDATA%\cwinmux\relay`),
+the in-WSL install path (`~/.cwinmux/bin`), hook-bridge filenames
+(`cwinmux-bridge.*`), and other on-disk/wire markers all continue to use
+`cwinmux`, and the `cwinmux` CLI command is a permanent alias for
+`cmux-win`. New code should use **cmux-win** for anything user-facing or
+branding-related, and the existing `cwinmux` identifiers for wire/state.

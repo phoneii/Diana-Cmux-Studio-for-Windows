@@ -1,5 +1,5 @@
 /**
- * `cwinmux wsl` verb tests: run the real runCli against a ControlServer that
+ * `cmux-win wsl` verb tests: run the real runCli against a ControlServer that
  * registers stub `wsl.list` / `wsl.install-cli` handlers (matching the shapes
  * the desktop WslService emits), over a real unix socket + ControlClient.
  */
@@ -11,7 +11,7 @@ import {
   ControlServer,
   ok,
   type JsonObject,
-} from "@cwinmux/control-protocol";
+} from "@cmux-win/control-protocol";
 import { runCli } from "../src/cli.js";
 import type { ClientFactory, CliIO } from "../src/io.js";
 
@@ -36,7 +36,7 @@ beforeEach(async () => {
     if (params["dry_run"] === true) {
       return ok({ distro, dry_run: true, source: "/mnt/c/x/cwinmux", commands: ['mkdir -p "$HOME/.cwinmux/bin"', 'chmod +x x'] });
     }
-    return ok({ distro, installed: true, output: "cwinmux 0.1.0" });
+    return ok({ distro, installed: true, output: "cmux-win 0.1.0" });
   });
   socketRef = path.join(os.tmpdir(), `cwinmux-wsl-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}.sock`);
   await server.listen(socketRef);
@@ -86,7 +86,7 @@ describe("wsl install-cli", () => {
   it("real run prints the install output", async () => {
     const { code, out } = await run(["wsl", "install-cli", "--distro", "Ubuntu"]);
     expect(code).toBe(0);
-    expect(out.join("\n")).toContain("cwinmux 0.1.0");
+    expect(out.join("\n")).toContain("cmux-win 0.1.0");
   });
 });
 

@@ -1,8 +1,8 @@
-# Attribution — @cwinmux/agents
+# Attribution — @cmux-win/agents
 
 Portions of this package are adapted from **wmux**
 (https://github.com/openwong2kim/wmux), an independent MIT-licensed Windows
-reimplementation of cmux used as a learning corpus for cwinmux (see the
+reimplementation of cmux used as a learning corpus for cmux-win (see the
 repo-level `THIRD_PARTY_NOTICES.md` and `PLAN.md`).
 
 The agent catalog, hook-event definitions, session-index formats, and
@@ -13,7 +13,7 @@ manaflow-ai/cmux, pinned at upstream commit `bd0b24b`) — specifically
 `CLI/CMUXCLI+CodexFireAndForgetHooks.swift`,
 `Sources/SessionIndexStore.swift`,
 `Sources/SessionIndexStore+CodexSQL.swift`, `docs/agent-hooks.md`, and
-`docs/cli-contract.md`. cwinmux is a GPL-3.0 fork of cmux; that upstream is
+`docs/cli-contract.md`. cmux-win is a GPL-3.0 fork of cmux; that upstream is
 the behavioral spec, not third-party code, so it carries no separate license
 notice here.
 
@@ -43,12 +43,12 @@ SOFTWARE.
 
 ## Ported files
 
-| cwinmux file (this package) | wmux original | Notes |
+| cmux-win file (this package) | wmux original | Notes |
 | --- | --- | --- |
-| `src/detector.ts` | `src/main/pty/AgentDetector.ts` | Faithful port of gated output-pattern detection (per-agent gates, box-drawing-anchored approval prompts, critical-action patterns with risk levels, per-turn emission dedup + `resetEmissionState`). cwinmux adds Codex/Pi TUI patterns and keeps the identical ANSI-strip + CR/LF line-splitting. |
-| `src/activity.ts` | `src/main/pty/ActivityMonitor.ts` | Faithful port of throughput busy/idle detection (>2000B/3s active, 5s idle, once-per-cycle `onActive`, reschedule throttle). cwinmux swaps the ambient `Date.now`/`setTimeout` for an injectable `Clock` so tests need no fake-timer globals and the app can supply its own scheduler. |
+| `src/detector.ts` | `src/main/pty/AgentDetector.ts` | Faithful port of gated output-pattern detection (per-agent gates, box-drawing-anchored approval prompts, critical-action patterns with risk levels, per-turn emission dedup + `resetEmissionState`). cmux-win adds Codex/Pi TUI patterns and keeps the identical ANSI-strip + CR/LF line-splitting. |
+| `src/activity.ts` | `src/main/pty/ActivityMonitor.ts` | Faithful port of throughput busy/idle detection (>2000B/3s active, 5s idle, once-per-cycle `onActive`, reschedule throttle). cmux-win swaps the ambient `Date.now`/`setTimeout` for an injectable `Clock` so tests need no fake-timer globals and the app can supply its own scheduler. |
 | `src/hooks/apply.ts` | `src/cli/commands/setupHooks.ts` | Ported mechanics: atomic tmp+rename writes, prototype-pollution-safe JSON reviver, marker-based idempotent install/remove, corruption-aware load (never clobber a user config). Generalized from Claude-only to the catalog's JSON/TOML/extension-file targets. |
-| `src/hooks/bridge.ts` | `integrations/claude/hooks/hooks.json` + `setupHooks.ts` bridge-copy | The generated bridge `.mjs` posts hook payloads to the cwinmux control socket; the stable-install-path convention (`userData/hooks/…`) mirrors wmux's `~/.wmux/hooks/` rationale (survive app updates). |
+| `src/hooks/bridge.ts` | `integrations/claude/hooks/hooks.json` + `setupHooks.ts` bridge-copy | The generated bridge `.mjs` posts hook payloads to the cmux-win control socket; the stable-install-path convention (`userData/hooks/…`) mirrors wmux's `~/.wmux/hooks/` rationale (survive app updates). |
 | `test/detector.test.ts` | `src/main/pty/__tests__/AgentDetector.test.ts` | Ported suite + new Codex/Pi fixtures. |
 | `test/activity.test.ts` | `src/main/pty/__tests__/ActivityMonitor.test.ts` | Ported suite, retargeted onto the injectable clock. |
 

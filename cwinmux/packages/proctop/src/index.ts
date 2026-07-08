@@ -1,6 +1,6 @@
 /**
- * @cwinmux/proctop — pure per-surface process-tree sampling for the task manager
- * and `cwinmux top`. Linux reads /proc (real, e2e-able); Windows parses injected
+ * @cmux-win/proctop — pure per-surface process-tree sampling for the task manager
+ * and `cmux-win top`. Linux reads /proc (real, e2e-able); Windows parses injected
  * exec output (fixture-tested). No Electron, no app state — surface→rootPid maps
  * come from the SessionHost, everything else is derived here.
  */

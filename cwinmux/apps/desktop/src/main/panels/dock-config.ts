@@ -3,8 +3,8 @@
  * exposing the panel order + default panel to the renderer over `dock:get`.
  *
  * cmux's dock.json is `{ "controls": [...] }` seeding terminal/browser Dock
- * panes (a Bonsplit container). cwinmux's Dock hosts fixed tool panels (file
- * explorer / feed / tasks / notifications), so we read a cwinmux subset —
+ * panes (a Bonsplit container). cmux-win's Dock hosts fixed tool panels (file
+ * explorer / feed / tasks / notifications), so we read a cmux-win subset —
  * `{ "panels": [...], "defaultPanel": "..." }` (order = array order, cmux
  * semantics) — via the same on-disk location convention as cmux.json's config
  * dir. Unknown panel ids are dropped; a missing/invalid file → sane defaults.
@@ -13,11 +13,11 @@
 import { ipcMain } from "electron";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseJsonc } from "@cwinmux/config";
+import { parseJsonc } from "@cmux-win/config";
 import { Channels, type DockConfig } from "../../shared/ipc";
 import { resolveConfigPath } from "../config/config-service";
 
-/** The panel ids the cwinmux Dock knows how to host. */
+/** The panel ids the cmux-win Dock knows how to host. */
 export const KNOWN_DOCK_PANELS = ["files", "feed", "tasks", "notifications"] as const;
 const DEFAULT_CONFIG: DockConfig = {
   panels: ["files", "feed", "tasks", "notifications"],

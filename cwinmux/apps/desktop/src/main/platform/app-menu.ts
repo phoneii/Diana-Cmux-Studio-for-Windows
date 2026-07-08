@@ -18,13 +18,13 @@ export interface AppMenuActions {
 export function buildAppMenu(_win: BrowserWindow, actions: AppMenuActions): Menu {
   const template: MenuItemConstructorOptions[] = [
     {
-      label: "cwinmux",
+      label: "cmux-win",
       submenu: [
         { label: "Settings…", accelerator: "Ctrl+,", click: () => actions.openSettings() },
         { type: "separator" },
         { label: "New Workspace", accelerator: "Ctrl+N", click: () => actions.newWorkspace() },
         { type: "separator" },
-        { label: "Quit cwinmux", accelerator: "Ctrl+Shift+Q", click: () => actions.quit() },
+        { label: "Quit cmux-win", accelerator: "Ctrl+Shift+Q", click: () => actions.quit() },
       ],
     },
     {
@@ -65,8 +65,8 @@ export function buildAppMenu(_win: BrowserWindow, actions: AppMenuActions): Menu
 export function installAppMenu(win: BrowserWindow, actions: AppMenuActions): void {
   try {
     Menu.setApplicationMenu(buildAppMenu(win, actions));
-    console.log("[cwinmux] app menu installed");
+    console.log("[cmux-win] app menu installed");
   } catch (error) {
-    console.log(`[cwinmux] app menu unavailable: ${error instanceof Error ? error.message : String(error)}`);
+    console.log(`[cmux-win] app menu unavailable: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

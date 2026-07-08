@@ -28,7 +28,7 @@ describe("no-socket verbs", () => {
       const { io, out } = makeIO();
       expect(await runCli(argv, io, noConnect)).toBe(0);
       const text = out.join("\n");
-      expect(text).toContain("cwinmux - control cwinmux via Unix socket");
+      expect(text).toContain("cmux-win - control cmux-win via Unix socket");
       expect(text).toContain("open <path-or-url>...");
     }
   });
@@ -37,7 +37,7 @@ describe("no-socket verbs", () => {
     for (const argv of [["--version"], ["-v"], ["version"]]) {
       const { io, out } = makeIO();
       expect(await runCli(argv, io, noConnect)).toBe(0);
-      expect(out[0]).toMatch(/^cwinmux \d+\.\d+\.\d+$/);
+      expect(out[0]).toMatch(/^cmux-win \d+\.\d+\.\d+$/);
     }
   });
 
@@ -51,17 +51,17 @@ describe("no-socket verbs", () => {
 
   it("per-verb --help prints usage without a socket", async () => {
     const expectations: Array<[string, string]> = [
-      ["ping", "Usage: cwinmux ping"],
-      ["capabilities", "Usage: cwinmux capabilities"],
-      ["identify", "Usage: cwinmux identify"],
-      ["list-workspaces", "Usage: cwinmux list-workspaces"],
-      ["new-workspace", "Usage: cwinmux new-workspace"],
-      ["select-workspace", "Usage: cwinmux select-workspace"],
-      ["close-workspace", "Usage: cwinmux close-workspace"],
-      ["list-surfaces", "Usage: cwinmux list-surfaces"],
-      ["send", "Usage: cwinmux send"],
-      ["notify", "Usage: cwinmux notify"],
-      ["welcome", "Usage: cwinmux welcome"],
+      ["ping", "Usage: cmux-win ping"],
+      ["capabilities", "Usage: cmux-win capabilities"],
+      ["identify", "Usage: cmux-win identify"],
+      ["list-workspaces", "Usage: cmux-win list-workspaces"],
+      ["new-workspace", "Usage: cmux-win new-workspace"],
+      ["select-workspace", "Usage: cmux-win select-workspace"],
+      ["close-workspace", "Usage: cmux-win close-workspace"],
+      ["list-surfaces", "Usage: cmux-win list-surfaces"],
+      ["send", "Usage: cmux-win send"],
+      ["notify", "Usage: cmux-win notify"],
+      ["welcome", "Usage: cmux-win welcome"],
     ];
     for (const [verb, expected] of expectations) {
       const { io, out } = makeIO();
@@ -76,13 +76,13 @@ describe("no-socket verbs", () => {
     // this fails before connecting rather than printing usage.
     const code = await runCli(["send", "--", "--help"], io, noConnect);
     expect(code).toBe(1);
-    expect(out.join("\n")).not.toContain("Usage: cwinmux send");
+    expect(out.join("\n")).not.toContain("Usage: cmux-win send");
     expect(errs.length).toBeGreaterThan(0);
   });
 
   it("bare invocation prints help", async () => {
     const { io, out } = makeIO();
     expect(await runCli([], io, noConnect)).toBe(0);
-    expect(out.join("\n")).toContain("cwinmux - control cwinmux via Unix socket");
+    expect(out.join("\n")).toContain("cmux-win - control cmux-win via Unix socket");
   });
 });

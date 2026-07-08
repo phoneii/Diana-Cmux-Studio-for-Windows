@@ -212,7 +212,7 @@ export class PanelService {
       this.win.contentView.addChildView(view);
       pv.attached = true;
     } catch (err) {
-      console.error(`[cwinmux] failed to attach panel view ${item.surfaceId}:`, err);
+      console.error(`[cmux-win] failed to attach panel view ${item.surfaceId}:`, err);
     }
     // New views start hidden until applyLayout sets their real bounds/visibility.
     try {
@@ -274,7 +274,7 @@ export class PanelService {
 
     const target = /^[a-z]+:\/\//i.test(url) || url.startsWith("about:") ? url : `https://${url}`;
     void wc.loadURL(target).catch((err) => {
-      console.warn(`[cwinmux] browser loadURL failed (${target}):`, err);
+      console.warn(`[cmux-win] browser loadURL failed (${target}):`, err);
     });
   }
 
@@ -363,7 +363,7 @@ export class PanelService {
     const htmlPath = join(this.webviewsDir, "markdown.html");
     wc.on("did-finish-load", () => this.renderMarkdown(pv));
     void wc.loadFile(htmlPath).catch((err) => {
-      console.warn(`[cwinmux] markdown viewer load failed (${htmlPath}):`, err);
+      console.warn(`[cmux-win] markdown viewer load failed (${htmlPath}):`, err);
     });
     this.applyNativeTheme();
     if (pv.filePath) this.watchMarkdown(pv);
@@ -386,7 +386,7 @@ export class PanelService {
         pv.reloadTimer = setTimeout(() => this.renderMarkdown(pv), MARKDOWN_RELOAD_DEBOUNCE_MS);
       });
     } catch (err) {
-      console.warn(`[cwinmux] markdown watch failed (${pv.filePath}):`, err);
+      console.warn(`[cmux-win] markdown watch failed (${pv.filePath}):`, err);
     }
   }
 
@@ -400,7 +400,7 @@ export class PanelService {
       this.renderDiff(pv);
     });
     void wc.loadFile(htmlPath).catch((err) => {
-      console.warn(`[cwinmux] diff viewer load failed (${htmlPath}):`, err);
+      console.warn(`[cmux-win] diff viewer load failed (${htmlPath}):`, err);
     });
     this.applyNativeTheme();
   }

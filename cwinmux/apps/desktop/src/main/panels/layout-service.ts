@@ -7,18 +7,18 @@
  * always creates a new workspace, never replaces the current).
  *
  * Divergence from cmux (noted): cmux stores all layouts in a single
- * `~/.config/cmux/layouts.json`; cwinmux uses per-name files under userData for
+ * `~/.config/cmux/layouts.json`; cmux-win uses per-name files under userData for
  * simpler enumeration. The captured layout node is structural (no live ids), so
  * it re-roots cleanly into a fresh workspace.
  *
- * Reachable from the palette (IPC `layout:*`) and the CLI (`cwinmux layout
+ * Reachable from the palette (IPC `layout:*`) and the CLI (`cmux-win layout
  * save/open/list` → socket `layout.save/list/open/get/delete`), both funneled
  * through this one service so the two entrypoints share a mutation path.
  */
 import { ipcMain } from "electron";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ok, err, type ControlServer, type ControlCallResult, type JsonObject } from "@cwinmux/control-protocol";
+import { ok, err, type ControlServer, type ControlCallResult, type JsonObject } from "@cmux-win/control-protocol";
 import { Channels, type LayoutMutationResult, type SavedLayoutInfo } from "../../shared/ipc";
 import type { RendererBridge } from "../control/renderer-bridge";
 

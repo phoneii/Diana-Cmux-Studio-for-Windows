@@ -47,7 +47,7 @@ mkdirSync(shotsDir, { recursive: true });
 
 const ELECTRON_TEE = join(__dirname, "electron-tee.sh");
 const MAIN_LOG = join(shotsDir, "m5-main-process.log");
-const CLI = join(repoRoot, "packages/cli/dist/cwinmux.cjs");
+const CLI = join(repoRoot, "packages/cli/dist/cmux-win.cjs");
 const SOCK = join(tmpdir(), `cwinmux-e2e-m5-${process.pid}.sock`);
 
 // Sandbox HOME (the posix world the install/index target) + a fake `claude`.
@@ -186,7 +186,7 @@ async function main() {
   const page = await app.firstWindow({ timeout: 30_000 });
   page.on("console", (m) => console.log(`[renderer] ${m.type()}: ${m.text()}`));
 
-  await waitFor(() => readMainLog().match(/\[cwinmux\] control server listening on .*/)?.[0], 15_000);
+  await waitFor(() => readMainLog().match(/\[cmux-win\] control server listening on .*/)?.[0], 15_000);
   await page.waitForSelector(".xterm", { state: "visible", timeout: 20_000 });
   const pid1 = await waitFor(async () => {
     const p = await pidOf(page, "surface:1");

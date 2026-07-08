@@ -1,7 +1,7 @@
 /**
  * Theme engine wiring (main side).
  *
- * Main resolves the appearance because @cwinmux/ghostty-theme reads files
+ * Main resolves the appearance because @cmux-win/ghostty-theme reads files
  * (user ghostty config + bundled theme catalog) — the sandboxed renderer never
  * touches node:fs. The renderer receives a plain ThemePayload (Appearance +
  * xterm ITheme + CSS custom properties) via `term:theme` pushes and the
@@ -25,7 +25,7 @@ import {
   resolveAppearance,
   toCssVariables,
   toXtermTheme,
-} from "@cwinmux/ghostty-theme";
+} from "@cmux-win/ghostty-theme";
 import type { ThemePayload } from "../shared/ipc";
 
 /** User ghostty config path: ~/.config/ghostty/config (XDG override honored).
@@ -103,13 +103,13 @@ export class ThemeService {
     }
     this.themeDir = findThemeDir();
     if (!this.themeDir) {
-      console.warn("[cwinmux] ghostty theme catalog not found; built-in defaults only");
+      console.warn("[cmux-win] ghostty theme catalog not found; built-in defaults only");
     } else {
-      console.log(`[cwinmux] ghostty theme catalog: ${this.themeDir}`);
+      console.log(`[cmux-win] ghostty theme catalog: ${this.themeDir}`);
     }
     this.payload = this.resolve();
     console.log(
-      `[cwinmux] theme resolved: ${this.payload.appearance.name} (${this.payload.appearance.type})`,
+      `[cmux-win] theme resolved: ${this.payload.appearance.name} (${this.payload.appearance.type})`,
     );
     // Re-resolve + re-push when the OS scheme flips.
     nativeTheme.on("updated", () => {
@@ -121,7 +121,7 @@ export class ThemeService {
       }
       this.payload = next;
       console.log(
-        `[cwinmux] theme updated: ${next.appearance.name} (${next.appearance.type})`,
+        `[cmux-win] theme updated: ${next.appearance.name} (${next.appearance.type})`,
       );
       this.onChange(next);
     });
@@ -148,7 +148,7 @@ export class ThemeService {
       return;
     }
     this.payload = next;
-    console.log(`[cwinmux] theme applied from config: ${next.appearance.name}`);
+    console.log(`[cmux-win] theme applied from config: ${next.appearance.name}`);
     this.onChange(next);
   }
 

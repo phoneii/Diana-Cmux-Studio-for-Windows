@@ -10,8 +10,8 @@
  * logged for the e2e test hook.
  */
 import { globalShortcut } from "electron";
-import { toElectronAccelerator, resolveBindings } from "@cwinmux/keybindings";
-import type { JsonValue } from "@cwinmux/config";
+import { toElectronAccelerator, resolveBindings } from "@cmux-win/keybindings";
+import type { JsonValue } from "@cmux-win/config";
 
 const TOGGLE_ACTION = "showHideAllWindows";
 
@@ -29,7 +29,7 @@ export class GlobalHotkey {
     this.unregister();
     this.current = accelerator;
     if (accelerator === null) {
-      console.log("[cwinmux] global hotkey: unbound");
+      console.log("[cmux-win] global hotkey: unbound");
       return;
     }
     try {
@@ -37,12 +37,12 @@ export class GlobalHotkey {
       this.registeredAccelerator = ok ? accelerator : null;
       console.log(
         ok
-          ? `[cwinmux] global hotkey registered: ${accelerator}`
-          : `[cwinmux] global hotkey registration rejected: ${accelerator}`,
+          ? `[cmux-win] global hotkey registered: ${accelerator}`
+          : `[cmux-win] global hotkey registration rejected: ${accelerator}`,
       );
     } catch (error) {
       console.log(
-        `[cwinmux] global hotkey unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        `[cmux-win] global hotkey unavailable: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

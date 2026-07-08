@@ -1,5 +1,5 @@
 /**
- * @cwinmux/notifications — pure notification state machine for cwinmux.
+ * @cmux-win/notifications — pure notification state machine for cmux-win.
  *
  * Ports the semantics of cmux's Swift notification stack (behavioral spec
  * pinned at upstream `bd0b24b`); coalescing/eviction mechanics also adapted

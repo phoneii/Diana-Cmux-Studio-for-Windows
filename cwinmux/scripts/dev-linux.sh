@@ -14,7 +14,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 DESKTOP_DIR="$REPO_ROOT/apps/desktop"
 
-echo "[dev-linux] building @cwinmux/desktop"
+echo "[dev-linux] building @cmux-win/desktop"
 ( cd "$DESKTOP_DIR" && npm run build )
 
 # --no-sandbox: Electron's setuid sandbox usually can't initialize inside an

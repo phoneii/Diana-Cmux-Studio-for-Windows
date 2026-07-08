@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/ghostty-theme",
+  "name": "@cmux-win/ghostty-theme",
   "version": "0.1.0",
-  "description": "Ghostty theme engine for cwinmux: cmux-look default, bundled catalog, config parsing, xterm/CSS output.",
+  "description": "Ghostty theme engine for cmux-win: cmux-look default, bundled catalog, config parsing, xterm/CSS output.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",

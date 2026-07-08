@@ -1,7 +1,7 @@
 /**
  * Bundled theme-catalog enumeration + name resolution.
  *
- * cwinmux consumes the upstream `Resources/ghostty/themes/` catalog by path
+ * cmux-win consumes the upstream `Resources/ghostty/themes/` catalog by path
  * (it does not copy the files). `listThemes` enumerates a theme directory and
  * classifies each entry light/dark via background luminance; `loadThemeByName`
  * resolves a single theme by (case-insensitive) name.

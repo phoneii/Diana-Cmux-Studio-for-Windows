@@ -3,7 +3,7 @@
  * sidecars. This is the object the Electron main process talks to for M3
  * session restore (see INTEGRATION.md for the wiring contract).
  *
- * New cwinmux module (not ported), composed from the ported StateWriter and
+ * New cmux-win module (not ported), composed from the ported StateWriter and
  * RingBuffer patterns. Layout under `dir`:
  *
  *   session.json                  versioned envelope, small (no scrollback)

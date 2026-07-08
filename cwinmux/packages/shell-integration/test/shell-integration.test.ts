@@ -20,13 +20,13 @@ import {
 
 // Ported/adapted from wmux (openwong2kim)
 // src/daemon/__tests__/shellIntegration.test.ts. The reference's
-// buildSpawnInjection materialized to a fixed ~/.wmux dir internally; cwinmux
+// buildSpawnInjection materialized to a fixed ~/.wmux dir internally; cmux-win
 // splits that into a pure materializeScripts(targetDir) + a pure
 // buildSpawnInjection(shell, paths), so these tests pass paths explicitly (and
 // use temp dirs for the disk-touching path). The runtime suite
 // (shellIntegration.runtime.test.ts) is NOT ported here: it depends on
 // DaemonSessionManager/PromptEventLog/OscParser, which live outside this
-// package's scope (M1 wires them up in @cwinmux/pty consumers).
+// package's scope (M1 wires them up in @cmux-win/pty consumers).
 
 const tmpDirs: string[] = [];
 function mkTmp(): string {
@@ -74,7 +74,7 @@ describe("buildSpawnInjection", () => {
   it("zsh points ZDOTDIR at the cwinmux zsh dir", () => {
     const inj = buildSpawnInjection("/bin/zsh", FAKE_PATHS);
     expect(inj).not.toBeNull();
-    // ZDOTDIR interception: must point at the cwinmux dir so OSC 133 stubs load.
+    // ZDOTDIR interception: must point at the cmux-win dir so OSC 133 stubs load.
     expect(inj?.env.ZDOTDIR).toMatch(/shell-integration[\\/]zsh$/);
     expect(inj?.args).toContain("-i");
   });

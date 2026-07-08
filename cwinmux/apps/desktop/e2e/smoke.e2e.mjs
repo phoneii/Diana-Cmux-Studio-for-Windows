@@ -5,7 +5,7 @@
 // sources scripts/e2e-env.sh (sysroot LD_LIBRARY_PATH, DISPLAY, Xvfb).
 //
 // Asserts:
-//   1. main process selected the REAL pty host ("[cwinmux] SessionHost: @cwinmux/pty")
+//   1. main process selected the REAL pty host ("[cmux-win] SessionHost: @cmux-win/pty")
 //   2. a window opens and the .xterm terminal mounts
 //   3. the titlebar strip shows a spawned shell pid
 //   4. keystrokes round-trip through the PTY: types
@@ -108,12 +108,12 @@ async function main() {
 
   // --- 1. real pty SessionHost selected in the main process ---------------
   const hostLine = await waitFor(
-    () => readMainLog().match(/\[cwinmux\] SessionHost: .*/)?.[0],
+    () => readMainLog().match(/\[cmux-win\] SessionHost: .*/)?.[0],
     15_000
   );
   check(
     "main process selected real pty host",
-    hostLine === "[cwinmux] SessionHost: @cwinmux/pty",
+    hostLine === "[cmux-win] SessionHost: @cmux-win/pty",
     hostLine ?? "no SessionHost line in main-process output"
   );
 

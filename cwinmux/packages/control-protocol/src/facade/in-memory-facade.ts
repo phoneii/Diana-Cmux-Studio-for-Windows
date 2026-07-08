@@ -137,7 +137,7 @@ export class InMemoryFacade implements AppFacade {
       const selected = this.workspaces[this.selectedIndex];
       const caller = params["caller"];
       return ok({
-        app: "cwinmux",
+        app: "cmux-win",
         version: "0.1.0",
         server_pid: process.pid,
         focused_window: {
@@ -150,7 +150,7 @@ export class InMemoryFacade implements AppFacade {
         caller: typeof caller === "object" && caller !== null ? caller : null,
       });
     },
-    capabilities: (): JsonObject => ({ app: "cwinmux", protocol: "cmux-v2" }),
+    capabilities: (): JsonObject => ({ app: "cmux-win", protocol: "cmux-v2" }),
     ping: (): ControlCallResult => ok({ pong: true }),
   };
 

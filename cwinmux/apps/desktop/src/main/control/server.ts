@@ -24,12 +24,12 @@ import {
   attachFacade,
   resolveSocketPassword,
   type TransportListener,
-} from "@cwinmux/control-protocol";
-import { removeRelayFiles, writeRelayFiles } from "@cwinmux/wsl";
+} from "@cmux-win/control-protocol";
+import { removeRelayFiles, writeRelayFiles } from "@cmux-win/wsl";
 import { randomBytes } from "node:crypto";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
 import type { WindowManager } from "../window-manager";
-import { ok } from "@cwinmux/control-protocol";
+import { ok } from "@cmux-win/control-protocol";
 import { DesktopAppFacade } from "./app-facade";
 import { RendererBridge } from "./renderer-bridge";
 import { TeamService } from "../agents/team-service";
@@ -73,7 +73,7 @@ export function resolveServerSocketRef(env: NodeJS.ProcessEnv = process.env): st
 }
 
 /**
- * Starts the control plane. A bind failure (e.g. another cwinmux owns the
+ * Starts the control plane. A bind failure (e.g. another cmux-win owns the
  * socket) is logged and reported with `listener: null` — the app must still
  * boot; only remote control is unavailable.
  */
@@ -99,7 +99,7 @@ export async function startControlServer(
   config?: ConfigService,
   /** M7: `settings.open` — opens/focuses the Settings window. */
   onOpenSettings?: (section?: string) => void,
-  /** M9: registers `system.top` / `system.kill` (task manager + `cwinmux top`). */
+  /** M9: registers `system.top` / `system.kill` (task manager + `cmux-win top`). */
   top?: import("../panels/top-service").TopService,
   /** M9: registers `layout.save/list/get/open/delete` (saved layouts). */
   layouts?: import("../panels/layout-service").LayoutService,
@@ -152,7 +152,7 @@ export async function startControlServer(
   if (config) {
     config.registerSocketMethods(server);
   }
-  // M9: task manager / `cwinmux top` (system.top / system.kill).
+  // M9: task manager / `cmux-win top` (system.top / system.kill).
   if (top) {
     top.registerSocketMethods(server);
   }
@@ -172,11 +172,11 @@ export async function startControlServer(
   try {
     listener = await server.listen(socketRef);
     console.log(
-      `[cwinmux] control server listening on ${socketRef}` +
+      `[cmux-win] control server listening on ${socketRef}` +
         (envPassword !== undefined ? " (password auth required)" : ""),
     );
   } catch (error) {
-    console.error(`[cwinmux] control server failed to bind ${socketRef}:`, error);
+    console.error(`[cmux-win] control server failed to bind ${socketRef}:`, error);
   }
 
   // M4: loopback-TCP relay for the WSL bridge. Ephemeral port (never collides);
@@ -190,10 +190,10 @@ export async function startControlServer(
     if (tcpPort !== null) {
       const written = writeRelayFiles(relayDir, { tcpPort, host: "127.0.0.1", password });
       relayPath = written.relayPath;
-      console.log(`[cwinmux] WSL relay listening on 127.0.0.1:${tcpPort} (relay: ${relayPath})`);
+      console.log(`[cmux-win] WSL relay listening on 127.0.0.1:${tcpPort} (relay: ${relayPath})`);
     }
   } catch (error) {
-    console.error("[cwinmux] failed to start the WSL relay:", error);
+    console.error("[cmux-win] failed to start the WSL relay:", error);
   }
 
   return {

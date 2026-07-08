@@ -1,11 +1,11 @@
 /**
- * The real `cwinmux` bin wrapper: wires process IO and the control-protocol
+ * The real `cmux-win` bin wrapper: wires process IO and the control-protocol
  * client around the pure `runCli`. Bundled by scripts/bundle.mjs into
- * dist/cwinmux.cjs (single file, runnable via `node`; the Windows shim /
+ * dist/cmux-win.cjs (single file, runnable via `node`; the Windows shim /
  * Electron RUN_AS_NODE packaging happens in app wiring).
  */
-import { ControlClient } from "@cwinmux/control-protocol";
-import { resolveRelayConnection } from "@cwinmux/wsl";
+import { ControlClient } from "@cmux-win/control-protocol";
+import { resolveRelayConnection } from "@cmux-win/wsl";
 import { runCli } from "./cli.js";
 import type { ClientFactory, CliIO } from "./io.js";
 

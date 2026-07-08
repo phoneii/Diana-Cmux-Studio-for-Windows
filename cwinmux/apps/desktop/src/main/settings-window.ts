@@ -37,7 +37,7 @@ export class SettingsWindow {
       show: false,
       backgroundColor: BACKGROUND,
       autoHideMenuBar: true,
-      title: "cwinmux Settings",
+      title: "cmux-win Settings",
       ...(isWin
         ? {
             titleBarStyle: "hidden" as const,

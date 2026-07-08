@@ -7,7 +7,7 @@
  *   - onActive fires ONCE per active cycle (the "running" / IPC-spam guard)
  *
  * Ported from wmux (https://github.com/openwong2kim/wmux), MIT, Copyright (c)
- * 2025 openwong2kim. See ATTRIBUTION.md. cwinmux replaces the ambient
+ * 2025 openwong2kim. See ATTRIBUTION.md. cmux-win replaces the ambient
  * Date.now/setTimeout with an injectable Clock so the scheduler is explicit
  * and testable, and keeps the reschedule-throttle hot-path optimization.
  */

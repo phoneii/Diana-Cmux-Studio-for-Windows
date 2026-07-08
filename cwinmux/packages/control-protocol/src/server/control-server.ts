@@ -204,7 +204,7 @@ export class ControlServer {
       if (state.closed || state.streaming) return;
       const { lines, overflow } = decoder.push(data);
       if (overflow) {
-        // cwinmux guard (upstream has no request-line cap; see notes).
+        // cmux-win guard (upstream has no request-line cap; see notes).
         writeLine(
           encodeError(undefined, "invalid_request", "Line too long"),
         );

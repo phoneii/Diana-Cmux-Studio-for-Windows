@@ -14,8 +14,8 @@
 import { app, ipcMain } from "electron";
 import { join } from "node:path";
 import { unlinkSync } from "node:fs";
-import { resolveSocketPassword } from "@cwinmux/control-protocol";
-import { windowsRelayDir } from "@cwinmux/wsl";
+import { resolveSocketPassword } from "@cmux-win/control-protocol";
+import { windowsRelayDir } from "@cmux-win/wsl";
 import { WindowManager, type AppWindow } from "./window-manager";
 import { RendererBridge } from "./control/renderer-bridge";
 import { registerTerminalIpc } from "./ipc";
@@ -42,7 +42,7 @@ import { GlobalHotkey } from "./platform/global-hotkey";
 import { installAppMenu } from "./platform/app-menu";
 import { findThemeDir } from "./theme";
 import { Channels } from "../shared/ipc";
-import type { CwinmuxConfig } from "@cwinmux/config";
+import type { CmuxWinConfig } from "@cmux-win/config";
 
 const wm = new WindowManager();
 /** windowId → its control bridge (main<->renderer store). */
@@ -83,7 +83,7 @@ function resolveRelayDir(): string {
   return join(app.getPath("userData"), "relay");
 }
 
-app.setAppUserModelId("com.cwinmux.app");
+app.setAppUserModelId("com.cmuxwin.app");
 
 /** Show/hide the focused (or primary) window (tray / global-hotkey toggle). */
 function toggleWindow(): void {
@@ -112,7 +112,7 @@ function doQuit(): void {
 }
 
 function applyConfigSideEffects(
-  cfg: CwinmuxConfig,
+  cfg: CmuxWinConfig,
   themeApply: (o: { theme?: string | null; fontFamily?: string | null; fontSize?: number | null }) => void,
 ): void {
   themeApply({
@@ -232,7 +232,7 @@ async function start(): Promise<void> {
 
   if (process.env.CWINMUX_CDP_PROXY === "1") {
     cdpProxy = new CDPProxy({ resolveTarget: () => panels?.currentBrowserWebContentsId() ?? null });
-    void cdpProxy.start().catch((err) => console.error("[cwinmux] CDP proxy failed to start:", err));
+    void cdpProxy.start().catch((err) => console.error("[cmux-win] CDP proxy failed to start:", err));
   }
 
   // M9 panels: file explorer backend, task manager / top, saved layouts, dock config.
@@ -285,7 +285,7 @@ async function start(): Promise<void> {
 }
 
 app.whenReady().then(start).catch((err) => {
-  console.error("[cwinmux] failed to start:", err);
+  console.error("[cmux-win] failed to start:", err);
   app.quit();
 });
 

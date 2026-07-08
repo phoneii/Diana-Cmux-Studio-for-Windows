@@ -1,10 +1,10 @@
 /**
  * TopService (M9) — the per-surface process snapshot behind the task-manager
- * panel and the `cwinmux top` CLI verb.
+ * panel and the `cmux-win top` CLI verb.
  *
  * It joins three sources: the SessionHost's surface→pid map (each surface's
  * shell root pid), the focused window's renderer snapshot (workspace/surface
- * topology + titles), and @cwinmux/proctop (walks the pid tree with CPU%/mem).
+ * topology + titles), and @cmux-win/proctop (walks the pid tree with CPU%/mem).
  * Linux samples /proc (real, e2e-able); Windows samples via an injected exec
  * (Get-CimInstance / tasklist parsers) — the same pure builder for both.
  *
@@ -20,8 +20,8 @@ import {
   WindowsProcSource,
   buildSurfaceTrees,
   type ProcSource,
-} from "@cwinmux/proctop";
-import { ok, err, type ControlServer, type ControlCallResult, type JsonObject } from "@cwinmux/control-protocol";
+} from "@cmux-win/proctop";
+import { ok, err, type ControlServer, type ControlCallResult, type JsonObject } from "@cmux-win/control-protocol";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
 import {
   Channels,
@@ -33,7 +33,7 @@ import {
 } from "../../shared/ipc";
 import type { RendererBridge } from "../control/renderer-bridge";
 import type { BridgeSnapshot } from "../../shared/ipc";
-import type { SurfaceProcTree } from "@cwinmux/proctop";
+import type { SurfaceProcTree } from "@cmux-win/proctop";
 
 export class TopService {
   private readonly tracker = new CpuTracker();
@@ -177,7 +177,7 @@ export class TopService {
   }
 }
 
-function toTopProcess(p: import("@cwinmux/proctop").ProcNode): TopProcess {
+function toTopProcess(p: import("@cmux-win/proctop").ProcNode): TopProcess {
   return {
     pid: p.pid,
     ppid: p.ppid,

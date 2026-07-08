@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/pty",
+  "name": "@cmux-win/pty",
   "version": "0.1.0",
-  "description": "ConPTY/forkpty SessionHost for cwinmux (Windows fork of cmux).",
+  "description": "ConPTY/forkpty SessionHost for cmux-win (Windows fork of cmux).",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",

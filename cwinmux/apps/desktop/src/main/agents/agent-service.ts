@@ -1,6 +1,6 @@
 /**
- * AgentService — the main-process owner of cwinmux's agent framework (M5),
- * built on the pure `@cwinmux/agents` package (WIRING.md is the contract).
+ * AgentService — the main-process owner of cmux-win's agent framework (M5),
+ * built on the pure `@cmux-win/agents` package (WIRING.md is the contract).
  *
  * Responsibilities:
  *   1. Runtime detection: one AgentDetector per surface + one shared
@@ -53,8 +53,8 @@ import {
   type HookPayloadKind,
   type InstallContext,
   type PlatformKind,
-} from "@cwinmux/agents";
-import { ok, err, type ControlServer, type JsonObject } from "@cwinmux/control-protocol";
+} from "@cmux-win/agents";
+import { ok, err, type ControlServer, type JsonObject } from "@cmux-win/control-protocol";
 import {
   Channels,
   type AgentCriticalInfo,

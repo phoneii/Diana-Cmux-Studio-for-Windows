@@ -42,7 +42,7 @@ mkdirSync(shotsDir, { recursive: true });
 
 const ELECTRON_TEE = join(__dirname, "electron-tee.sh");
 const MAIN_LOG = join(shotsDir, "m3a-main-process.log");
-const CLI = join(repoRoot, "packages/cli/dist/cwinmux.cjs");
+const CLI = join(repoRoot, "packages/cli/dist/cmux-win.cjs");
 const SOCK = join(tmpdir(), `cwinmux-e2e-m3a-${process.pid}.sock`);
 const WEBGL_FLAGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 const FALLBACK_FLAGS = ["--disable-gpu"];
@@ -153,7 +153,7 @@ async function main() {
   page.on("console", (m) => console.log(`[renderer] ${m.type()}: ${m.text()}`));
 
   await waitFor(
-    () => readMainLog().match(/\[cwinmux\] control server listening on .*/)?.[0],
+    () => readMainLog().match(/\[cmux-win\] control server listening on .*/)?.[0],
     15_000,
   );
   await page.waitForSelector(".xterm", { state: "visible", timeout: 20_000 });

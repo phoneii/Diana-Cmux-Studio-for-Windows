@@ -1,5 +1,5 @@
 /**
- * The WSL discovery **relay file** — how the `cwinmux` CLI running *inside* a
+ * The WSL discovery **relay file** — how the `cmux-win` CLI running *inside* a
  * WSL distro finds and authenticates to the Windows-side control server.
  *
  * A WSL distro cannot connect to the Windows named pipe, and there is no

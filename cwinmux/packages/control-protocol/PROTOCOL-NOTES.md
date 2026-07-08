@@ -5,7 +5,7 @@ this repo. Where docs and Swift disagree, **Swift wins**. Citations are
 `path:line` into the upstream checkout (repo root `/workspace/cwinmux`, i.e. one
 level above this `cwinmux/` workspace).
 
-This package (`@cwinmux/control-protocol`) reimplements that wire contract in
+This package (`@cmux-win/control-protocol`) reimplements that wire contract in
 TypeScript for the Windows fork. Everything below is what the reimplementation
 mirrors.
 
@@ -139,10 +139,10 @@ rejects every not-yet-authenticated command). `auth.login`'s own success payload
 also reports whether auth is required via `controlAuthPasswordRequired()`
 (`Coordinator/System/…+SystemMisc.swift:9-16`).
 
-Password source for cwinmux: `CMUX_SOCKET_PASSWORD`, aliased `CWINMUX_SOCKET_PASSWORD`
+Password source for cmux-win: `CMUX_SOCKET_PASSWORD`, aliased `CWINMUX_SOCKET_PASSWORD`
 (per PLAN.md). The Swift side reads it from a `SocketControlPasswordStore`
 (Settings/Keychain) rather than an env var; the env-var presentation is a
-cwinmux decision consistent with how cmux injects `CMUX_SOCKET_PASSWORD` into
+cmux-win decision consistent with how cmux injects `CMUX_SOCKET_PASSWORD` into
 spawned shells (`docs/cli-contract.md:52`, `:266`).
 
 ## Capabilities & ping
@@ -154,7 +154,7 @@ spawned shells (`docs/cli-contract.md:52`, `:266`).
   `docs/cli-contract.md:430`). The CLI reaches it via `sendV2("system.capabilities")`
   (`CLI/cmux.swift:3588-3589`).
 
-The cwinmux `capabilities` handler advertises the subset of methods the fork's
+The cmux-win `capabilities` handler advertises the subset of methods the fork's
 `AppFacade` actually implements, plus `system.ping`/`system.capabilities`/
 `events.stream`, so clients discover real support rather than a hard-coded macOS
 list. Field name is `methods` (array of dotted method strings).
@@ -225,13 +225,13 @@ focused,pane_id,pane_ref,index_in_pane,selected_in_pane,…}],window_id,window_r
 (`…+Surface2.swift:210-244`).
 
 `system.identify` result: the app's `v2Identify` payload (server identity +
-caller context); shape is app-owned so cwinmux's `AppFacade.identify` returns
+caller context); shape is app-owned so cmux-win's `AppFacade.identify` returns
 whatever it can supply, always `ok` (`Coordinator/System/…+System.swift:54-70`).
 
 `notify` (CLI) maps to `notification.create` (explicit target/window),
 `notification.create_for_caller` (ambient), or v1 `notify_target …`
 (`CLI/cmux.swift:4973-5042`). Params: `{title, subtitle, body, …}`. Server
-handling lands in cwinmux M3; the CLI sends it regardless (per M2 task).
+handling lands in cmux-win M3; the CLI sends it regardless (per M2 task).
 
 ## Client request/response
 
@@ -261,8 +261,8 @@ address differs.
   challenge–response** handshake (`cmux-relay-auth`, `relay_id` + nonce + HMAC-SHA256
   over a `SymmetricKey(relayToken)`), keyed by `~/.cmux/relay/<port>.auth` or
   `CMUX_RELAY_ID`/`CMUX_RELAY_TOKEN` (`CLI/cmux.swift:2226-2258`). That path is
-  the **iOS/mobile** relay, which is an explicit cwinmux non-goal. PLAN.md instead
-  specifies loopback-TCP + `CMUX_SOCKET_PASSWORD`. **Decision:** cwinmux's TCP
+  the **iOS/mobile** relay, which is an explicit cmux-win non-goal. PLAN.md instead
+  specifies loopback-TCP + `CMUX_SOCKET_PASSWORD`. **Decision:** cmux-win's TCP
   transport uses the documented `auth.login`/`auth <password>` password gate
   (the same in-band handshake as macOS password mode), NOT the relay HMAC.
   Marked OPEN in case a later milestone needs mobile-relay parity.
@@ -270,8 +270,8 @@ address differs.
   transport is deferred (PLAN.md "decide default later"); both are implemented.
 - **Oversized-line limit.** Swift's reader has no explicit max line length (it
   reads 4 KiB chunks and accumulates until `\n`). The 16 KiB cap in docs is for
-  *event frames*, not requests. cwinmux adds a configurable request-line guard
+  *event frames*, not requests. cmux-win adds a configurable request-line guard
   (default 1 MiB) to bound memory; chosen value, marked OPEN.
 - **`system.capabilities` full field set.** Upstream returns `methods` plus other
-  keys not fully enumerated here; cwinmux advertises `{methods:[…]}` scoped to
+  keys not fully enumerated here; cmux-win advertises `{methods:[…]}` scoped to
   implemented handlers. Extend if a client needs more capability metadata.

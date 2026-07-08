@@ -3,7 +3,7 @@
  * Copyright (c) 2025 openwong2kim. See ATTRIBUTION.md.
  * (Original: src/main/pty/__tests__/OscParser.test.ts.)
  *
- * The final describe block covers cwinmux's hardening beyond the original:
+ * The final describe block covers cmux-win's hardening beyond the original:
  * ESC ] introducer and ESC \ terminator pairs split across chunks.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -269,7 +269,7 @@ describe('OscParser', () => {
 
     it('handles many tiny chunks of an OSC payload reassembled across calls', () => {
       // Send the OSC start (ESC ]) together, then drip-feed the payload one
-      // char at a time, then terminate. (The cwinmux port also handles the
+      // char at a time, then terminate. (The cmux-win port also handles the
       // introducer itself split — covered in the cross-chunk block below.)
       parser.process('\x1b]');
       const payload = '7727;feature/very/deep/branch/name';
@@ -319,7 +319,7 @@ describe('OscParser', () => {
   });
 
   // ───────────────────────────────────────────────
-  // cwinmux hardening: ESC pairs split across chunk boundaries
+  // cmux-win hardening: ESC pairs split across chunk boundaries
   // ───────────────────────────────────────────────
 
   describe('cross-chunk ESC pairs (cwinmux hardening)', () => {

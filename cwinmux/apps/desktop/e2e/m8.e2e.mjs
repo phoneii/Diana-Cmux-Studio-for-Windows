@@ -30,7 +30,7 @@ mkdirSync(shotsDir, { recursive: true });
 
 const ELECTRON_TEE = join(__dirname, "electron-tee.sh");
 const MAIN_LOG = join(shotsDir, "m8-main-process.log");
-const CLI = join(repoRoot, "packages/cli/dist/cwinmux.cjs");
+const CLI = join(repoRoot, "packages/cli/dist/cmux-win.cjs");
 const SOCK = join(tmpdir(), `cwinmux-e2e-m8-${process.pid}.sock`);
 const USERDATA = mkdtempSync(join(tmpdir(), `cwinmux-e2e-m8-ud-${process.pid}-`));
 
@@ -155,7 +155,7 @@ async function main() {
   let page1 = await app.firstWindow({ timeout: 30_000 });
   page1.on("console", (m) => { if (m.type() === "error") console.log(`[w1] ${m.text()}`); });
 
-  await waitFor(() => readMainLog().match(/\[cwinmux\] control server listening on .*/)?.[0], 15_000);
+  await waitFor(() => readMainLog().match(/\[cmux-win\] control server listening on .*/)?.[0], 15_000);
   await page1.waitForSelector(".xterm", { state: "visible", timeout: 20_000 });
   await waitFor(async () => {
     const p = await page1.evaluate(() => window.cwinmuxTest.pid("surface:1"));

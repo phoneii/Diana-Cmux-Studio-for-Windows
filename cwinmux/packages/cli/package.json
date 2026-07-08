@@ -1,13 +1,14 @@
 {
-  "name": "@cwinmux/cli",
+  "name": "@cmux-win/cli",
   "version": "0.1.0",
-  "description": "cwinmux CLI — cmux-compatible control CLI for the Windows fork (docs/cli-contract.md conventions).",
+  "description": "cmux-win CLI — cmux-compatible control CLI for the Windows fork (docs/cli-contract.md conventions).",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "cwinmux": "dist/cwinmux.cjs"
+    "cmux-win": "dist/cmux-win.cjs",
+    "cwinmux": "dist/cmux-win.cjs"
   },
   "exports": {
     ".": {
@@ -27,8 +28,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@cwinmux/control-protocol": "file:../control-protocol",
-    "@cwinmux/wsl": "file:../wsl"
+    "@cmux-win/control-protocol": "file:../control-protocol",
+    "@cmux-win/wsl": "file:../wsl"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

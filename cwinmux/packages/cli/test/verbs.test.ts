@@ -13,7 +13,7 @@ import {
   InMemoryFacade,
   ok,
   type JsonObject,
-} from "@cwinmux/control-protocol";
+} from "@cmux-win/control-protocol";
 import { runCli } from "../src/cli.js";
 import type { ClientFactory, CliIO } from "../src/io.js";
 
@@ -86,7 +86,7 @@ describe("identify", () => {
     const { code, out } = await run(["identify"]);
     expect(code).toBe(0);
     const payload = JSON.parse(out[0]!) as JsonObject;
-    expect(payload["app"]).toBe("cwinmux");
+    expect(payload["app"]).toBe("cmux-win");
     expect(payload["workspace_count"]).toBe(2);
   });
 

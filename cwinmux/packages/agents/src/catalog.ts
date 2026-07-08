@@ -1,7 +1,7 @@
 /**
- * @cwinmux/agents — the agent catalog.
+ * @cmux-win/agents — the agent catalog.
  *
- * One data structure describes every agent cwinmux integrates with, so
+ * One data structure describes every agent cmux-win integrates with, so
  * "adding an agent" is a catalog entry (+ at most a tiny adapter), never a
  * code fork. Modeled on cmux's `CLI/CMUXCLI+AgentHook{Definitions,Catalog}.swift`
  * and `docs/agent-hooks.md` (pinned upstream `bd0b24b`).
@@ -86,7 +86,7 @@ export interface HookEventDef {
   /** Normalized routing kind. */
   readonly payloadKind: HookPayloadKind;
   /**
-   * The cwinmux CLI subcommand the generated hook command invokes, when the
+   * The cmux-win CLI subcommand the generated hook command invokes, when the
    * agent routes through the CLI rather than the bridge (mirrors cmux's
    * `cmuxSubcommand`). Undefined for bridge-only (Claude) events.
    */
@@ -136,7 +136,7 @@ export interface HookConfig {
   readonly files: readonly HookConfigFile[];
   readonly events: readonly HookEventDef[];
   /**
-   * Env var that disables this agent's cwinmux hooks for one process
+   * Env var that disables this agent's cmux-win hooks for one process
    * (cmux's `disableEnvVar`, e.g. `CMUX_CODEX_HOOKS_DISABLED`).
    */
   readonly disableEnvVar: string;
@@ -285,7 +285,7 @@ function winVariants(...bases: string[]): string[] {
 
 export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   // ── Claude Code (full) ───────────────────────────────────────────────────
-  // cmux handles Claude via a wrapper; cwinmux uses the plugin-LESS
+  // cmux handles Claude via a wrapper; cmux-win uses the plugin-LESS
   // settings.json path (wmux setupHooks.ts model). The 4 events named in
   // docs/agent-hooks.md are Stop / Notification / SubagentStop /
   // PreToolUse(AskUserQuestion); SessionStart drives the resume record and
@@ -506,7 +506,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   },
 
   // ── OpenCode (generated JS plugins ~/.config/opencode/plugins) ────────────
-  // cmux installs cmux-session.js (lifecycle) + cmux-feed.js (Feed). cwinmux
+  // cmux installs cmux-session.js (lifecycle) + cmux-feed.js (Feed). cmux-win
   // names them cwinmux-*.js so they never clash with a co-installed cmux.
   {
     id: "opencode",
@@ -541,7 +541,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
       ],
     },
     // OpenCode keeps its own session store (~/.local/share/opencode); restore
-    // rides the cwinmux hook session store like cmux's plugin path. A native
+    // rides the cmux-win hook session store like cmux's plugin path. A native
     // index reader can be added later behind the same SessionEntry output.
     sessionIndex: { kind: "none", paths: [] },
     resumeCommand: (id) => ["opencode", "--session", id],
@@ -680,7 +680,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   // ── OMP — the oh-my-* wrapper cmux catalogs (generated TS extension) ───────
   // OMP uses OMP's native extension system; discovery scans
   // ${PI_CODING_AGENT_DIR:-~/.omp/agent}/extensions/. cmux gives it a distinct
-  // cmux-omp-session.ts so it never reuses Pi's file; cwinmux uses
+  // cmux-omp-session.ts so it never reuses Pi's file; cmux-win uses
   // cwinmux-omp-session.ts. omo/omx/omc siblings share this wrapper family.
   {
     id: "omp",
@@ -716,7 +716,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
 
   // ── Aider — process/pattern-only (cmux has NO hook support for aider) ──────
   // Kept detection-only per PLAN.md's "fidelity over invention": aider is not
-  // in cmux's agent-hooks catalog, so cwinmux does not invent hooks for it.
+  // in cmux's agent-hooks catalog, so cmux-win does not invent hooks for it.
   stub("aider", "Aider", ["aider"], winVariants("aider"), "aider"),
 ];
 

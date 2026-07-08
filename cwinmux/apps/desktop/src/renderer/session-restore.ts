@@ -28,7 +28,7 @@ import type {
   SurfaceSnapshot,
   TreeNodeSnapshot,
   WorkspaceSnapshot,
-} from "@cwinmux/session-store";
+} from "@cmux-win/session-store";
 
 /** cmux `maxScrollbackCharactersPerTerminal`. */
 const MAX_SCROLLBACK_CHARS = 400_000;

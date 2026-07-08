@@ -1,10 +1,10 @@
 /**
  * DesktopAppFacade — the app's real `AppFacade` (the seam
- * @cwinmux/control-protocol's server dispatches into).
+ * @cmux-win/control-protocol's server dispatches into).
  *
  * Wire shapes mirror upstream cmux payloads (field names cited in the
  * package's PROTOCOL-NOTES.md / InMemoryFacade). One deliberate divergence:
- * cwinmux's model ids ARE the store's stable `workspace:<n>` / `surface:<n>`
+ * cmux-win's model ids ARE the store's stable `workspace:<n>` / `surface:<n>`
  * ids, so `id` and `ref` carry the same value — clients that use either form
  * (refs, per the task contract) resolve identically, and there is no separate
  * UUID space to leak.
@@ -21,8 +21,8 @@ import {
   ok,
   type AppFacade,
   type FacadeResult,
-} from "@cwinmux/control-protocol";
-import type { ControlCallResult, JsonObject, JsonValue } from "@cwinmux/control-protocol";
+} from "@cmux-win/control-protocol";
+import type { ControlCallResult, JsonObject, JsonValue } from "@cmux-win/control-protocol";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
 import type {
   BridgeSnapshot,
@@ -158,7 +158,7 @@ export class DesktopAppFacade implements AppFacade {
         snapshot.workspaces.find((ws) => ws.selected) ?? snapshot.workspaces[0];
       const caller = params["caller"];
       return ok({
-        app: "cwinmux",
+        app: "cmux-win",
         version: APP_VERSION,
         server_pid: process.pid,
         platform: process.platform,
@@ -171,7 +171,7 @@ export class DesktopAppFacade implements AppFacade {
         caller: typeof caller === "object" && caller !== null ? caller : null,
       });
     },
-    capabilities: (): JsonObject => ({ app: "cwinmux", protocol: "cmux-v2" }),
+    capabilities: (): JsonObject => ({ app: "cmux-win", protocol: "cmux-v2" }),
     ping: (): FacadeResult => ok({ pong: true }),
   };
 

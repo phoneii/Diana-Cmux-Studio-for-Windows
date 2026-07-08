@@ -1,4 +1,4 @@
-/** @cwinmux/cli — the cwinmux control CLI (pure `runCli` + bin wrapper). */
+/** @cmux-win/cli — the cmux-win control CLI (pure `runCli` + bin wrapper). */
 export { runCli, VERSION } from "./cli.js";
 export { CLIError } from "./errors.js";
 export {

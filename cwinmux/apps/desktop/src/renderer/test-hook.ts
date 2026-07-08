@@ -22,7 +22,7 @@ import { useFeedStore } from "./store/feedStore";
 import { flushSessionNow } from "./session-restore";
 import type {
   AgentStateView,
-  CwinmuxConfig,
+  CmuxWinConfig,
   FeedItem,
   MetadataSnapshot,
   NotificationView,
@@ -48,7 +48,7 @@ export interface PaneRect {
   height: number;
 }
 
-export interface CwinmuxTestApi {
+export interface CmuxWinTestApi {
   /** Surface ids across all workspaces. */
   surfaces: () => string[];
   serialize: (surfaceId: string) => string | null;
@@ -74,7 +74,7 @@ export interface CwinmuxTestApi {
   /** M5: current agent-state view (per-surface + per-workspace status). */
   agentState: () => AgentStateView;
   /** M7: the renderer's mirror of the resolved cmux.json config (live-reloaded). */
-  config: () => CwinmuxConfig;
+  config: () => CmuxWinConfig;
   /** M8: this window's 0-based index (from the `?w=<index>` load query). */
   windowIndex: () => number;
   // M9: right-sidebar Dock.
@@ -98,7 +98,7 @@ export interface CwinmuxTestApi {
   workspaceSurfaces: (workspaceId: string) => string[];
 }
 
-const api: CwinmuxTestApi = {
+const api: CmuxWinTestApi = {
   surfaces: () => {
     const out: string[] = [];
     for (const ws of useWorkspaceStore.getState().workspaces) {
@@ -197,7 +197,7 @@ function collect(node: TreeNode, out: string[]): void {
 
 declare global {
   interface Window {
-    cwinmuxTest: CwinmuxTestApi;
+    cwinmuxTest: CmuxWinTestApi;
   }
 }
 

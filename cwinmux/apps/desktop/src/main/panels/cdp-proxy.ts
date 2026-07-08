@@ -6,7 +6,7 @@
  * DNS-rebinding / Origin guards (`isAllowedCdpHost`, `isAllowedCdpOrigin`) are
  * carried over verbatim; see apps/desktop/ATTRIBUTION.md. The only substantive
  * change is dropping the `ws` dependency for a small self-contained RFC 6455
- * text-frame server so cwinmux adds no native/runtime deps, and resolving the
+ * text-frame server so cmux-win adds no native/runtime deps, and resolving the
  * target webContents through a callback (the active browser pane) rather than a
  * mutable setter.
  *
@@ -229,13 +229,13 @@ export class CDPProxy {
             resolve();
           });
         });
-        console.log(`[cwinmux] CDP proxy listening on 127.0.0.1:${p} (opt-in; loopback only)`);
+        console.log(`[cmux-win] CDP proxy listening on 127.0.0.1:${p} (opt-in; loopback only)`);
         return;
       } catch {
         continue;
       }
     }
-    console.warn("[cwinmux] CDP proxy: all ports 9222-9230 busy");
+    console.warn("[cmux-win] CDP proxy: all ports 9222-9230 busy");
   }
 
   private handleConnection(socket: Duplex): void {
@@ -253,7 +253,7 @@ export class CDPProxy {
     try {
       if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
     } catch (err) {
-      console.warn("[cwinmux] CDP proxy: debugger.attach failed:", err);
+      console.warn("[cmux-win] CDP proxy: debugger.attach failed:", err);
     }
 
     const onDebuggerMessage = (_e: unknown, method: string, params: unknown): void => {
@@ -282,7 +282,7 @@ export class CDPProxy {
     };
     socket.on("close", cleanup);
     socket.on("error", cleanup);
-    console.log("[cwinmux] CDP proxy: client connected");
+    console.log("[cmux-win] CDP proxy: client connected");
   }
 
   private async dispatchCommand(wc: Electron.WebContents, socket: Duplex, text: string): Promise<void> {

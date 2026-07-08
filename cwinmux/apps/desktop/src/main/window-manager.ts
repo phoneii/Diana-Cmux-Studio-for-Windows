@@ -1,7 +1,7 @@
 /**
  * WindowManager — M8 multi-window. cmux's model: windows are peers and each
  * workspace belongs to a window; opening a second window (Ctrl+Shift+N / palette
- * "New Window") gives it its own workspace set. In cwinmux each window is its
+ * "New Window") gives it its own workspace set. In cmux-win each window is its
  * own renderer (its own zustand store), so this manager only has to:
  *
  *   - create/track BrowserWindows, each with a stable id + creation index (the
@@ -157,7 +157,7 @@ export class WindowManager {
     return wid !== undefined ? this.byId(wid) : undefined;
   }
 
-  /** Whether ANY cwinmux window is focused (app-level notification gate). */
+  /** Whether ANY cmux-win window is focused (app-level notification gate). */
   anyFocused(): boolean {
     return this.windows.some((w) => !w.win.isDestroyed() && w.win.isFocused());
   }

@@ -1,7 +1,7 @@
 /**
  * Shell-integration wiring for the main process.
  *
- * At app startup, materialize the @cwinmux/shell-integration OSC 133 scripts
+ * At app startup, materialize the @cmux-win/shell-integration OSC 133 scripts
  * once into app.getPath("userData")/shell-integration (versioned + idempotent:
  * materializeScripts skips disk writes when the on-disk .version matches).
  * At spawn time, apply the per-shell-kind injection (extra args + env) to the
@@ -17,7 +17,7 @@ import {
   getShellIntegrationDir,
   materializeScripts,
   type ShellIntegrationPaths,
-} from "@cwinmux/shell-integration";
+} from "@cmux-win/shell-integration";
 
 let paths: ShellIntegrationPaths | null = null;
 let initFailed = false;
@@ -38,15 +38,15 @@ export function shellIntegrationDisabled(): boolean {
 export function initShellIntegration(): ShellIntegrationPaths | null {
   if (paths || initFailed) return paths;
   if (shellIntegrationDisabled()) {
-    console.log("[cwinmux] shell integration disabled via env (CWINMUX_SHELL_INTEGRATION=0)");
+    console.log("[cmux-win] shell integration disabled via env (CWINMUX_SHELL_INTEGRATION=0)");
     initFailed = true;
     return null;
   }
   try {
     paths = materializeScripts(getShellIntegrationDir(app.getPath("userData")));
-    console.log(`[cwinmux] shell integration scripts at ${paths.bash}`);
+    console.log(`[cmux-win] shell integration scripts at ${paths.bash}`);
   } catch (err) {
-    console.warn("[cwinmux] failed to materialize shell-integration scripts:", err);
+    console.warn("[cmux-win] failed to materialize shell-integration scripts:", err);
     initFailed = true;
   }
   return paths;

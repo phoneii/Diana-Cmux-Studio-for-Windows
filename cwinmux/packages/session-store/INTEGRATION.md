@@ -1,10 +1,10 @@
-# @cwinmux/session-store — integration contract (M3 workstream C)
+# @cmux-win/session-store — integration contract (M3 workstream C)
 
 This package is standalone and app-agnostic. This document is the wiring
 contract for the M3 session-restore feature; the wiring pass owns
 `apps/desktop/**` and must not require changes to this package's public API.
 
-`apps/desktop` depends on `@cwinmux/session-store`, never the reverse. The
+`apps/desktop` depends on `@cmux-win/session-store`, never the reverse. The
 package imports nothing from the app — the snapshot schema mirrors the store
 structurally (see `src/session-schema.ts`).
 
@@ -16,7 +16,7 @@ import {
   type SessionSnapshot,
   type LoadedSession,
   validateSession,
-} from "@cwinmux/session-store";
+} from "@cmux-win/session-store";
 
 const store = new SessionStore(sessionDir, {
   debounceMs: 1000,   // trailing debounce (default)
@@ -138,10 +138,10 @@ if (loaded && sessionRestoreEnabled) {
    history sits above any new prompt the respawned shell prints.
 3. **Divider.** cmux itself replays saved scrollback and then relaunches the
    shell/agent (no hard-coded separator line in the Swift source; the restored
-   command is re-run via `SessionRestoredTerminalCommandStore`). For cwinmux,
+   command is re-run via `SessionRestoredTerminalCommandStore`). For cmux-win,
    emit a dim full-width divider (e.g. a line of `─` sized to cols, or
    `\r\n\x1b[2m── session restored ──\x1b[0m\r\n`) between restored history and
-   live output so the boundary is obvious. This is a cwinmux UX convention, not
+   live output so the boundary is obvious. This is a cmux-win UX convention, not
    a cmux wire requirement.
 4. **Respawn PTYs** through the existing `SessionHost.spawn(spec)` using the
    saved `{shell, distro?, cwd}`. For `wsl`, `cwd` is a POSIX path; the host
@@ -173,7 +173,7 @@ filesystem without atomic rename) is auto-quarantined to
 ## Settings gate
 
 Upstream `docs/configuration.md` has no dedicated session-restore key (cmux
-restores by default; the CLI exposes `restore-session`). Proposed cwinmux keys
+restores by default; the CLI exposes `restore-session`). Proposed cmux-win keys
 in `cmux.json` (add to `docs/configuration.md` + settings UI in M7; honor
 `CMUX_*`/`CWINMUX_*` conventions):
 
@@ -198,7 +198,7 @@ unconditional and has no policy.
   (`:` is illegal on NTFS). `scrollbackFileBase()` is exported if you need it.
 - **Prune is automatic.** Sidecars for surfaces absent from the latest snapshot
   are deleted on the next flush — closing a surface then saving cleans it up.
-- **THIRD_PARTY_NOTICES.md** at the repo root should gain a `@cwinmux/session-store`
+- **THIRD_PARTY_NOTICES.md** at the repo root should gain a `@cmux-win/session-store`
   row (StateWriter/RingBuffer ported from openwong2kim wmux, MIT). It is outside
   this package so this workstream did not edit it; `ATTRIBUTION.md` in this
   package carries the full notice.

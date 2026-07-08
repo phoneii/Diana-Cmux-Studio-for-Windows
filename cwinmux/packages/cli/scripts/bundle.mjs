@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Bundles the CLI into dist/cwinmux.cjs — one self-contained file runnable
- * via `node dist/cwinmux.cjs …` (no node_modules needed at runtime). The
+ * Bundles the CLI into dist/cmux-win.cjs — one self-contained file runnable
+ * via `node dist/cmux-win.cjs …` (no node_modules needed at runtime). The
  * Windows shim / Electron RUN_AS_NODE packaging happens in app wiring.
  */
 import { build } from "esbuild";
@@ -10,7 +10,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const outfile = resolve(packageDir, "dist/cwinmux.cjs");
+const outfile = resolve(packageDir, "dist/cmux-win.cjs");
 
 await build({
   entryPoints: [resolve(packageDir, "src/bin.ts")],

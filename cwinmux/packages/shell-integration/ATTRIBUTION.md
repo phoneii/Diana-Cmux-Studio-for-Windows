@@ -1,4 +1,4 @@
-# Attribution — @cwinmux/shell-integration
+# Attribution — @cmux-win/shell-integration
 
 This package ports OSC 133 in-band shell integration code from **wmux**
 (<https://github.com/openwong2kim/wmux>), used under the MIT License.
@@ -16,14 +16,14 @@ the repository-root `THIRD_PARTY_NOTICES.md` (maintained by the orchestrator).
 
 ## Ported files
 
-| cwinmux file | wmux source |
+| cmux-win file | wmux source |
 | --- | --- |
 | `src/shell-integration.ts` | `src/daemon/shell-integration.ts` |
 | `test/shell-integration.test.ts` | `src/daemon/__tests__/shellIntegration.test.ts` (adapted) |
 
-A sibling port lives in `@cwinmux/pty`:
+A sibling port lives in `@cmux-win/pty`:
 
-| cwinmux file | wmux source |
+| cmux-win file | wmux source |
 | --- | --- |
 | `packages/pty/src/lib/shell-resolution.ts` | `src/shared/shellResolution.ts` |
 | `packages/pty/test/shell-resolution.test.ts` | `src/shared/__tests__/shellResolution.test.ts` |
@@ -31,7 +31,7 @@ A sibling port lives in `@cwinmux/pty`:
 ## Deviations from the reference
 
 - **Marker env vars.** The reference used `WMUX_SHELL_INTEGRATION` /
-  `WMUX_USER_ZDOTDIR`. cwinmux sets and honors **both** the native
+  `WMUX_USER_ZDOTDIR`. cmux-win sets and honors **both** the native
   `CWINMUX_*` names **and** the cmux-compatible `CMUX_*` names (drop-in agent
   compatibility). Either `*_SHELL_INTEGRATION=0` opts a shell out; the zsh
   stubs read `CWINMUX_USER_ZDOTDIR` then fall back to `CMUX_USER_ZDOTDIR`.
@@ -41,7 +41,7 @@ A sibling port lives in `@cwinmux/pty`:
   docstring, instead of being only an implicit "returns null" case.
 - **Disk API shape.** The reference `installShellIntegration()` wrote to a
   hard-coded `~/.wmux/shell-integration` (via `getWmuxDir()` from a `config`
-  module that is out of scope here). cwinmux splits this into a pure
+  module that is out of scope here). cmux-win splits this into a pure
   `materializeScripts(targetDir)` (writes versioned files, returns paths) plus
   a pure `buildSpawnInjection(shellPath, paths)`; a convenience
   `prepareSpawnInjection(shellPath, baseDir)` composes them. This keeps the
@@ -53,5 +53,5 @@ A sibling port lives in `@cwinmux/pty`:
   (this project is English-only per PLAN.md). No behavior change.
 - **Runtime test suite not ported.** `shellIntegration.runtime.test.ts`
   depends on `DaemonSessionManager` / `PromptEventLog` / `OscParser`, which are
-  outside this package's scope; it will be re-created against the cwinmux PTY
+  outside this package's scope; it will be re-created against the cmux-win PTY
   SessionHost when those consumers land.

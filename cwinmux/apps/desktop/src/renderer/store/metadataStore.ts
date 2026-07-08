@@ -1,7 +1,7 @@
 /**
  * Renderer-side sidebar metadata store (M3b).
  *
- * The AUTHORITATIVE metadata pipeline (git/PR/ports/cwd via @cwinmux/metadata's
+ * The AUTHORITATIVE metadata pipeline (git/PR/ports/cwd via @cmux-win/metadata's
  * MetadataHub) lives in the main process (MetadataService); this store is a
  * read-only mirror of the per-workspace snapshots pushed over `metadata:update`.
  * The sidebar derives immutable row snapshots from it, so a metadata change for

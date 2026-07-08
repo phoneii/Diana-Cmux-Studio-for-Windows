@@ -1,5 +1,5 @@
 /**
- * cwinmux resolved-config schema.
+ * cmux-win resolved-config schema.
  *
  * `cmux.json` is a superset (many keys apply to features not yet implemented on
  * Windows — Cloud VM, teams, auto-naming, upload commands…). This schema
@@ -9,8 +9,8 @@
  */
 import { getRawByPath, isJsonObject, type JsonObject, type JsonValue } from "./json.js";
 
-/** The subset of cmux.json cwinmux resolves to live behavior (M7). */
-export interface CwinmuxConfig {
+/** The subset of cmux.json cmux-win resolves to live behavior (M7). */
+export interface CmuxWinConfig {
   /** Divider color between panes; `#RRGGBB` or null (built-in). */
   paneBorderColor: string | null;
   /** Focused-pane border color; `#RRGGBB` or null (built-in accent). */
@@ -47,7 +47,7 @@ export interface CwinmuxConfig {
   };
   /**
    * Raw `shortcuts.bindings` map (actionId → cmux-syntax chord value). Passed
-   * through untyped; @cwinmux/keybindings parses each value. `{}` = no
+   * through untyped; @cmux-win/keybindings parses each value. `{}` = no
    * overrides (Windows defaults apply).
    */
   shortcutBindings: Record<string, JsonValue>;
@@ -57,7 +57,7 @@ export const MIN_SIDEBAR_WIDTH = 180;
 export const MAX_SIDEBAR_WIDTH = 600;
 export const DEFAULT_SIDEBAR_WIDTH = 240;
 
-export const DEFAULT_CONFIG: CwinmuxConfig = {
+export const DEFAULT_CONFIG: CmuxWinConfig = {
   paneBorderColor: null,
   activePaneBorderColor: null,
   app: { closeToTray: false, theme: null },
@@ -93,8 +93,8 @@ function clampWidth(value: number): number {
   return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(value)));
 }
 
-/** Resolves a raw parsed cmux.json (any shape) to the typed CwinmuxConfig. */
-export function resolveConfig(raw: unknown): CwinmuxConfig {
+/** Resolves a raw parsed cmux.json (any shape) to the typed CmuxWinConfig. */
+export function resolveConfig(raw: unknown): CmuxWinConfig {
   const root: JsonObject = isJsonObject(raw) ? raw : {};
   const get = (path: string[]): JsonValue | undefined => getRawByPath(root, path);
 
@@ -141,13 +141,13 @@ export function resolveConfig(raw: unknown): CwinmuxConfig {
 }
 
 /** Deep structural equality for two resolved configs (drives the reload diff). */
-export function configsEqual(a: CwinmuxConfig, b: CwinmuxConfig): boolean {
+export function configsEqual(a: CmuxWinConfig, b: CmuxWinConfig): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Returns the top-level sections whose resolved value changed between a and b. */
-export function changedSections(a: CwinmuxConfig, b: CwinmuxConfig): string[] {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof CwinmuxConfig>;
+export function changedSections(a: CmuxWinConfig, b: CmuxWinConfig): string[] {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof CmuxWinConfig>;
   const changed: string[] = [];
   for (const key of keys) {
     if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) changed.push(key);

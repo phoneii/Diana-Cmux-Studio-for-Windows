@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/proctop",
+  "name": "@cmux-win/proctop",
   "version": "0.1.0",
-  "description": "Pure per-surface process-tree sampling (Linux /proc + injectable Windows tasklist/CIM parsers) for cwinmux's task manager + `cwinmux top`.",
+  "description": "Pure per-surface process-tree sampling (Linux /proc + injectable Windows tasklist/CIM parsers) for cmux-win's task manager + `cmux-win top`.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",

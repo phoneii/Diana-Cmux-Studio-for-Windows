@@ -114,7 +114,7 @@ describe("posix integration availability", () => {
   it(nodePtyLoadable ? "node-pty native module loaded" : "node-pty native module NOT loadable — integration skipped", () => {
     if (!nodePtyLoadable) {
       // eslint-disable-next-line no-console
-      console.warn(`[cwinmux/pty] node-pty not loadable: ${loadError}`);
+      console.warn(`[cmux-win/pty] node-pty not loadable: ${loadError}`);
     }
     expect(true).toBe(true);
   });

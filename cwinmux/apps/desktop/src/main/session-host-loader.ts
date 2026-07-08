@@ -1,10 +1,10 @@
 /**
- * Loads the real ConPTY/posix SessionHost from @cwinmux/pty, falling back to the
+ * Loads the real ConPTY/posix SessionHost from @cmux-win/pty, falling back to the
  * built-in DevEchoHost when that package isn't importable yet (parallel
  * workstream) or fails to load (e.g. node-pty native binary missing on this
  * platform). Either way the app boots with a working SessionHost.
  *
- * The @cwinmux/pty export shape isn't frozen, so we probe a few plausible
+ * The @cmux-win/pty export shape isn't frozen, so we probe a few plausible
  * factory names rather than binding to one.
  */
 import type { SessionEvents, SessionHost } from "../../../../packages/pty/src/session-host";
@@ -45,16 +45,16 @@ function instantiate(mod: unknown, events: SessionEvents): SessionHost | null {
 
 export async function loadSessionHost(events: SessionEvents): Promise<LoadedHost> {
   try {
-    const mod = await import("@cwinmux/pty");
+    const mod = await import("@cmux-win/pty");
     const host = instantiate(mod, events);
     if (host) {
-      console.log("[cwinmux] SessionHost: @cwinmux/pty");
+      console.log("[cmux-win] SessionHost: @cmux-win/pty");
       return { host, kind: "pty" };
     }
-    console.warn("[cwinmux] @cwinmux/pty loaded but no usable factory export; using DevEchoHost");
+    console.warn("[cmux-win] @cmux-win/pty loaded but no usable factory export; using DevEchoHost");
   } catch (err) {
     console.warn(
-      `[cwinmux] @cwinmux/pty unavailable (${(err as Error).message}); using DevEchoHost`,
+      `[cmux-win] @cmux-win/pty unavailable (${(err as Error).message}); using DevEchoHost`,
     );
   }
   return { host: new DevEchoHost(events), kind: "dev-echo" };

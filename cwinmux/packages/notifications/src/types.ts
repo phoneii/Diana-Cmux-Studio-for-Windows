@@ -1,5 +1,5 @@
 /**
- * @cwinmux/notifications — public types for the pure notification state machine.
+ * @cmux-win/notifications — public types for the pure notification state machine.
  *
  * Model + semantics port cmux's Swift notification stack (behavioral spec
  * pinned at upstream `bd0b24b`):
@@ -17,8 +17,8 @@
 
 /**
  * Where a notification came from. cmux tags agent notifications by transport;
- * cwinmux keeps the OSC family split (osc9/osc777/osc99) plus the control
- * socket (`cwinmux notify`) and direct agent hooks.
+ * cmux-win keeps the OSC family split (osc9/osc777/osc99) plus the control
+ * socket (`cmux-win notify`) and direct agent hooks.
  */
 export type NotificationSource =
   | "osc9"
@@ -30,7 +30,7 @@ export type NotificationSource =
 /**
  * One notification entry. Mirrors Swift `TerminalNotification`
  * ({id, tabId→workspaceId, surfaceId, title, subtitle, body, createdAt,
- * isRead}); `source` is the cwinmux addition and `read` is Swift's `isRead`.
+ * isRead}); `source` is the cmux-win addition and `read` is Swift's `isRead`.
  * A null `surfaceId` is a workspace-level notification (Swift allows
  * `surfaceId: nil`).
  */

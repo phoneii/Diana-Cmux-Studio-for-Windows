@@ -11,31 +11,40 @@ const opts = { distro: "Ubuntu", sourcePosixPath: "/mnt/c/Program Files/cwinmux/
 describe("buildInstallSteps", () => {
   const steps = buildInstallSteps(opts);
 
-  it("produces the ordered install steps", () => {
+  it("produces the ordered install steps (both command names)", () => {
     expect(steps.map((s) => s.description)).toEqual([
       "create the bin directory",
       "copy the Linux CLI bundle from /mnt/c",
+      "install the legacy alias name",
       "make the CLI executable",
       "prepend the CLI to PATH in shell rc files (idempotent)",
       "verify the installed CLI",
     ]);
   });
 
-  it("mkdir -p targets $HOME/.cwinmux/bin", () => {
+  it("mkdir -p targets $HOME/.cwinmux/bin (install dir keeps the codename)", () => {
     expect(steps[0]!.shell).toBe('mkdir -p "$HOME/.cwinmux/bin"');
   });
 
-  it("single-quotes the source path (with the embedded space)", () => {
+  it("single-quotes the source path and copies to the primary `cmux-win` name", () => {
     expect(steps[1]!.shell).toContain(`'/mnt/c/Program Files/cwinmux/cli/cwinmux'`);
-    expect(steps[1]!.shell).toContain('"$HOME/.cwinmux/bin/cwinmux"');
+    expect(steps[1]!.shell).toContain('"$HOME/.cwinmux/bin/cmux-win"');
   });
 
-  it("chmods +x", () => {
-    expect(steps[2]!.shell).toBe('chmod +x "$HOME/.cwinmux/bin/cwinmux"');
+  it("installs the legacy `cwinmux` alias from the primary bundle", () => {
+    expect(steps[2]!.shell).toBe(
+      'cp "$HOME/.cwinmux/bin/cmux-win" "$HOME/.cwinmux/bin/cwinmux"',
+    );
+  });
+
+  it("chmods +x on both command names", () => {
+    expect(steps[3]!.shell).toBe(
+      'chmod +x "$HOME/.cwinmux/bin/cmux-win" "$HOME/.cwinmux/bin/cwinmux"',
+    );
   });
 
   it("guards the PATH snippet with the marker and appends to .profile always", () => {
-    const rc = steps[3]!.shell;
+    const rc = steps[4]!.shell;
     expect(rc).toContain(CLI_PATH_MARKER);
     expect(rc).toContain('"$HOME/.profile"');
     expect(rc).toContain('"$HOME/.bashrc"');
@@ -45,8 +54,8 @@ describe("buildInstallSteps", () => {
     expect(rc).toContain('[ "$rc" = "$HOME/.profile" ] || [ -f "$rc" ]');
   });
 
-  it("verifies with --version", () => {
-    expect(steps[4]!.shell).toBe('"$HOME/.cwinmux/bin/cwinmux" --version');
+  it("verifies with --version on the primary name", () => {
+    expect(steps[5]!.shell).toBe('"$HOME/.cwinmux/bin/cmux-win" --version');
   });
 
   it("honors a custom binDir", () => {

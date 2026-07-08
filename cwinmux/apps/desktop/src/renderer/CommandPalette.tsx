@@ -8,8 +8,8 @@
  *     right (11px, secondary, 8% primary bg, 4px radius)
  *   - selection = accent @ 12%, hover = primary @ 8%
  *
- * Rows come from the @cwinmux/keybindings action catalog, filtered to the
- * actions cwinmux actually implements (unimplemented ones are hidden, not
+ * Rows come from the @cmux-win/keybindings action catalog, filtered to the
+ * actions cmux-win actually implements (unimplemented ones are hidden, not
  * greyed). Enter executes through the same dispatch layer as the keyboard
  * (shared behavior policy); Escape closes; Arrow / Ctrl+N / Ctrl+P navigate.
  * Fuzzy filtering is a subsequence scorer (nucleo later).
@@ -20,7 +20,7 @@ import {
   formatConfigBinding,
   primaryBindingFor,
   type ActionDefinition,
-} from "@cwinmux/keybindings";
+} from "@cmux-win/keybindings";
 import { usePaletteStore } from "./palette-store";
 import { executeAction, IMPLEMENTED_ACTIONS } from "./keybindings/dispatch";
 import { useWorkspaceStore } from "./store/workspaceStore";

@@ -8,7 +8,7 @@
  * `Sources/KeyboardShortcutSettingsFileStore.swift` binding-value parsing) so a
  * cmux.json written by macOS cmux parses identically here and vice versa.
  *
- * One deliberate cwinmux relaxation (documented in KEYBINDINGS.md): a bare
+ * One deliberate cmux-win relaxation (documented in KEYBINDINGS.md): a bare
  * F-key (f1..f20) is accepted as a first stroke for any action. cmux requires
  * `allowsBareFirstStroke` for modifier-less strokes to avoid swallowing
  * typeable keys; F-keys never type text, and Windows conventions (F11
@@ -246,7 +246,7 @@ function isFunctionKey(key: string): boolean {
 /**
  * Whether a first stroke without modifiers is acceptable. Mirrors cmux
  * (`allowBareFirstStroke || modifiers nonempty || key == "space"`), plus the
- * documented cwinmux relaxation for bare F-keys.
+ * documented cmux-win relaxation for bare F-keys.
  */
 function firstStrokeAllowed(stroke: Stroke, allowBareFirstStroke: boolean): boolean {
   return (
@@ -573,7 +573,7 @@ function eventMatchesNumberedStroke(
 /**
  * Shortcut context ids, verbatim from
  * `KeyboardShortcutSettings.Action.ShortcutContext` — plus `commandPalette`,
- * cwinmux's explicit encoding of cmux's palette-owns-keys routing for
+ * cmux-win's explicit encoding of cmux's palette-owns-keys routing for
  * `commandPaletteNext`/`commandPalettePrevious`.
  */
 export type ShortcutContextId =

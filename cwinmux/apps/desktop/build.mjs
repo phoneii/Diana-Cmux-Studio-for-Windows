@@ -5,7 +5,7 @@
 //   dist/preload/index.cjs  -> sandboxed preload
 //
 // electron + node-pty (native) stay external and are resolved at runtime.
-// @cwinmux/pty is bundled IN (plain JS); its node-pty import stays external,
+// @cmux-win/pty is bundled IN (plain JS); its node-pty import stays external,
 // so a missing native binary surfaces inside the loader's try/catch and the
 // app falls back to DevEchoHost instead of failing at boot.
 import { build } from "esbuild";
@@ -45,4 +45,4 @@ await Promise.all([
   }),
 ]);
 
-console.log("[cwinmux] built main + preload -> dist/{main,preload}/index.cjs (+ panel.cjs)");
+console.log("[cmux-win] built main + preload -> dist/{main,preload}/index.cjs (+ panel.cjs)");

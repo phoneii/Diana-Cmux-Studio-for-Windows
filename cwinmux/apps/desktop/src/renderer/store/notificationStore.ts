@@ -2,7 +2,7 @@
  * Renderer-side notification store (M3a).
  *
  * The AUTHORITATIVE state machine lives in the main process
- * (@cwinmux/notifications, owned by NotificationService); this store is a
+ * (@cmux-win/notifications, owned by NotificationService); this store is a
  * read-only mirror of the pushed NotificationView plus the panel's open/close
  * UI state. Mutations (mark read / dismiss / jump) are sent to main via
  * `window.cwinmux.notifyAction`, and the resulting view flows back through the

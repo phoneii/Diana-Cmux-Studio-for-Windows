@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { Notification } from "@cwinmux/notifications";
+import type { Notification } from "@cmux-win/notifications";
 import {
   dispatchNotifAction,
   navigateTo,

@@ -11,7 +11,7 @@
  * returning decision-rich metadata (resolved surface + committed URL) so an
  * agent can make deterministic follow-up calls.
  */
-import { err, ok, type ControlServer, type JsonObject } from "@cwinmux/control-protocol";
+import { err, ok, type ControlServer, type JsonObject } from "@cmux-win/control-protocol";
 import type { RendererBridge } from "../control/renderer-bridge";
 import type { PanelService } from "./panel-service";
 
@@ -150,7 +150,7 @@ export function registerBrowserMethods(
     return ok({ surface_id: surfaceId, surface_ref: surfaceId });
   });
 
-  // M6: markdown + diff viewer panes (`cwinmux markdown <file>` / `cwinmux diff`).
+  // M6: markdown + diff viewer panes (`cmux-win markdown <file>` / `cmux-win diff`).
   async function openPanel(
     kind: "markdown" | "diff",
     filePath: string,

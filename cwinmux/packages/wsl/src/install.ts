@@ -2,10 +2,12 @@
  * In-WSL CLI install command builders.
  *
  * Produces the exact `wsl.exe -d <distro> -- sh -c '<script>'` invocation (and
- * the human-readable step list behind it) that copies the Linux `cwinmux` CLI
+ * the human-readable step list behind it) that copies the Linux `cmux-win` CLI
  * bundle from the Windows resources dir (visible in WSL via `/mnt/c`) into
- * `~/.cwinmux/bin`, makes it executable, idempotently prepends it to PATH in
- * the user's shell rc files, and verifies the result.
+ * `~/.cwinmux/bin` under BOTH command names (`cmux-win` + the legacy `cwinmux`
+ * alias), makes them executable, idempotently prepends the dir to PATH in the
+ * user's shell rc files, and verifies the result. The install dir keeps the
+ * internal `cwinmux` codename.
  *
  * Pure + deterministic: given the same inputs the same script/argv come out, so
  * tests can assert them byte-for-byte and `install-cli --dry-run` can print the
@@ -43,7 +45,10 @@ function sq(s: string): string {
 export function buildInstallSteps(opts: InstallCliOptions): InstallStep[] {
   const binDir = opts.binDir ?? DEFAULT_BIN_DIR;
   const src = sq(opts.sourcePosixPath);
-  const target = `"${binDir}/cwinmux"`;
+  // Both command names are installed from the same bundle: the primary
+  // `cmux-win` and the legacy `cwinmux` alias (which must keep working).
+  const primaryTarget = `"${binDir}/cmux-win"`;
+  const aliasTarget = `"${binDir}/cwinmux"`;
   const snippet = `export PATH="${binDir}:$PATH" ${CLI_PATH_MARKER}`;
   // rc files: .profile is always ensured; .bashrc/.zshrc only when they exist.
   const rcLoop =
@@ -54,10 +59,11 @@ export function buildInstallSteps(opts: InstallCliOptions): InstallStep[] {
 
   return [
     { description: "create the bin directory", shell: `mkdir -p "${binDir}"` },
-    { description: "copy the Linux CLI bundle from /mnt/c", shell: `cp ${src} ${target}` },
-    { description: "make the CLI executable", shell: `chmod +x ${target}` },
+    { description: "copy the Linux CLI bundle from /mnt/c", shell: `cp ${src} ${primaryTarget}` },
+    { description: "install the legacy alias name", shell: `cp ${primaryTarget} ${aliasTarget}` },
+    { description: "make the CLI executable", shell: `chmod +x ${primaryTarget} ${aliasTarget}` },
     { description: "prepend the CLI to PATH in shell rc files (idempotent)", shell: rcLoop },
-    { description: "verify the installed CLI", shell: `${target} --version` },
+    { description: "verify the installed CLI", shell: `${primaryTarget} --version` },
   ];
 }
 

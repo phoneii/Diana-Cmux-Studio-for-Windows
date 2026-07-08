@@ -110,12 +110,12 @@ async function main() {
 
   // --- boot: real pty host + terminal + spawned pid ------------------------
   const hostLine = await waitFor(
-    () => readMainLog().match(/\[cwinmux\] SessionHost: .*/)?.[0],
+    () => readMainLog().match(/\[cmux-win\] SessionHost: .*/)?.[0],
     15_000
   );
   check(
     "real pty host selected",
-    hostLine === "[cwinmux] SessionHost: @cwinmux/pty",
+    hostLine === "[cmux-win] SessionHost: @cmux-win/pty",
     hostLine ?? "no SessionHost line"
   );
 
@@ -133,7 +133,7 @@ async function main() {
   // Shell-integration scripts materialized at startup.
   check(
     "shell-integration scripts materialized",
-    /\[cwinmux\] shell integration scripts at /.test(readMainLog()),
+    /\[cmux-win\] shell integration scripts at /.test(readMainLog()),
     "main log line"
   );
 
@@ -202,7 +202,7 @@ async function main() {
   // Main also logs it (M1 contract: emit to renderer + log in main).
   check(
     "(b) notification logged in main process",
-    /\[cwinmux\] notification \(osc9\).*hello-cwinmux/.test(readMainLog())
+    /\[cmux-win\] notification \(osc9\).*hello-cwinmux/.test(readMainLog())
   );
 
   // --- (c) OSC 0 title + titlebar text --------------------------------------
@@ -232,10 +232,10 @@ async function main() {
   );
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   check("(d) body background follows theme", bodyBg === "rgb(30, 30, 30)", bodyBg);
-  const themeLine = readMainLog().match(/\[cwinmux\] theme resolved: .*/)?.[0];
+  const themeLine = readMainLog().match(/\[cmux-win\] theme resolved: .*/)?.[0];
   check(
     "(d) main resolved the stock dark theme",
-    themeLine === "[cwinmux] theme resolved: Apple System Colors (dark)",
+    themeLine === "[cmux-win] theme resolved: Apple System Colors (dark)",
     themeLine ?? "no theme line"
   );
   await sleep(2_200); // let the title-test `sleep 2` prompt come back

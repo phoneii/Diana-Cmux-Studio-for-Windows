@@ -1,7 +1,7 @@
 /**
- * SessionSnapshot — the serializable shape of cwinmux's restorable session.
+ * SessionSnapshot — the serializable shape of cmux-win's restorable session.
  *
- * This is a NEW cwinmux module (not ported). It mirrors the renderer store
+ * This is a NEW cmux-win module (not ported). It mirrors the renderer store
  * (apps/desktop/src/renderer/store/{tree,workspaceStore}.ts) STRUCTURALLY —
  * this package imports nothing from the app so it stays a leaf dependency and
  * the app depends on it, never the reverse. The schema round-trips exactly what

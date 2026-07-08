@@ -1,5 +1,5 @@
 /**
- * OSC 133 in-band shell integration for cwinmux.
+ * OSC 133 in-band shell integration for cmux-win.
  *
  * Portions adapted from wmux (https://github.com/openwong2kim/wmux),
  * MIT License, Copyright (c) 2025 openwong2kim. See ATTRIBUTION.md.
@@ -207,7 +207,7 @@ esac
 //
 // zsh has no bash-style --rcfile option. Instead, on startup it loads
 // $ZDOTDIR (or $HOME when unset) .zshenv → .zprofile → .zshrc → .zlogin. So
-// cwinmux launches zsh with ZDOTDIR pointed at its own directory, and the
+// cmux-win launches zsh with ZDOTDIR pointed at its own directory, and the
 // stubs there source the user's original zsh files first (their original
 // location is passed via CWINMUX_USER_ZDOTDIR / CMUX_USER_ZDOTDIR), then only
 // .zshrc adds the OSC 133 hooks. This is the same technique VS Code / iTerm2
@@ -329,7 +329,7 @@ export const ZSH_DIR_NAME = "zsh";
 
 /**
  * Compute the shell-integration directory under a base directory (e.g. the
- * cwinmux data dir). Pure — does not touch disk.
+ * cmux-win data dir). Pure — does not touch disk.
  */
 export function getShellIntegrationDir(baseDir: string): string {
   return path.join(baseDir, "shell-integration");
@@ -466,7 +466,7 @@ export function buildSpawnInjection(
   }
 
   if (kind === "zsh") {
-    // zsh: point ZDOTDIR at the cwinmux zsh dir so the OSC 133 stubs load.
+    // zsh: point ZDOTDIR at the cmux-win zsh dir so the OSC 133 stubs load.
     // The user's original ZDOTDIR is preserved by the launcher via
     // CWINMUX_USER_ZDOTDIR just before spawn, so the stubs source it first.
     return {

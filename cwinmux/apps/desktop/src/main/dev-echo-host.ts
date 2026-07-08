@@ -1,7 +1,7 @@
 /**
  * DevEchoHost — a standalone SessionHost that fakes a shell.
  *
- * Used when the real @cwinmux/pty implementation isn't importable yet (it is
+ * Used when the real @cmux-win/pty implementation isn't importable yet (it is
  * built by a parallel workstream). It lets the whole app run end-to-end on any
  * platform: it locally echoes typed input and prints a `[dev-echo]` prompt on
  * Enter, so the keystroke -> IPC -> host.write -> onData round trip is exercised

@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/osc",
+  "name": "@cmux-win/osc",
   "version": "0.1.0",
-  "description": "Hardened OSC escape-sequence event parsing (notifications, prompt marks, titles) for the cwinmux PTY output hot path.",
+  "description": "Hardened OSC escape-sequence event parsing (notifications, prompt marks, titles) for the cmux-win PTY output hot path.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",

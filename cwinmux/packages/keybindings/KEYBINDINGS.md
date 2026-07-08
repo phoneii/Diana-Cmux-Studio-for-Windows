@@ -1,4 +1,4 @@
-# cwinmux keybindings
+# cmux-win keybindings
 
 <!-- GENERATED FILE — do not edit by hand. Regenerate with `npm run doc`. -->
 
@@ -14,11 +14,11 @@ When macOS's Cmd+Ctrl and Cmd+Opt tiers fold onto the same Ctrl+Alt chord, the C
 
 > AltGr caveat: Ctrl+Alt chords equal AltGr on many international layouts (AltGr+E = €). Everything here is rebindable via `shortcuts.bindings` in cmux.json.
 
-> Syntax note: cwinmux additionally accepts a bare F-key (f1–f20) as a binding for any action (needed for F11); macOS cmux would fall back to its default for that one entry.
+> Syntax note: cmux-win additionally accepts a bare F-key (f1–f20) as a binding for any action (needed for F11); macOS cmux would fall back to its default for that one entry.
 
 ## Full table
 
-| Action id | Description | Context | macOS cmux default | cwinmux Windows default | Notes |
+| Action id | Description | Context | macOS cmux default | cmux-win Windows default | Notes |
 |---|---|---|---|---|---|
 | `openSettings` | Settings… | application | `cmd+,` | `ctrl+,` |  |
 | `reloadConfiguration` | Reload Configuration | application | `cmd+shift+,` | `ctrl+shift+,` |  |
@@ -138,7 +138,7 @@ When macOS's Cmd+Ctrl and Cmd+Opt tiers fold onto the same Ctrl+Alt chord, the C
 
 ## Divergences from plain Cmd→Ctrl
 
-| Action id | Naive translation | cwinmux default | Rationale |
+| Action id | Naive translation | cmux-win default | Rationale |
 |---|---|---|---|
 | `closeWindow` | `ctrl+w` | `alt+f4` | Naive Ctrl+W is readline unix-word-rubout and is wanted for Close Tab conventions. Alt+F4 is the Windows-native close-window chord (Windows Terminal/Chrome/VS Code all defer to it). |
 | `toggleFullScreen` | `ctrl+f` | `f11` | Naive Ctrl+F is Find. F11 is the universal Windows fullscreen key (Windows Terminal, browsers, VS Code). |

@@ -2,10 +2,10 @@
  * ConfigService — the single owner of `~/.config/cmux/cmux.json`.
  *
  * Supersedes the M3b tolerant reader (`main/config.ts`): it reads the file as
- * JSONC, resolves it to a typed `CwinmuxConfig`, watches the file for external
+ * JSONC, resolves it to a typed `CmuxWinConfig`, watches the file for external
  * edits (debounced) and live-reloads with a diff (no churn when nothing
  * changed), and is the ONE mutation path for writes — every set/remove goes
- * through the comment-preserving JSONC editor (`@cwinmux/config`) and an atomic
+ * through the comment-preserving JSONC editor (`@cmux-win/config`) and an atomic
  * rename, then re-reads and re-broadcasts.
  *
  * Writes arrive from three places, all funneled here: the Settings UI (IPC),
@@ -24,19 +24,19 @@ import {
   removeByPath,
   resolveConfig,
   setByPath,
-  type CwinmuxConfig,
+  type CmuxWinConfig,
   type JsonValue,
-} from "@cwinmux/config";
-import { resolveBindings, type BindingConflict } from "@cwinmux/keybindings";
-import { listThemes as listThemeCatalog } from "@cwinmux/ghostty-theme";
-import type { ControlServer, JsonObject, ControlCallResult } from "@cwinmux/control-protocol";
-import { ok, err } from "@cwinmux/control-protocol";
+} from "@cmux-win/config";
+import { resolveBindings, type BindingConflict } from "@cmux-win/keybindings";
+import { listThemes as listThemeCatalog } from "@cmux-win/ghostty-theme";
+import type { ControlServer, JsonObject, ControlCallResult } from "@cmux-win/control-protocol";
+import { ok, err } from "@cmux-win/control-protocol";
 import { Channels, type ConfigStatePayload, type ConfigWriteResult } from "../../shared/ipc";
 
 const WATCH_DEBOUNCE_MS = 150;
 
 /** A config-reload listener: gets the new resolved config + changed sections. */
-export type ConfigChangeListener = (config: CwinmuxConfig, changed: string[]) => void;
+export type ConfigChangeListener = (config: CmuxWinConfig, changed: string[]) => void;
 
 /**
  * Resolve the cmux.json path. `CWINMUX_CONFIG_PATH` (absolute file) overrides
@@ -54,7 +54,7 @@ export function resolveConfigPath(env: NodeJS.ProcessEnv = process.env): string 
 export class ConfigService {
   private readonly path: string;
   private raw: unknown = {};
-  private resolved: CwinmuxConfig = DEFAULT_CONFIG;
+  private resolved: CmuxWinConfig = DEFAULT_CONFIG;
   private conflicts: BindingConflict[] = [];
   private watcher: FSWatcher | null = null;
   private debounce: NodeJS.Timeout | null = null;
@@ -75,7 +75,7 @@ export class ConfigService {
   }
 
   /** The resolved config in effect. */
-  current(): CwinmuxConfig {
+  current(): CmuxWinConfig {
     return this.resolved;
   }
 
@@ -102,7 +102,7 @@ export class ConfigService {
         raw = parseJsonc(readFileSync(this.path, "utf8"));
       }
     } catch (error) {
-      console.warn(`[cwinmux] cmux.json parse failed (${this.path}): ${String(error)}`);
+      console.warn(`[cmux-win] cmux.json parse failed (${this.path}): ${String(error)}`);
       raw = this.raw; // keep the last good config on a transient bad write
     }
     this.raw = raw;
@@ -137,7 +137,7 @@ export class ConfigService {
         this.scheduleReload();
       });
     } catch (error) {
-      console.warn(`[cwinmux] config watch failed: ${String(error)}`);
+      console.warn(`[cmux-win] config watch failed: ${String(error)}`);
     }
   }
 
@@ -160,7 +160,7 @@ export class ConfigService {
       try {
         listener(this.resolved, changed);
       } catch (error) {
-        console.error(`[cwinmux] config listener failed: ${String(error)}`);
+        console.error(`[cmux-win] config listener failed: ${String(error)}`);
       }
     }
     this.push();
@@ -250,7 +250,7 @@ export class ConfigService {
         background: t.background,
       }));
     } catch (error) {
-      console.warn(`[cwinmux] listThemes failed: ${String(error)}`);
+      console.warn(`[cmux-win] listThemes failed: ${String(error)}`);
       return [];
     }
   }

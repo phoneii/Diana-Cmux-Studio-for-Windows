@@ -8,7 +8,7 @@
  * - A line that is not valid UTF-8 is dropped wholesale (the upstream reader
  *   coalesced invalid chunks to `""`).
  * - Bytes without a trailing newline stay buffered (discarded at EOF).
- * - cwinmux addition (marked OPEN-QUESTION in the notes): an oversized-line
+ * - cmux-win addition (marked OPEN-QUESTION in the notes): an oversized-line
  *   guard bounds memory; upstream has no explicit cap on request lines.
  */
 

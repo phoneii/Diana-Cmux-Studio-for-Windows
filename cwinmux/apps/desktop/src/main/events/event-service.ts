@@ -1,6 +1,6 @@
 /**
  * EventService — the main-process front door to the control event bus
- * (`events.stream` per docs/events.md, implemented in @cwinmux/control-protocol).
+ * (`events.stream` per docs/events.md, implemented in @cmux-win/control-protocol).
  *
  * The bus itself lives in the ControlServer; this service owns it before the
  * server exists (so the renderer's lifecycle-emit IPC is answerable from the
@@ -11,7 +11,7 @@
  *   - main-owned services (notifications, agents) call `emit` directly.
  */
 import { ipcMain } from "electron";
-import { EventBus, type EventInput } from "@cwinmux/control-protocol";
+import { EventBus, type EventInput } from "@cmux-win/control-protocol";
 import { Channels, type LifecycleEventInput } from "../../shared/ipc";
 
 export class EventService {

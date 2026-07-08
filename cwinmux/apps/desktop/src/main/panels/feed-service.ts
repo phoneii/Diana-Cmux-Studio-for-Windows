@@ -7,7 +7,7 @@
  *     flagged actionable so the panel shows a Respond button);
  *   - NotificationService → one item per created notification.
  * We also mirror each item onto the control event bus (feed.item.received) so
- * `cwinmux events` sees it, reusing the existing bus (plan: "reuse the events
+ * `cmux-win events` sees it, reusing the existing bus (plan: "reuse the events
  * bus"). No protocol-level approval injection happens here — Respond only
  * focuses the pane (the agent's own TUI owns the actual approval).
  */

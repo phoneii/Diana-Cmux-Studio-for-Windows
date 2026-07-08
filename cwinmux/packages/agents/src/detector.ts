@@ -4,7 +4,7 @@
  * captured, stored, or transmitted.
  *
  * Ported from wmux (https://github.com/openwong2kim/wmux), MIT, Copyright (c)
- * 2025 openwong2kim. See ATTRIBUTION.md. cwinmux adds Codex/Pi TUI patterns
+ * 2025 openwong2kim. See ATTRIBUTION.md. cmux-win adds Codex/Pi TUI patterns
  * and keeps the identical gate/dedup/ANSI-strip design.
  *
  * DESIGN: only patterns UNIQUE to each agent's output. Never generic strings

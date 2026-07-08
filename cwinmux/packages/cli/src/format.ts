@@ -3,7 +3,7 @@
  * (docs/cli-contract.md:43 — `refs|uuids|both` selects the handle format in
  * JSON and supported text output).
  */
-import type { JsonObject, JsonValue } from "@cwinmux/control-protocol";
+import type { JsonObject, JsonValue } from "@cmux-win/control-protocol";
 import type { IdFormat } from "./args.js";
 
 /** Pretty-prints a JSON payload (single line, stable key order as produced). */

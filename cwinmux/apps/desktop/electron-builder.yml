@@ -1,6 +1,6 @@
-appId: com.cwinmux.app
-productName: cwinmux
-copyright: cwinmux contributors (GPL-3.0-or-later)
+appId: com.cmuxwin.app
+productName: cmux-win
+copyright: cmux-win contributors (GPL-3.0-or-later)
 
 # node-pty prebuilds are fetched/staged by scripts/build-win.mjs, not rebuilt
 # from source at package time.
@@ -29,10 +29,10 @@ asarUnpack:
 extraResources:
   - from: ../../../Resources/ghostty/themes
     to: ghostty-themes
-  # M2p2: the bundled `cwinmux` CLI (single CJS bundle). Shims generated at
+  # M2p2: the bundled `cmux-win` CLI (single CJS bundle). Shims generated at
   # runtime in userData/cli-bin exec it via ELECTRON_RUN_AS_NODE.
-  - from: ../../packages/cli/dist/cwinmux.cjs
-    to: cli/cwinmux.cjs
+  - from: ../../packages/cli/dist/cmux-win.cjs
+    to: cli/cmux-win.cjs
   # M6: the composited panel viewers (markdown.html built from the upstream
   # cmux markdown bundle by scripts/build-webviews.mjs; diff.html authored).
   # PanelService resolves process.resourcesPath/webviews when packaged.
@@ -60,6 +60,6 @@ nsis:
   allowElevation: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: cwinmux
+  shortcutName: cmux-win
   # Deterministic filename the WINDOWS-CHECKLIST / release flow points at.
   artifactName: ${productName}-Setup-${version}.exe

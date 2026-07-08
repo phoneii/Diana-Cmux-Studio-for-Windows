@@ -2,7 +2,7 @@
 # electron-tee.sh — exec Electron while teeing its stdout/stderr to
 # $CWINMUX_E2E_MAIN_LOG. Used as playwright's executablePath so the smoke
 # test can assert on early main-process output (e.g. the
-# "[cwinmux] SessionHost: @cwinmux/pty" line) that is otherwise consumed
+# "[cmux-win] SessionHost: @cmux-win/pty" line) that is otherwise consumed
 # by playwright before test listeners attach. Streams stay attached so
 # playwright's CDP handshake on stderr still works.
 set -u

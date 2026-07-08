@@ -4,7 +4,7 @@
 // WebGL renderer means terminal text is NOT in the DOM — layout/geometry is
 // asserted via window.cwinmuxTest hooks + marker files + screenshots).
 //
-// Asserts (M2 exit criteria; chords are @cwinmux/keybindings Windows
+// Asserts (M2 exit criteria; chords are @cmux-win/keybindings Windows
 // defaults as of M2p2 — splits on Windows Terminal's Alt+Shift+Plus/Minus,
 // close pane on WT's Ctrl+Shift+W, protected strokes like Ctrl+D now reach
 // the shell):
@@ -123,10 +123,10 @@ async function main() {
 
   // --- 1. boot -------------------------------------------------------------
   const hostLine = await waitFor(
-    () => readMainLog().match(/\[cwinmux\] SessionHost: .*/)?.[0],
+    () => readMainLog().match(/\[cmux-win\] SessionHost: .*/)?.[0],
     15_000,
   );
-  check("real pty host selected", hostLine === "[cwinmux] SessionHost: @cwinmux/pty", hostLine);
+  check("real pty host selected", hostLine === "[cmux-win] SessionHost: @cmux-win/pty", hostLine);
 
   await page.waitForSelector(".xterm", { state: "visible", timeout: 20_000 });
   await page.waitForSelector(".sidebar", { state: "visible", timeout: 10_000 });

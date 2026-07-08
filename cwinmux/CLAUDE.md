@@ -1,6 +1,6 @@
-# cwinmux agent notes (this directory only)
+# cmux-win agent notes (this directory only)
 
-This directory is the **Windows app** (Electron + TypeScript) of the cwinmux
+This directory is the **Windows app** (Electron + TypeScript) of the cmux-win
 fork. The repo root's CLAUDE.md and `skills/` are **upstream macOS cmux
 contributor rules — they do NOT apply here** (no Xcode, no reload.sh, no
 Swift packaging, no xcstrings localization). Upstream code outside
@@ -56,3 +56,18 @@ Swift packaging, no xcstrings localization). Upstream code outside
   when adding commands, match upstream namespaces/shapes
   (`Packages/macOS/CmuxControlSocket/`, `docs/cli-contract.md`), honor
   `CMUX_*` env vars, and alias `CWINMUX_*`.
+
+## Internal codename
+
+This fork was developed under the codename **cwinmux** (the directory you
+are in is still named `cwinmux/` and the repo root's plan docs refer to it
+that way). Wire- and state-level identifiers — env vars (`CWINMUX_*`), the
+named pipe (`\\.\pipe\cwinmux`), relay/socket paths
+(`%LOCALAPPDATA%\cwinmux\relay`), install dirs (`~/.cwinmux/bin`), hook
+bridge filenames (`cwinmux-bridge.*`), and hook/config markers keep the
+`cwinmux` name on purpose, for stability across upgrades; the `cwinmux` CLI
+command is a permanent alias for `cmux-win`. When writing new user-facing
+strings, docs, or branding, use **cmux-win**; when writing or touching
+wire/state identifiers, keep the existing `cwinmux` forms — do not invent a
+`cmux-win`-prefixed variant of an identifier that already ships as
+`cwinmux`-prefixed.

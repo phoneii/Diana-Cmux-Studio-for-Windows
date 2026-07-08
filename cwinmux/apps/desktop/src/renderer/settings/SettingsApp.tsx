@@ -20,7 +20,7 @@ import {
   normalizeEventKey,
   type Chord,
   type Stroke,
-} from "@cwinmux/keybindings";
+} from "@cmux-win/keybindings";
 import type { JsonValue, ThemeCatalogEntry } from "../../shared/ipc";
 import { useConfigStore, installConfig } from "../store/configStore";
 
@@ -329,7 +329,7 @@ function AboutSection(): ReactElement {
     <section>
       <h2>About</h2>
       <Row label="Version">
-        <span data-testid="about-version">cwinmux 0.1.0</span>
+        <span data-testid="about-version">cmux-win 0.1.0</span>
       </Row>
       <Row label="Config file">
         <code className="settings-path" data-testid="about-config-path">

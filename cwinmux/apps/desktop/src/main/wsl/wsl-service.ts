@@ -1,7 +1,7 @@
 /**
  * WslService — the main-process owner of WSL2 integration (M4).
  *
- * Wraps @cwinmux/wsl's pure builders/parsers with the actual `wsl.exe`
+ * Wraps @cmux-win/wsl's pure builders/parsers with the actual `wsl.exe`
  * spawning, a TTL cache over distro enumeration (never poll wsl.exe), the
  * shell catalog that drives the "+" / palette shell picker, and the
  * `wsl.list` / `wsl.install-cli` control-socket methods + a renderer IPC for
@@ -25,13 +25,13 @@ import {
   parseDistroList,
   winToWsl,
   type Distro,
-} from "@cwinmux/wsl";
+} from "@cmux-win/wsl";
 import {
   findWindowsPwsh7,
   isWslAvailable,
   resolveBareShellName,
-} from "@cwinmux/pty";
-import { ok, err, type ControlServer } from "@cwinmux/control-protocol";
+} from "@cmux-win/pty";
+import { ok, err, type ControlServer } from "@cmux-win/control-protocol";
 import { Channels, type ShellCatalogEntry } from "../../shared/ipc";
 import { resolveBundledCliPath } from "../cli-shims";
 
@@ -107,7 +107,7 @@ export class WslService {
       );
       return distros.map((d) => ({ ...d, isDefault: d.name === defaultName }));
     } catch (error) {
-      console.warn("[cwinmux] wsl enumeration failed:", error);
+      console.warn("[cmux-win] wsl enumeration failed:", error);
       return [];
     }
   }
@@ -145,7 +145,7 @@ export class WslService {
 
   /**
    * The install-cli command plan for a distro. The Linux CLI bundle
-   * (`cwinmux.cjs`) is translated to its `/mnt/c` POSIX path so the install
+   * (`cmux-win.cjs`) is translated to its `/mnt/c` POSIX path so the install
    * script can copy it from inside the distro.
    */
   installPlan(distro: string): { commands: string[]; sourcePosixPath: string | null } {

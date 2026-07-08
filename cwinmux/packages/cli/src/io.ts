@@ -1,7 +1,7 @@
 /**
  * The testable seams of the CLI: injected IO and the client factory.
  */
-import type { JsonObject } from "@cwinmux/control-protocol";
+import type { JsonObject } from "@cmux-win/control-protocol";
 
 /** Where the CLI writes; each call is one output line. */
 export interface CliIO {
@@ -22,7 +22,7 @@ export interface CliEventStream {
 export interface CliClient {
   request(method: string, params?: JsonObject): Promise<JsonObject>;
   sendV1(command: string): Promise<string>;
-  /** Subscribe to the `events.stream` NDJSON stream (used by `cwinmux events`). */
+  /** Subscribe to the `events.stream` NDJSON stream (used by `cmux-win events`). */
   streamEvents?(params: JsonObject, onFrame: (frame: JsonObject) => void): CliEventStream;
   close(): void;
 }

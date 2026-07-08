@@ -1,5 +1,5 @@
 /**
- * Color math for the cwinmux Ghostty theme engine.
+ * Color math for the cmux-win Ghostty theme engine.
  *
  * The hex parsing, relative-luminance, WCAG contrast-ratio, and `readableColor`
  * routines are ported from upstream cmux `webviews/src/appearance.ts`

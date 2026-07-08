@@ -1,5 +1,5 @@
 /**
- * Legacy config helpers, now backed by the M7 config system (@cwinmux/config)
+ * Legacy config helpers, now backed by the M7 config system (@cmux-win/config)
  * and the ConfigService path resolution. Kept because the SessionManager reads
  * `session.restoreOnLaunch` at boot, before the ConfigService is constructed.
  *
@@ -7,7 +7,7 @@
  * `main/config/config-service.ts`; this module is the boot-time read slice.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { parseJsonc, resolveConfig } from "@cwinmux/config";
+import { parseJsonc, resolveConfig } from "@cmux-win/config";
 import { resolveConfigPath } from "./config/config-service";
 
 export interface SessionConfig {

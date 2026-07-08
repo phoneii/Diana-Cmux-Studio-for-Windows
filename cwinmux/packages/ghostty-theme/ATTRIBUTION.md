@@ -1,13 +1,13 @@
-# Attribution — @cwinmux/ghostty-theme
+# Attribution — @cmux-win/ghostty-theme
 
-This package is part of cwinmux (a GPL-3.0 fork of manaflow-ai/cmux). It adapts
+This package is part of cmux-win (a GPL-3.0 fork of manaflow-ai/cmux). It adapts
 code from two sources.
 
 ## Upstream cmux (GPL-3.0 — same repository)
 
 The color-contrast and appearance-resolution logic is ported from upstream cmux
 `webviews/src/appearance.ts` (manaflow-ai/cmux, pinned at `bd0b24b`). Because
-cmux and cwinmux share the GPL-3.0 license, no third-party notice is required;
+cmux and cmux-win share the GPL-3.0 license, no third-party notice is required;
 the port origin is recorded here and in the affected file headers.
 
 Ported concepts:

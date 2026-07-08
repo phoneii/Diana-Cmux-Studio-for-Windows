@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/config",
+  "name": "@cmux-win/config",
   "version": "0.1.0",
-  "description": "cmux.json config contract for cwinmux: comment-preserving JSONC editor (ported from cmux JSONCObjectEditor), tolerant reader, and resolved schema.",
+  "description": "cmux.json config contract for cmux-win: comment-preserving JSONC editor (ported from cmux JSONCObjectEditor), tolerant reader, and resolved schema.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",

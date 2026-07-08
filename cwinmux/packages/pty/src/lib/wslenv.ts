@@ -5,7 +5,7 @@
  * Copyright (c) amirlehmam. See THIRD_PARTY_NOTICES.md.
  *
  * Without WSLENV, WSL strips every Windows env var when it launches a distro,
- * so the notification framework, sidebar metadata and the `cwinmux` CLI running
+ * so the notification framework, sidebar metadata and the `cmux-win` CLI running
  * inside WSL can't see the host's identity vars. WSLENV lists which vars to
  * forward and how (the reference recipe lives at pty-manager.ts:136-150):
  *   - `/u`  = pass the var through to the WSL (Unix) side unchanged.
@@ -39,7 +39,7 @@ export const DEFAULT_WSL_ENV_VARS: WslEnvVar[] = [
   { name: "CWINMUX_INTEGRATION", flag: "u" },
   // Relay discovery: for WSL spawns the app points these at the Windows-side
   // relay.json; /up makes WSL translate C:\...\relay.json -> /mnt/c/.../relay.json
-  // so the in-WSL `cwinmux` CLI (and agent hook bridges) find the TCP endpoint
+  // so the in-WSL `cmux-win` CLI (and agent hook bridges) find the TCP endpoint
   // with zero setup. Password stays in relay.pw, never in env.
   { name: "CWINMUX_SOCKET_PATH", flag: "up" },
   { name: "CMUX_SOCKET_PATH", flag: "up" },

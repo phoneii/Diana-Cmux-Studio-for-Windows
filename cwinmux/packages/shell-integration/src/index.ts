@@ -1,5 +1,5 @@
 /**
- * @cwinmux/shell-integration — OSC 133 in-band shell integration for cwinmux.
+ * @cmux-win/shell-integration — OSC 133 in-band shell integration for cmux-win.
  *
  * Portions adapted from wmux (https://github.com/openwong2kim/wmux),
  * MIT License, Copyright (c) 2025 openwong2kim. See ATTRIBUTION.md.

@@ -1,8 +1,8 @@
 {
-  "name": "cwinmux-monorepo",
+  "name": "cmux-win-monorepo",
   "private": true,
   "version": "0.1.0",
-  "description": "cwinmux — cmux for Windows. Electron shell over ConPTY/WSL2, cmux-compatible protocols.",
+  "description": "cmux-win — cmux for Windows. Electron shell over ConPTY/WSL2, cmux-compatible protocols.",
   "license": "GPL-3.0-or-later",
   "workspaces": [
     "packages/*",
@@ -12,7 +12,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "npm run dev --workspace @cwinmux/desktop",
+    "dev": "npm run dev --workspace @cmux-win/desktop",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build:win": "node scripts/build-win.mjs",

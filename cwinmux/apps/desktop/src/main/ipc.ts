@@ -173,7 +173,7 @@ export async function registerTerminalIpc(
     // terminal tab behaves in cmux.
     const effectiveCwd = spec.cwd ?? homedir();
 
-    // M2p2 control-plane env: `cwinmux` shims on PATH, socket ref (+password)
+    // M2p2 control-plane env: `cmux-win` shims on PATH, socket ref (+password)
     // for the in-terminal CLI, and the owning workspace id for caller context.
     // (CMUX_SURFACE_ID / CWINMUX_SURFACE_ID are stamped by packages/pty's
     // identity lib on every spawn.)
@@ -263,7 +263,7 @@ export async function registerTerminalIpc(
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
     void shell.openExternal(url).catch((err) => {
-      console.warn(`[cwinmux] openExternal failed for ${url}:`, err);
+      console.warn(`[cmux-win] openExternal failed for ${url}:`, err);
     });
   });
 

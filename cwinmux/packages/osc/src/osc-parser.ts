@@ -12,7 +12,7 @@
  * cross-chunk continuation carries forward via `buffer` (one slice pushed
  * per chunk, joined once on terminator).
  *
- * cwinmux hardening beyond the original: the original required the 2-byte
+ * cmux-win hardening beyond the original: the original required the 2-byte
  * introducer (ESC ]) and 2-byte terminator (ESC \) to arrive within a single
  * chunk. PTY data chunk boundaries are arbitrary, so this port defers a bare
  * trailing ESC to the next `process()` call (`pendingEsc`), making every

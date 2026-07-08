@@ -1,6 +1,6 @@
-# @cwinmux/wsl
+# @cmux-win/wsl
 
-WSL2 integration primitives for cwinmux — the greenfield Windows differentiator
+WSL2 integration primitives for cmux-win — the greenfield Windows differentiator
 (see `../../PLAN.md`, milestone M4). Everything here is a **pure builder or
 parser** plus the loopback-TCP **relay** discovery files; the app and CLI own
 the actual `wsl.exe` process spawning, which keeps this package fully unit
@@ -23,7 +23,7 @@ testable on any host (no `wsl.exe` required).
 - **`spawn`** — `buildWslSpawn({distro?, posixCwd?, command?})` →
   `wsl.exe -d … --cd … -- …` and `buildWslExec(distro, script)` →
   `wsl.exe -d … -- sh -c '<script>'`.
-- **`install`** — command builders for installing the Linux `cwinmux` CLI bundle
+- **`install`** — command builders for installing the Linux `cmux-win` CLI bundle
   into `~/.cwinmux/bin` inside a distro (copy from `/mnt/c`, `chmod +x`,
   idempotent PATH snippet in `~/.profile` + `~/.bashrc`/`~/.zshrc` guarded by a
   marker comment, then a `--version` verify).
@@ -42,7 +42,7 @@ with a **generated password**, and writes two files WSL can read via `/mnt/c`:
 
 The app exports `CMUX_SOCKET_PATH` into the WSL shell pointing at the
 `/mnt/c`-translated `relay.json` path (via `WSLENV=.../up`). The in-WSL
-`cwinmux` CLI notices `CMUX_SOCKET_PATH` points at a **regular file that parses
+`cmux-win` CLI notices `CMUX_SOCKET_PATH` points at a **regular file that parses
 as relay JSON**, reads `tcpPort` + the sibling `relay.pw`, and connects to
 `127.0.0.1:<tcpPort>` with the password — the *same* binary therefore works
 inside WSL and on Windows. (`resolveRelayConnection(path)` implements the

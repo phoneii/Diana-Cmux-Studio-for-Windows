@@ -1,4 +1,4 @@
-# WIRING.md — integrating `@cwinmux/metadata` into the app
+# WIRING.md — integrating `@cmux-win/metadata` into the app
 
 This package (`packages/metadata/**`) is self-contained: pure/injectable
 providers plus one `MetadataHub` composing them behind a single timer wheel.
@@ -15,7 +15,7 @@ contract the app-side integrator (a different workstream) should follow.
 | `src/pr.ts` | `PRStatusProvider`, `PrSnapshot`, `PrState`, `PrChecksStatus`, `RECOMMENDED_PR_POLL_INTERVAL_MS`, `RECOMMENDED_PR_POLL_JITTER_RATIO` | Poll-once `gh pr view`-backed PR/CI-check resolver for a repo root + branch. |
 | `src/ports.ts` | `PortScanner`, `RECOMMENDED_PORT_SCAN_INTERVAL_MS`, `PORT_SCAN_BURST_OFFSETS_MS`, plus the individual parsers | Poll-once LISTEN-port enumerator scoped to a process subtree. Linux implementation works today; Windows implementation is parser-tested only (see §5). |
 | `src/cwd.ts` | `CwdTracker`, `OscCwdParser`, `parseFileUrl`, `pollProcCwd`, `pollWindowsCwd` | OSC 7 / OSC 9;9 in-band cwd hint parsing (event-driven) + `/proc` fallback poll (Linux). |
-| `src/index.ts` | `MetadataHub`, `MetadataSnapshot`, `WorkspaceMetadataInput`, `MetadataListener` | Composes the above per workspace/surface behind one timer wheel; re-exports every provider's public surface so the app only needs to import from `@cwinmux/metadata`. |
+| `src/index.ts` | `MetadataHub`, `MetadataSnapshot`, `WorkspaceMetadataInput`, `MetadataListener` | Composes the above per workspace/surface behind one timer wheel; re-exports every provider's public surface so the app only needs to import from `@cmux-win/metadata`. |
 
 All async APIs return `null`/`[]`/`undefined` on failure rather than
 throwing — a metadata provider erroring must never take down a sidebar row or
@@ -36,7 +36,7 @@ import {
   PRStatusProvider,
   PortScanner,
   CwdTracker,
-} from "@cwinmux/metadata";
+} from "@cmux-win/metadata";
 
 const hub = new MetadataHub({
   git: new GitStatusProvider(),
@@ -236,6 +236,6 @@ it self-schedules from the constructor and stops on `disposeAll()`.
   subprocess call on the first poll of the second form — but worth knowing
   if you see doubled `git rev-parse` calls in a profile).
 - **`PortScanner` on darwin returns `[]`** (not implemented — out of scope;
-  cwinmux is Windows+WSL, and this sandbox's dev-loop is Linux, so macOS was
+  cmux-win is Windows+WSL, and this sandbox's dev-loop is Linux, so macOS was
   not built out here). If a macOS dev build of the Electron app is ever
   needed for local iteration, port metadata will just read empty there.

@@ -23,7 +23,7 @@ export function Titlebar() {
   const togglePanel = useNotificationStore((s) => s.togglePanel);
 
   const active = workspaces.find((w) => w.id === activeId);
-  const title = active ? workspaceTitle(active, surfaces) : "cwinmux";
+  const title = active ? workspaceTitle(active, surfaces) : "cmux-win";
 
   return (
     <div className="titlebar">

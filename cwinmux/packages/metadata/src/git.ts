@@ -1,5 +1,5 @@
 /**
- * Git branch/status polling for the cwinmux sidebar.
+ * Git branch/status polling for the cmux-win sidebar.
  *
  * Semantics ported from upstream cmux's git metadata surface (behavioral spec
  * pinned at `bd0b24b`), notably `Sources/GitStatusProvider.swift` (repo-root
@@ -8,7 +8,7 @@
  * `WIRING.md`. Deviations from upstream (this package adds ahead/behind
  * counts and per-category dirty counts that upstream's sidebar does not
  * surface) are called out in `ATTRIBUTION.md` / `WIRING.md` — this is new
- * cwinmux code, not a line-for-line port, so it carries no MIT attribution.
+ * cmux-win code, not a line-for-line port, so it carries no MIT attribution.
  *
  * Design notes:
  *   - `GitStatusProvider` is a pure poll-once class: `poll(cwd)` runs a

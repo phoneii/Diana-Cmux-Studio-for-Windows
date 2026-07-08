@@ -1,5 +1,5 @@
 /**
- * Workspace store — the single mutation path for cwinmux's layout state
+ * Workspace store — the single mutation path for cmux-win's layout state
  * (cmux shared-behavior policy: keyboard, sidebar clicks, CLI later, all go
  * through these actions, never through ad-hoc component state).
  *

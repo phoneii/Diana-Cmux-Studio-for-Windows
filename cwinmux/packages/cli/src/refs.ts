@@ -5,7 +5,7 @@
  * (which resolves refs via its handle registry); indexes resolve CLI-side
  * against the corresponding list command.
  */
-import { isUuid, type JsonObject } from "@cwinmux/control-protocol";
+import { isUuid, type JsonObject } from "@cmux-win/control-protocol";
 import { CLIError } from "./errors.js";
 import type { CliClient } from "./io.js";
 

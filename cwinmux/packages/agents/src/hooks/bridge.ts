@@ -1,11 +1,11 @@
 /**
  * The hook bridge: a self-contained Node `.mjs` that agents invoke as a hook
  * command. It reads the hook payload from stdin, reads routing/socket context
- * from the environment, and posts a normalized event to the cwinmux control
+ * from the environment, and posts a normalized event to the cmux-win control
  * socket, then exits 0 (so a hook never blocks or fails the agent's turn).
  *
  * Deliberate divergence from cmux: cmux wraps each hook command in a POSIX
- * `sh` snippet (guard env, background, `|| echo '{}'`). cwinmux makes the
+ * `sh` snippet (guard env, background, `|| echo '{}'`). cmux-win makes the
  * BRIDGE self-guarding instead — it checks the disable env var and the socket
  * ref itself — so the same command works in cmd/pwsh/bash without a shell
  * wrapper. See WIRING.md.
@@ -140,7 +140,7 @@ export function generateBridgeShShim(electronPath: string, bridgeMjsPath: string
 export function generateBridgeScript(): string {
   return `#!/usr/bin/env node
 // cwinmux hook bridge — ${BRIDGE_MARKER}
-// GENERATED. Posts an agent hook event to the cwinmux control socket, then
+// GENERATED. Posts an agent hook event to the cmux-win control socket, then
 // exits 0. Self-guarding and dependency-free (node builtins only).
 import net from "node:net";
 import fs from "node:fs";

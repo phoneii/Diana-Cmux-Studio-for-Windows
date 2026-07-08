@@ -1,5 +1,5 @@
 /**
- * @cwinmux/control-protocol — the cmux-compatible control plane for cwinmux:
+ * @cmux-win/control-protocol — the cmux-compatible control plane for cmux-win:
  * newline-delimited JSON wire codec, unix/pipe/TCP transports over one
  * framing/auth core, server with the AppFacade seam, event bus, and client.
  *

@@ -1,5 +1,5 @@
 /**
- * @cwinmux/config — the cmux.json config contract for cwinmux.
+ * @cmux-win/config — the cmux.json config contract for cmux-win.
  *
  * Two layers:
  *   - a comment-preserving JSONC editor (`setByPath` / `removeByPath`), a
@@ -27,7 +27,7 @@ export {
 } from "./jsonc-editor.js";
 
 export {
-  type CwinmuxConfig,
+  type CmuxWinConfig,
   DEFAULT_CONFIG,
   DEFAULT_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,

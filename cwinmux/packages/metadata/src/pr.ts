@@ -5,7 +5,7 @@
  * embedded in the macOS app (`PullRequestProbeService+Fetch.swift`) and only
  * tracks a three-state lifecycle (`open` / `merged` / `closed` — no `draft`,
  * no CI-check rollup; see `WIRING.md` for the full upstream-parity note).
- * cwinmux does not embed a GitHub API client, so this provider shells out to
+ * cmux-win does not embed a GitHub API client, so this provider shells out to
  * `gh pr view --json number,state,statusCheckRollup,url,isDraft`, which the
  * user is expected to have installed and authenticated (the repo's top-level
  * PLAN.md already lists "gh auth" as an M0 prereq check). `gh` presence is

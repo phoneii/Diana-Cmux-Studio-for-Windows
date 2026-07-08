@@ -1,5 +1,5 @@
 /**
- * @cwinmux/session-store — crash-safe session persistence for cwinmux.
+ * @cmux-win/session-store — crash-safe session persistence for cmux-win.
  *
  * Portions adapted from wmux (https://github.com/openwong2kim/wmux), MIT
  * License, Copyright (c) 2025 openwong2kim. See ATTRIBUTION.md and

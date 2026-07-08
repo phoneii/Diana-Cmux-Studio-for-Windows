@@ -1,5 +1,5 @@
 /**
- * ONE keyboard dispatch layer for cwinmux, now driven by @cwinmux/keybindings
+ * ONE keyboard dispatch layer for cmux-win, now driven by @cmux-win/keybindings
  * (cmux's action catalog + the Windows default chords with collision
  * resolution). Three entrypoints feed the same action executor:
  *   - terminals: attachCustomKeyEventHandler -> handleTerminalKeyEvent,
@@ -19,7 +19,7 @@ import {
   windowsResolverBindings,
   type KeyEventLike,
   type MatchContext,
-} from "@cwinmux/keybindings";
+} from "@cmux-win/keybindings";
 import { useWorkspaceStore, workspaceSurfaceCount, type CanvasPane } from "../store/workspaceStore";
 import { collectSurfaces } from "../store/tree";
 import { directionalTarget, getPane, paneRect } from "../pane-registry";
@@ -32,7 +32,7 @@ import {
 } from "../store/notificationStore";
 
 /**
- * Actions cwinmux implements today. Everything else in the catalog stays out
+ * Actions cmux-win implements today. Everything else in the catalog stays out
  * of the resolver (keystrokes fall through to the shell) and out of the
  * palette (hidden rather than greyed, to keep the list honest).
  */
@@ -73,7 +73,7 @@ export const IMPLEMENTED_ACTIONS: ReadonlySet<string> = new Set([
   "saveLayoutTemplate",
 ]);
 
-/** Map a right-sidebar switch action id → the cwinmux Dock panel id it shows. */
+/** Map a right-sidebar switch action id → the cmux-win Dock panel id it shows. */
 const SIDEBAR_MODE: Record<string, string> = {
   switchRightSidebarToFiles: "files",
   switchRightSidebarToSessions: "tasks",
@@ -112,7 +112,7 @@ function buildResolver(userBindings: Record<string, unknown> = {}): KeybindingRe
   const resolved = resolveBindings(userBindings);
   if (resolved.conflicts.length > 0) {
     console.warn(
-      `[cwinmux] ${resolved.conflicts.length} shortcut conflict(s):`,
+      `[cmux-win] ${resolved.conflicts.length} shortcut conflict(s):`,
       resolved.conflicts.map((c) => `${c.chord} → ${c.actionIds.join(", ")}`).join("; "),
     );
   }
@@ -205,7 +205,7 @@ export function executeAction(actionId: string, digit?: number): boolean {
     }
 
     case "closeTab": {
-      // cmux closes the focused tab; cwinmux's M2 model has one terminal per
+      // cmux closes the focused tab; cmux-win's M2 model has one terminal per
       // pane, so this closes the focused surface (pane).
       const ws = activeWorkspace();
       if (!ws) return true;

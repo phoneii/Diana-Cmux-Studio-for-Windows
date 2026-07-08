@@ -1,7 +1,7 @@
-# Attribution — @cwinmux/metadata
+# Attribution — @cmux-win/metadata
 
-This package implements the cwinmux sidebar metadata providers (git
-branch/status, PR status, listening ports, cwd tracking). It is new cwinmux
+This package implements the cmux-win sidebar metadata providers (git
+branch/status, PR status, listening ports, cwd tracking). It is new cmux-win
 code (GPL-3.0-or-later), not a line-for-line port, but two files in the
 session's `wmux` reference corpus were read as prior art for a couple of
 narrow, specific techniques, and one Windows-only parsing detail is
@@ -40,7 +40,7 @@ short pointer here (see `WIRING.md`).
 second-path consumption via `X === "R" || Y === "R" || X === "C" || Y ===
 "C"`, and the untracked `"??"` / ignored `"!!"` special-cases) mirrors
 `Sources/GitStatusProvider.swift`'s `parseGitStatus` / `statusUsesSecondPath`.
-Because cmux and cwinmux share the GPL-3.0 license, no third-party notice is
+Because cmux and cmux-win share the GPL-3.0 license, no third-party notice is
 required for this — recorded here for provenance only.
 
 **Deliberately not ported from upstream** (see `WIRING.md` for the full
@@ -50,5 +50,5 @@ surfaces ahead/behind counts or per-category (staged/unstaged/untracked)
 counts; its PR model is a 3-state lifecycle (`open`/`merged`/`closed`, no
 `draft`, no CI-check rollup) resolved via a direct GitHub REST client, not
 `gh`. This package intentionally implements the richer schema requested for
-cwinmux's M3 sidebar (ahead/behind, per-category dirty counts, `gh`-based PR
+cmux-win's M3 sidebar (ahead/behind, per-category dirty counts, `gh`-based PR
 checks, `draft` state) rather than a strict parity port.

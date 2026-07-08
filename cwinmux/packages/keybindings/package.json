@@ -1,5 +1,5 @@
 {
-  "name": "@cwinmux/keybindings",
+  "name": "@cmux-win/keybindings",
   "version": "0.1.0",
   "description": "cmux default keyboard shortcuts translated to Windows: action catalog, Cmd->Ctrl defaults with collision resolution, cmux.json chord parsing, Electron accelerators, and a KeyboardEvent matcher.",
   "license": "GPL-3.0-or-later",

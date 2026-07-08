@@ -1,6 +1,6 @@
 /**
  * Shell resolver — maps a renderer shell request to a concrete, launchable
- * argv, delegating the hard parts to @cwinmux/pty's shell-resolution:
+ * argv, delegating the hard parts to @cmux-win/pty's shell-resolution:
  *
  *   - win32: Store-alias-safe pwsh 7 discovery (readlink the App-Execution
  *     alias so node-pty spawns pwsh 7, not a silent downgrade to 5.1),
@@ -17,8 +17,8 @@ import {
   buildDefaultArgs,
   getWindowsDefaultShell,
   resolveBareShellName,
-} from "@cwinmux/pty";
-import type { ShellKind } from "@cwinmux/pty";
+} from "@cmux-win/pty";
+import type { ShellKind } from "@cmux-win/pty";
 import type { ShellRequest } from "../shared/ipc";
 
 export interface ResolvedCommand {

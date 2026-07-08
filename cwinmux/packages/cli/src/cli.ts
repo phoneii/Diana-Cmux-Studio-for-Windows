@@ -13,7 +13,7 @@ import {
   resolveSocketRefFromEnv,
   type JsonObject,
   type JsonValue,
-} from "@cwinmux/control-protocol";
+} from "@cmux-win/control-protocol";
 import {
   parseFlag,
   parseGlobalArgs,
@@ -82,7 +82,7 @@ export async function runCli(
   }
 
   if (!isKnownCommand(command)) {
-    io.stderr(`Unknown command: ${command}. Run 'cwinmux help' for usage.`);
+    io.stderr(`Unknown command: ${command}. Run 'cmux-win help' for usage.`);
     return 1;
   }
 
@@ -470,7 +470,7 @@ async function runNotify(args: string[], context: CommandContext): Promise<void>
 }
 
 /**
- * `cwinmux wsl <list-distros | install-cli>` (M4). Both round-trip through the
+ * `cmux-win wsl <list-distros | install-cli>` (M4). Both round-trip through the
  * app socket: the main process runs the real `wsl.exe` enumeration / install.
  */
 async function runWsl(args: string[], context: CommandContext): Promise<void> {
@@ -485,7 +485,7 @@ async function runWsl(args: string[], context: CommandContext): Promise<void> {
     return;
   }
   throw new CLIError(
-    `Usage: cwinmux wsl <list-distros|install-cli>. Run 'cwinmux wsl --help' for details.`,
+    `Usage: cmux-win wsl <list-distros|install-cli>. Run 'cmux-win wsl --help' for details.`,
   );
 }
 
@@ -537,8 +537,8 @@ async function runWslInstallCli(args: string[], context: CommandContext): Promis
 }
 
 /**
- * `cwinmux hooks <setup|uninstall|status>` (M5). Round-trips through the app
- * socket: the main process runs the pure planner/applier from @cwinmux/agents.
+ * `cmux-win hooks <setup|uninstall|status>` (M5). Round-trips through the app
+ * socket: the main process runs the pure planner/applier from @cmux-win/agents.
  * The CLI forwards its own HOME so the install lands in the caller's world (a
  * WSL distro's $HOME, or a sandboxed HOME in the e2e).
  */
@@ -549,7 +549,7 @@ async function runHooks(args: string[], context: CommandContext): Promise<void> 
   if (sub === "uninstall") return runHooksUninstall(rest, context);
   if (sub === "status") return runHooksStatus(rest, context);
   throw new CLIError(
-    "Usage: cwinmux hooks <setup|uninstall|status> [--agent claude|codex|pi|all] [--dry-run] [--json]",
+    "Usage: cmux-win hooks <setup|uninstall|status> [--agent claude|codex|pi|all] [--dry-run] [--json]",
   );
 }
 
@@ -635,13 +635,13 @@ async function runHooksStatus(args: string[], context: CommandContext): Promise<
 }
 
 /**
- * `cwinmux claude-teams [claude-args…]` (M8) — launch Claude Code teammate mode
+ * `cmux-win claude-teams [claude-args…]` (M8) — launch Claude Code teammate mode
  * where each teammate lands in a native split of the current workspace.
  *
  * Divergence from cmux (which execs claude in the caller surface + relies on
- * the tmux-compat translation layer): cwinmux asks the app to spawn the LEAD
+ * the tmux-compat translation layer): cmux-win asks the app to spawn the LEAD
  * `claude <args>` as a managed pane via `team.launch`; the lead spawns
- * teammates with `cwinmux team spawn` (see runTeam), which the app turns into
+ * teammates with `cmux-win team spawn` (see runTeam), which the app turns into
  * splits. The behavior — teammates as splits with per-pane agent status —
  * matches cmux.
  */
@@ -669,7 +669,7 @@ async function runClaudeTeams(args: string[], context: CommandContext): Promise<
 }
 
 /**
- * `cwinmux team spawn --command <cmd> [--title <t>] [--team <id>]` (M8) — the
+ * `cmux-win team spawn --command <cmd> [--title <t>] [--team <id>]` (M8) — the
  * teammate-spawn contract the Claude team lead invokes. Reads the team id from
  * `--team` or `CWINMUX_TEAM_ID` (injected into the lead's command env).
  */
@@ -682,7 +682,7 @@ async function runTeam(args: string[], context: CommandContext): Promise<void> {
     return;
   }
   if (sub !== "spawn") {
-    throw new CLIError("Usage: cwinmux team <spawn --command <cmd> [--team <id>] [--title <t>]|list>");
+    throw new CLIError("Usage: cmux-win team <spawn --command <cmd> [--team <id>] [--title <t>]|list>");
   }
   const { value: command, rest: rest0 } = parseOption(rest, "--command");
   const { value: title, rest: rest1 } = parseOption(rest0, "--title");
@@ -704,7 +704,7 @@ async function runTeam(args: string[], context: CommandContext): Promise<void> {
 }
 
 /**
- * `cwinmux browser <open|navigate|back|forward|reload|get-url|focus>` (M6) —
+ * `cmux-win browser <open|navigate|back|forward|reload|get-url|focus>` (M6) —
  * the browser.* control-method subset (docs/agent-browser-port-spec.md naming).
  * `open` creates a browser pane; the rest target a surface (`--surface`) or the
  * sole live browser pane when unambiguous.
@@ -764,12 +764,12 @@ async function runBrowser(args: string[], context: CommandContext): Promise<void
     }
     default:
       throw new CLIError(
-        "Usage: cwinmux browser <open|navigate|back|forward|reload|get-url|focus> [--surface <id>] [<url>]",
+        "Usage: cmux-win browser <open|navigate|back|forward|reload|get-url|focus> [--surface <id>] [<url>]",
       );
   }
 }
 
-/** `cwinmux markdown <file>` (M6) — open a live-reloading markdown viewer pane. */
+/** `cmux-win markdown <file>` (M6) — open a live-reloading markdown viewer pane. */
 async function runMarkdown(args: string[], context: CommandContext): Promise<void> {
   const positional = args.filter((t) => t !== "--" && !t.startsWith("--"));
   const file = positional[0];
@@ -784,9 +784,9 @@ async function runMarkdown(args: string[], context: CommandContext): Promise<voi
 }
 
 /**
- * `cwinmux config <get|set|remove|reload|path> [<path>] [<value>]` (M7).
+ * `cmux-win config <get|set|remove|reload|path> [<path>] [<value>]` (M7).
  *
- * cwinmux extends upstream's `config get/set` (macOS scopes it to two ghostty
+ * cmux-win extends upstream's `config get/set` (macOS scopes it to two ghostty
  * font keys) to a generic cmux.json path get/set that round-trips through the
  * app's ConfigService (the comment-preserving JSONC editor + live reload).
  */
@@ -816,7 +816,7 @@ async function runConfig(args: string[], context: CommandContext): Promise<void>
       const path = positional[0];
       const rawValue = positional.slice(1).join(" ");
       if (path === undefined || rawValue.length === 0) {
-        throw new CLIError("Usage: cwinmux config set <path> <value>");
+        throw new CLIError("Usage: cmux-win config set <path> <value>");
       }
       const payload = await context.client.request("config.set", {
         path,
@@ -832,7 +832,7 @@ async function runConfig(args: string[], context: CommandContext): Promise<void>
     case "remove":
     case "unset": {
       const path = rest.find((t) => !t.startsWith("--"));
-      if (path === undefined) throw new CLIError("Usage: cwinmux config remove <path>");
+      if (path === undefined) throw new CLIError("Usage: cmux-win config remove <path>");
       await context.client.request("config.remove", { path });
       context.io.stdout("OK");
       return;
@@ -855,7 +855,7 @@ async function runConfig(args: string[], context: CommandContext): Promise<void>
     }
     default:
       throw new CLIError(
-        "Usage: cwinmux config <get <path> | set <path> <value> | remove <path> | reload | path>",
+        "Usage: cmux-win config <get <path> | set <path> <value> | remove <path> | reload | path>",
       );
   }
 }
@@ -877,13 +877,13 @@ function coerceConfigValue(raw: string): JsonValue {
   return raw;
 }
 
-/** `cwinmux reload-config` — compatibility alias for `config reload`. */
+/** `cmux-win reload-config` — compatibility alias for `config reload`. */
 async function runReloadConfig(_args: string[], context: CommandContext): Promise<void> {
   await context.client.request("config.reload");
   context.io.stdout("OK");
 }
 
-/** `cwinmux settings [open] [<section>]` (M7) — open/focus the Settings window. */
+/** `cmux-win settings [open] [<section>]` (M7) — open/focus the Settings window. */
 async function runSettings(args: string[], context: CommandContext): Promise<void> {
   const tokens = args.filter((t) => !t.startsWith("--"));
   let section = tokens[0];
@@ -895,7 +895,7 @@ async function runSettings(args: string[], context: CommandContext): Promise<voi
 }
 
 /**
- * `cwinmux events [--json]` (M7) — stream the reconnectable cmux event bus as
+ * `cmux-win events [--json]` (M7) — stream the reconnectable cmux event bus as
  * newline-delimited JSON until Ctrl+C, per docs/events.md. Filters: `--after`,
  * `--category` (repeatable), `--name` (repeatable). `--limit <n>` exits after n
  * event frames; `--no-ack` / `--no-heartbeat` hide those frames.
@@ -936,7 +936,7 @@ async function runEvents(args: string[], context: CommandContext): Promise<void>
 }
 
 /**
- * `cwinmux top [--json]` (M9) — per-surface process snapshot (cmux `cmux top`).
+ * `cmux-win top [--json]` (M9) — per-surface process snapshot (cmux `cmux top`).
  * `--json` prints the raw `system.top` payload; text prints a workspace →
  * surface → totals summary.
  */
@@ -976,7 +976,7 @@ async function runTop(_args: string[], context: CommandContext): Promise<void> {
 }
 
 /**
- * `cwinmux layout <save|open|list|get|delete>` (M9) — saved workspace layouts
+ * `cmux-win layout <save|open|list|get|delete>` (M9) — saved workspace layouts
  * (cmux SavedLayoutStore). save/open create/apply named workspace shapes.
  */
 async function runLayout(args: string[], context: CommandContext): Promise<void> {
@@ -989,7 +989,7 @@ async function runLayout(args: string[], context: CommandContext): Promise<void>
       const { present: overwrite, rest: r2 } = parseFlag(r1, "--overwrite");
       const { value: workspace } = parseOption(r2, "--workspace");
       const name = nameOpt ?? r2.find((t) => !t.startsWith("--"));
-      if (name === undefined) throw new CLIError("Usage: cwinmux layout save <name> [--overwrite]");
+      if (name === undefined) throw new CLIError("Usage: cmux-win layout save <name> [--overwrite]");
       const params: JsonObject = { name, overwrite };
       if (description !== undefined) params["description"] = description;
       if (workspace !== undefined) params["workspace_id"] = workspace;
@@ -999,7 +999,7 @@ async function runLayout(args: string[], context: CommandContext): Promise<void>
     }
     case "open": {
       const name = rest.find((t) => !t.startsWith("--"));
-      if (name === undefined) throw new CLIError("Usage: cwinmux layout open <name>");
+      if (name === undefined) throw new CLIError("Usage: cmux-win layout open <name>");
       const payload = await context.client.request("layout.open", { name });
       if (context.json) {
         context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
@@ -1029,24 +1029,24 @@ async function runLayout(args: string[], context: CommandContext): Promise<void>
     }
     case "get": {
       const name = rest.find((t) => !t.startsWith("--"));
-      if (name === undefined) throw new CLIError("Usage: cwinmux layout get <name>");
+      if (name === undefined) throw new CLIError("Usage: cmux-win layout get <name>");
       const payload = await context.client.request("layout.get", { name });
       context.io.stdout(jsonString(payload));
       return;
     }
     case "delete": {
       const name = rest.find((t) => !t.startsWith("--"));
-      if (name === undefined) throw new CLIError("Usage: cwinmux layout delete <name>");
+      if (name === undefined) throw new CLIError("Usage: cmux-win layout delete <name>");
       await context.client.request("layout.delete", { name });
       context.io.stdout("OK");
       return;
     }
     default:
-      throw new CLIError("Usage: cwinmux layout <save <name> | open <name> | list | get <name> | delete <name>>");
+      throw new CLIError("Usage: cmux-win layout <save <name> | open <name> | list | get <name> | delete <name>>");
   }
 }
 
-/** `cwinmux diff [--cwd <dir>]` (M6) — open a diff viewer pane for a repo's `git diff`. */
+/** `cmux-win diff [--cwd <dir>]` (M6) — open a diff viewer pane for a repo's `git diff`. */
 async function runDiff(args: string[], context: CommandContext): Promise<void> {
   const { value: cwd } = parseOption(args, "--cwd");
   const abs = resolvePath(process.cwd(), cwd ?? ".");

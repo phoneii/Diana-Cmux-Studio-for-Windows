@@ -4,7 +4,7 @@
  * Channel names and payload shapes live here so all three processes agree on
  * one definition. Terminal domain types (SurfaceId, SpawnSpec, ShellKind) come
  * from the stable SessionHost contract in packages/pty; OSC event and theme
- * shapes come from @cwinmux/osc and @cwinmux/ghostty-theme (type-only imports,
+ * shapes come from @cmux-win/osc and @cmux-win/ghostty-theme (type-only imports,
  * erased at build — no node code leaks into the preload/renderer bundles).
  */
 import type { SpawnSpec, ShellKind, SurfaceId } from "../../../../packages/pty/src/session-host";
@@ -12,28 +12,28 @@ import type {
   OscTerminalEvent,
   OscNotificationSource,
   PromptMark,
-} from "@cwinmux/osc";
-import type { Appearance, ThemeCatalogEntry, XtermTheme } from "@cwinmux/ghostty-theme";
-import type { JumpTarget, NotificationView } from "@cwinmux/notifications";
-import type { MetadataSnapshot } from "@cwinmux/metadata";
-import type { SessionSnapshot } from "@cwinmux/session-store";
-import type { CwinmuxConfig, JsonValue } from "@cwinmux/config";
-import type { BindingConflict } from "@cwinmux/keybindings";
+} from "@cmux-win/osc";
+import type { Appearance, ThemeCatalogEntry, XtermTheme } from "@cmux-win/ghostty-theme";
+import type { JumpTarget, NotificationView } from "@cmux-win/notifications";
+import type { MetadataSnapshot } from "@cmux-win/metadata";
+import type { SessionSnapshot } from "@cmux-win/session-store";
+import type { CmuxWinConfig, JsonValue } from "@cmux-win/config";
+import type { BindingConflict } from "@cmux-win/keybindings";
 
 export type { SurfaceId, ShellKind };
 export type { OscTerminalEvent, OscNotificationSource, PromptMark };
 export type { Appearance, XtermTheme, ThemeCatalogEntry };
-export type { CwinmuxConfig, JsonValue } from "@cwinmux/config";
-export type { BindingConflict } from "@cwinmux/keybindings";
-export type { JumpTarget, NotificationView } from "@cwinmux/notifications";
+export type { CmuxWinConfig, JsonValue } from "@cmux-win/config";
+export type { BindingConflict } from "@cmux-win/keybindings";
+export type { JumpTarget, NotificationView } from "@cmux-win/notifications";
 export type {
   MetadataSnapshot,
   GitStatusSnapshot,
   PrSnapshot,
   PrState,
   PrChecksStatus,
-} from "@cwinmux/metadata";
-export type { SessionSnapshot } from "@cwinmux/session-store";
+} from "@cmux-win/metadata";
+export type { SessionSnapshot } from "@cmux-win/session-store";
 
 /** Channel identifiers. Keep them namespaced (`term:`) for the growing surface. */
 export const Channels = {
@@ -132,7 +132,7 @@ export const Channels = {
   fsReadDir: "fs:read-dir",
   fsWatch: "fs:watch",
   fsChanged: "fs:changed",
-  // M9: task manager / `cwinmux top` — per-surface process snapshot + kill.
+  // M9: task manager / `cmux-win top` — per-surface process snapshot + kill.
   topGet: "top:get",
   topKill: "top:kill",
   // M9: feed — chronological agent-event stream (main broadcasts, renderer rings).
@@ -260,7 +260,7 @@ export interface ConfigStatePayload {
   /** Absolute path to the cmux.json the app owns. */
   configPath: string;
   /** Resolved config (defaults applied). */
-  config: CwinmuxConfig;
+  config: CmuxWinConfig;
   /** Effective shortcut conflicts detected in the current bindings. */
   shortcutConflicts: BindingConflict[];
 }
@@ -413,7 +413,7 @@ export interface ShellCatalogEntry {
 }
 
 // ---------------------------------------------------------------------------
-// M3b: sidebar metadata (from @cwinmux/metadata's MetadataHub, owned by main)
+// M3b: sidebar metadata (from @cmux-win/metadata's MetadataHub, owned by main)
 // ---------------------------------------------------------------------------
 
 /** main -> renderer metadata push for one workspace (keyed by workspaceId). */
@@ -423,7 +423,7 @@ export interface MetadataUpdate {
 }
 
 // ---------------------------------------------------------------------------
-// M3b: session restore payload (main loads it from @cwinmux/session-store)
+// M3b: session restore payload (main loads it from @cmux-win/session-store)
 // ---------------------------------------------------------------------------
 
 /** The snapshot main hands the renderer to rebuild the previous session. */
@@ -621,7 +621,7 @@ export interface NotifActionResult {
  * The surface API exposed on `window.cwinmux` by the preload bridge.
  * on* methods return an unsubscribe function.
  */
-export interface CwinmuxApi {
+export interface CmuxWinApi {
   readonly platform: NodeJS.Platform;
   spawn(spec: RendererSpawnSpec): Promise<SpawnResult>;
   write(surfaceId: SurfaceId, data: string): void;
@@ -713,7 +713,7 @@ export interface CwinmuxApi {
   /** Subscribe to watched-directory change pushes. */
   onFsChanged(cb: (event: FsChangedEvent) => void): () => void;
   // M9: task manager / top.
-  /** Current per-surface process snapshot (task manager poll + `cwinmux top`). */
+  /** Current per-surface process snapshot (task manager poll + `cmux-win top`). */
   getTop(): Promise<TopSnapshot>;
   /** Kill a whole surface's tree (surfaceId) or one child pid. */
   killTop(command: TopKillCommand): Promise<{ ok: boolean }>;
@@ -733,6 +733,6 @@ export interface CwinmuxApi {
 
 declare global {
   interface Window {
-    cwinmux: CwinmuxApi;
+    cwinmux: CmuxWinApi;
   }
 }

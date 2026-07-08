@@ -1,5 +1,5 @@
 /**
- * @cwinmux/keybindings — cmux's default keyboard shortcuts translated to
+ * @cmux-win/keybindings — cmux's default keyboard shortcuts translated to
  * Windows, as data plus resolution logic.
  *
  * Sources: upstream cmux (pinned `bd0b24b`) `Sources/KeyboardShortcutSettings.swift`,

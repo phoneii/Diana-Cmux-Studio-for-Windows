@@ -1,8 +1,8 @@
-# Attribution — @cwinmux/session-store
+# Attribution — @cmux-win/session-store
 
 Portions of this package are adapted from **wmux**
 (https://github.com/openwong2kim/wmux), an independent MIT-licensed Windows
-reimplementation of cmux used as a learning corpus for cwinmux (see the
+reimplementation of cmux used as a learning corpus for cmux-win (see the
 repo-level `THIRD_PARTY_NOTICES.md` and `PLAN.md`).
 
 ## Original license (wmux)
@@ -31,21 +31,21 @@ SOFTWARE.
 
 ## Ported files
 
-| cwinmux file (this package) | wmux original | Notes |
+| cmux-win file (this package) | wmux original | Notes |
 | --- | --- | --- |
-| `src/state-writer.ts` | `src/daemon/StateWriter.ts` + `src/daemon/util/atomicWrite/{core,quarantine}.ts` | Ported patterns: atomic tmp+fsync+rename write, debounced coalescing save, sync flush for process-exit, corruption quarantine on load. cwinmux additions: generic payload type, versioned `{version,savedAt,payload}` envelope, max-latency debounce cap, lazy migration hook, `onBeforeWrite` hook. |
-| `src/ring-buffer.ts` | `src/daemon/RingBuffer.ts` | Faithful port: on-demand-growing byte-bounded ring, wrap/eviction, atomic disk dump (tmp+rename), stale-tmp cleanup. cwinmux additions: string `append`/`snapshot`/`fromSnapshot` helpers; dump uses the shared atomic writer from `state-writer.ts`. |
+| `src/state-writer.ts` | `src/daemon/StateWriter.ts` + `src/daemon/util/atomicWrite/{core,quarantine}.ts` | Ported patterns: atomic tmp+fsync+rename write, debounced coalescing save, sync flush for process-exit, corruption quarantine on load. cmux-win additions: generic payload type, versioned `{version,savedAt,payload}` envelope, max-latency debounce cap, lazy migration hook, `onBeforeWrite` hook. |
+| `src/ring-buffer.ts` | `src/daemon/RingBuffer.ts` | Faithful port: on-demand-growing byte-bounded ring, wrap/eviction, atomic disk dump (tmp+rename), stale-tmp cleanup. cmux-win additions: string `append`/`snapshot`/`fromSnapshot` helpers; dump uses the shared atomic writer from `state-writer.ts`. |
 | `test/state-writer.test.ts` | `src/daemon/__tests__/StateWriter.test.ts` + `dumpToFile.atomic.test.ts` | Ported atomicity/debounce/corruption suites, adapted to the generic envelope + fake timers. |
 | `test/ring-buffer.test.ts` | `src/daemon/__tests__/RingBuffer.test.ts` | Ported bounds/eviction/round-trip suite. |
 
-New cwinmux modules (not ported), structurally mirroring the app store
+New cmux-win modules (not ported), structurally mirroring the app store
 (`apps/desktop/src/renderer/store/{tree,workspaceStore}.ts`) — no app imports:
 
-| cwinmux file | Purpose |
+| cmux-win file | Purpose |
 | --- | --- |
 | `src/session-schema.ts` | `SessionSnapshot` types + `validateSession()` guard. |
 | `src/session-store.ts` | Facade: debounced snapshot save, per-surface scrollback sidecars, crash-marker lock, prune. |
-| `test/session-schema.test.ts`, `test/session-store.test.ts` | New cwinmux tests. |
+| `test/session-schema.test.ts`, `test/session-store.test.ts` | New cmux-win tests. |
 
 Each ported source/test file carries an attribution header referencing this
 file. This package as a whole is distributed under the repository's

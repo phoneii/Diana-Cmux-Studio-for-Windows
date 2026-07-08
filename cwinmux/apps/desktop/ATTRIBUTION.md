@@ -1,6 +1,6 @@
 # apps/desktop third-party attribution
 
-Files in `apps/desktop` adapted from MIT-licensed sources. cwinmux is
+Files in `apps/desktop` adapted from MIT-licensed sources. cmux-win is
 GPL-3.0-or-later; MIT permits relicensing under the GPL, and the original
 copyright + license notice is preserved here per the MIT terms.
 
@@ -22,7 +22,7 @@ Carried over from the original:
 - The passive proxy model: forward `webContents.debugger` messages to the
   socket and relay incoming CDP commands via `debugger.sendCommand`.
 
-Adapted for cwinmux:
+Adapted for cmux-win:
 
 - Removed the `ws` dependency in favor of a small self-contained RFC 6455
   text-frame server (no new native/runtime dependency).

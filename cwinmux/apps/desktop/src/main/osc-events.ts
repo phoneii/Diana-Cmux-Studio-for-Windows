@@ -1,7 +1,7 @@
 /**
  * OscEventHub — per-surface OSC terminal-event extraction and routing (M1).
  *
- * One @cwinmux/osc OscEventParser per surface. Every PTY onData chunk is fed
+ * One @cmux-win/osc OscEventParser per surface. Every PTY onData chunk is fed
  * through the parser BEFORE output batching, observe-only: the raw stream is
  * never mutated, xterm renders it unchanged.
  *
@@ -22,7 +22,7 @@
  * the (overwhelmingly common) chunks that complete no sequence — the loop
  * below allocates nothing in that case.
  */
-import { OscEventParser, type OscTerminalEvent } from "@cwinmux/osc";
+import { OscEventParser, type OscTerminalEvent } from "@cmux-win/osc";
 import type { SurfaceId, StoredOscEvent } from "../shared/ipc";
 import { Channels } from "../shared/ipc";
 
@@ -164,7 +164,7 @@ export class OscEventHub {
       }
       case "notification": {
         console.log(
-          `[cwinmux] notification (${event.source}) surface=${surfaceId}: ` +
+          `[cmux-win] notification (${event.source}) surface=${surfaceId}: ` +
             `${event.title ? `${event.title}: ` : ""}${event.body}`,
         );
         this.send(Channels.notification, {

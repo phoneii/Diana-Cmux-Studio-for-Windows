@@ -1,4 +1,4 @@
-# Attribution — @cwinmux/notifications
+# Attribution — @cmux-win/notifications
 
 This package is a clean-room TypeScript port of cmux's **Swift** notification
 state machine (the behavioral spec, pinned at upstream `bd0b24b`):
@@ -18,7 +18,7 @@ cmux is GPL-3.0; this port inherits the repository's GPL-3.0-or-later license.
 
 Coalescing + history-eviction mechanics are additionally informed by **wmux**
 (https://github.com/openwong2kim/wmux), MIT-licensed, used as a learning
-corpus for cwinmux (see the repo-level `THIRD_PARTY_NOTICES.md` and `PLAN.md`).
+corpus for cmux-win (see the repo-level `THIRD_PARTY_NOTICES.md` and `PLAN.md`).
 
 ### Original license (wmux)
 
@@ -46,10 +46,10 @@ SOFTWARE.
 
 ### Reference files
 
-| cwinmux file (this package) | wmux reference | Notes |
+| cmux-win file (this package) | wmux reference | Notes |
 | --- | --- | --- |
-| `src/store.ts` (coalescing + eviction) | `src/renderer/stores/slices/notificationSlice.ts` | Per-key coalescing + read-preferring history eviction (cap). cwinmux uses per-`(workspace,surface)` replacement (cmux Queue semantics) rather than wmux's append-and-cap. |
-| `src/store.ts` (suppression) | `src/renderer/hooks/useNotificationPolicy.ts` | Active-surface skip / focus gating modeled after wmux's pure policy function; cwinmux folds it into read state per cmux's Swift gate. |
+| `src/store.ts` (coalescing + eviction) | `src/renderer/stores/slices/notificationSlice.ts` | Per-key coalescing + read-preferring history eviction (cap). cmux-win uses per-`(workspace,surface)` replacement (cmux Queue semantics) rather than wmux's append-and-cap. |
+| `src/store.ts` (suppression) | `src/renderer/hooks/useNotificationPolicy.ts` | Active-surface skip / focus gating modeled after wmux's pure policy function; cmux-win folds it into read state per cmux's Swift gate. |
 
 The ring/flash metrics and panel/badge visuals in `apps/desktop` are ported
 from cmux Swift (`Sources/Panels/Panel.swift` `FocusFlashPattern` /

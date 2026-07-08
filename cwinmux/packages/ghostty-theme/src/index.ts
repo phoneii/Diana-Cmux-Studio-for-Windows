@@ -1,5 +1,5 @@
 /**
- * @cwinmux/ghostty-theme — Ghostty theme engine for cwinmux.
+ * @cmux-win/ghostty-theme — Ghostty theme engine for cmux-win.
  *
  * Reproduces stock cmux's out-of-box terminal look (the built-in defaults),
  * parses Ghostty config + theme files for dotfiles users, enumerates the bundled

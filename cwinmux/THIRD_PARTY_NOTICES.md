@@ -1,9 +1,9 @@
 # Third-party notices
 
-cwinmux is a fork of [cmux](https://github.com/manaflow-ai/cmux) (GPL-3.0-or-later).
-The cwinmux additions in this directory are licensed GPL-3.0-or-later.
+cmux-win is a fork of [cmux](https://github.com/manaflow-ai/cmux) (GPL-3.0-or-later).
+The cmux-win additions in this directory are licensed GPL-3.0-or-later.
 
-Portions of cwinmux are adapted from the following MIT-licensed projects.
+Portions of cmux-win are adapted from the following MIT-licensed projects.
 Each adapted file carries a header comment naming its origin. MIT code
 incorporated here is redistributed under GPL-3.0-or-later as permitted by
 the MIT license; original copyright notices are preserved below.

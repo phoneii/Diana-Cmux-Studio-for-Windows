@@ -1,5 +1,5 @@
 /**
- * @cwinmux/pty — ConPTY/forkpty SessionHost for cwinmux.
+ * @cmux-win/pty — ConPTY/forkpty SessionHost for cmux-win.
  *
  * Portions adapted from wmux (https://github.com/amirlehmam/wmux), MIT License,
  * Copyright (c) amirlehmam. See THIRD_PARTY_NOTICES.md.

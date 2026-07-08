@@ -1,5 +1,5 @@
 /**
- * Shared types for the cwinmux Ghostty theme engine.
+ * Shared types for the cmux-win Ghostty theme engine.
  */
 
 /** A parsed Ghostty theme: 16-color ANSI palette plus terminal chrome colors. */

@@ -22,7 +22,7 @@ mkdirSync(shotsDir, { recursive: true });
 
 const ELECTRON_TEE = join(__dirname, "electron-tee.sh");
 const MAIN_LOG = join(shotsDir, "m9-main-process.log");
-const CLI = join(repoRoot, "packages/cli/dist/cwinmux.cjs");
+const CLI = join(repoRoot, "packages/cli/dist/cmux-win.cjs");
 const SOCK = join(tmpdir(), `cwinmux-e2e-m9-${process.pid}.sock`);
 const SANDBOX = mkdtempSync(join(tmpdir(), `cwinmux-e2e-m9-${process.pid}-`));
 const USER_DATA = mkdtempSync(join(tmpdir(), `cwinmux-e2e-m9-ud-${process.pid}-`));
@@ -142,7 +142,7 @@ const layout = (page) => page.evaluate(() => window.cwinmuxTest.layout());
 async function bootWindow(app) {
   const page = await app.firstWindow({ timeout: 30_000 });
   page.on("console", (m) => console.log(`[renderer] ${m.type()}: ${m.text()}`));
-  await waitFor(() => readMainLog().match(/\[cwinmux\] control server listening on .*/)?.[0], 15_000);
+  await waitFor(() => readMainLog().match(/\[cmux-win\] control server listening on .*/)?.[0], 15_000);
   await page.waitForFunction(
     () => Boolean(window.cwinmuxTest) && window.cwinmuxTest.surfaces().length > 0,
     { timeout: 20_000 },

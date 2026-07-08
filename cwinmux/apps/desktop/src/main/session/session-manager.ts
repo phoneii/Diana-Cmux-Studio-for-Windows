@@ -1,5 +1,5 @@
 /**
- * SessionManager — session persistence + restore (@cwinmux/session-store),
+ * SessionManager — session persistence + restore (@cmux-win/session-store),
  * M8 window-aware.
  *
  * Each window's renderer pushes its OWN per-window `SessionSnapshot`
@@ -21,7 +21,7 @@
 import { app, ipcMain } from "electron";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { SessionStore } from "@cwinmux/session-store";
+import { SessionStore } from "@cmux-win/session-store";
 import { Channels, type RestorePayload, type SessionSnapshot } from "../../shared/ipc";
 import { readSessionConfig } from "../config";
 import type { MetadataService } from "../metadata/metadata-service";
@@ -78,13 +78,13 @@ export class SessionManager {
       }
       this.windowCount = Math.max(1, n);
       console.log(
-        `[cwinmux] session: restoring ${this.windowCount} window(s)` +
+        `[cmux-win] session: restoring ${this.windowCount} window(s)` +
           `${loaded.unclean ? " (recovered from unclean shutdown)" : ""}`,
       );
     } else {
       this.windowCount = 1;
       console.log(
-        `[cwinmux] session: fresh start (${loaded ? "restore disabled" : "no snapshot"})`,
+        `[cmux-win] session: fresh start (${loaded ? "restore disabled" : "no snapshot"})`,
       );
     }
 
@@ -194,7 +194,7 @@ export class SessionManager {
     try {
       this.store.markCleanShutdown();
     } catch (err) {
-      console.warn("[cwinmux] session: clean shutdown failed:", err);
+      console.warn("[cmux-win] session: clean shutdown failed:", err);
     }
   }
 

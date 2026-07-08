@@ -297,7 +297,7 @@ export class InProcessSessionHost implements SessionHost {
     } catch (err) {
       // eslint-disable-next-line no-console
       console.warn(
-        "[cwinmux] spawn with bundled conpty.dll failed, retrying with inbox ConPTY:",
+        "[cmux-win] spawn with bundled conpty.dll failed, retrying with inbox ConPTY:",
         err,
       );
       return ptyModule.spawn(resolved.file, resolved.args, {

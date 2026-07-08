@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/control-protocol",
+  "name": "@cmux-win/control-protocol",
   "version": "0.1.0",
-  "description": "cmux-compatible control plane (newline-delimited JSON wire codec, transports, server + client) for cwinmux.",
+  "description": "cmux-compatible control plane (newline-delimited JSON wire codec, transports, server + client) for cmux-win.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",

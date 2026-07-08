@@ -157,7 +157,7 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
           webgl.onContextLoss(() => webgl.dispose());
           term.loadAddon(webgl);
         } catch (err) {
-          console.warn("[cwinmux] WebGL addon unavailable, using default renderer:", err);
+          console.warn("[cmux-win] WebGL addon unavailable, using default renderer:", err);
         }
         inst.fit();
         // M3b restore: write saved scrollback + the divider into the FRESH

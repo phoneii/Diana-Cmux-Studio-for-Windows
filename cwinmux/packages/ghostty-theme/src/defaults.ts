@@ -1,5 +1,5 @@
 /**
- * The built-in cwinmux default themes — what stock cmux looks like out of the
+ * The built-in cmux-win default themes — what stock cmux looks like out of the
  * box on a machine with no Ghostty config.
  *
  * Derivation (documented per M1 requirements):
@@ -9,7 +9,7 @@
  *       cmuxDefaultDarkThemeName  = "Apple System Colors"
  *   Those names resolve to the bundled theme files in
  *   `Resources/ghostty/themes/`. The palettes and chrome colors below are copied
- *   verbatim from those two files, so the out-of-box cwinmux terminal reproduces
+ *   verbatim from those two files, so the out-of-box cmux-win terminal reproduces
  *   the exact stock cmux appearance without needing the theme directory present
  *   at runtime.
  *

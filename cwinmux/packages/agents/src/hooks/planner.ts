@@ -118,7 +118,7 @@ function generatedExtensionPreamble(agentId: string, ctx: InstallContext): strin
   const node = ctx.nodeCommand ?? (ctx.platform === "win" ? "node" : "node");
   const bridge = ctx.bridgePath;
   return `// ${GENERATED_FILE_MARKER}: cwinmux ${agentId} session/telemetry bridge (GENERATED)
-// Forwards ${agentId} lifecycle + tool-execution events to the cwinmux control
+// Forwards ${agentId} lifecycle + tool-execution events to the cmux-win control
 // socket via the stable bridge at: ${bridge}
 import { spawn } from "node:child_process";
 
@@ -154,7 +154,7 @@ export default {
 /** OpenCode plugin (event-bus). Two files: session (lifecycle) + feed (approvals). */
 function generateOpenCodeSessionPlugin(ctx: InstallContext): string {
   return `${generatedExtensionPreamble("opencode", ctx)}
-export const CwinmuxSession = async ({ project, client, $ }) => ({
+export const CmuxWinSession = async ({ project, client, $ }) => ({
   event: async ({ event }) => {
     const t = event?.type;
     if (t === "session.start") emit("session.start", { session_id: event?.properties?.sessionID });
@@ -162,18 +162,18 @@ export const CwinmuxSession = async ({ project, client, $ }) => ({
     else if (t === "session.idle") emit("session.idle", { session_id: event?.properties?.sessionID });
   },
 });
-export default CwinmuxSession;
+export default CmuxWinSession;
 `;
 }
 
 function generateOpenCodeFeedPlugin(ctx: InstallContext): string {
   return `${generatedExtensionPreamble("opencode", ctx)}
-export const CwinmuxFeed = async ({ project, client, $ }) => ({
+export const CmuxWinFeed = async ({ project, client, $ }) => ({
   "tool.execute.before": async (input) => { emit("tool.execute.before", { tool: input?.tool }); },
   "tool.execute.after": async (input) => { emit("tool.execute.after", { tool: input?.tool }); },
   "permission.updated": async (input) => { emit("permission.updated", { id: input?.id }); },
 });
-export default CwinmuxFeed;
+export default CmuxWinFeed;
 `;
 }
 
@@ -230,7 +230,7 @@ function planYaml(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
   if (!file) return [];
   const { begin, end } = blockMarkers(entry.id);
   // A self-contained `hooks:` mapping (event → list of {command}). Divergence:
-  // cwinmux appends a marked block rather than merging into an existing `hooks:`
+  // cmux-win appends a marked block rather than merging into an existing `hooks:`
   // key (cmux does a full YAML merge); a fresh config.yml is assumed.
   const lines: string[] = ["hooks:"];
   for (const ev of cfg.events) {
@@ -299,10 +299,10 @@ export function planInstall(agentId: string, ctx: InstallContext): InstallPlan {
 function postInstallNote(id: string): string {
   switch (id) {
     case "codex":
-      return "Codex loads hooks.json only with `hooks = true` in config.toml (added by cwinmux). Restart the Codex session.";
+      return "Codex loads hooks.json only with `hooks = true` in config.toml (added by cmux-win). Restart the Codex session.";
     case "rovodev":
     case "hermes-agent":
-      return "Added a cwinmux hooks block to the agent's YAML config. If it already defined `hooks:`, merge the block by hand. Restart the agent session.";
+      return "Added a cmux-win hooks block to the agent's YAML config. If it already defined `hooks:`, merge the block by hand. Restart the agent session.";
     default:
       return "Restart the agent session for the hooks to take effect.";
   }

@@ -19,7 +19,7 @@
  *     of throwing or silently overwriting the evidence (wmux
  *     `util/atomicWrite/quarantine.ts`, condensed to a sidecar rename).
  *
- * cwinmux additions: generic over the payload type, a versioned envelope
+ * cmux-win additions: generic over the payload type, a versioned envelope
  * `{ version, savedAt, payload }`, a lazy migration hook, and an `onBeforeWrite`
  * hook the SessionStore uses to flush changed scrollback sidecars in lock-step
  * with the debounced JSON flush.

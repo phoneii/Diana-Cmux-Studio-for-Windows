@@ -40,7 +40,7 @@ mkdirSync(shotsDir, { recursive: true });
 
 const ELECTRON_TEE = join(__dirname, "electron-tee.sh");
 const MAIN_LOG = join(shotsDir, "m2p2-main-process.log");
-const CLI = join(repoRoot, "packages/cli/dist/cwinmux.cjs");
+const CLI = join(repoRoot, "packages/cli/dist/cmux-win.cjs");
 const SOCK = join(tmpdir(), `cwinmux-e2e-${process.pid}.sock`);
 const WEBGL_FLAGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 const FALLBACK_FLAGS = ["--disable-gpu"];
@@ -147,12 +147,12 @@ async function main() {
 
   // --- 1. control server up on the per-run socket ---------------------------
   const serverLine = await waitFor(
-    () => readMainLog().match(/\[cwinmux\] control server listening on .*/)?.[0],
+    () => readMainLog().match(/\[cmux-win\] control server listening on .*/)?.[0],
     15_000,
   );
   check(
     "control server bound the env-overridden socket",
-    serverLine === `[cwinmux] control server listening on ${SOCK}`,
+    serverLine === `[cmux-win] control server listening on ${SOCK}`,
     serverLine ?? "no control-server line",
   );
   check("socket file exists", existsSync(SOCK), SOCK);
@@ -166,14 +166,18 @@ async function main() {
   await sleep(1500); // let the shell reach a prompt
 
   // --- 2. CLI inside the terminal -------------------------------------------
-  const pingMarker = markerPath("ping");
+  // Dual-name check: the primary program name (`cmux-win`) AND the legacy
+  // alias (`cwinmux`) both exec the same bundle and must PONG from a live pane.
   await focusPane(page, "surface:1");
-  await typeLine(page, `cwinmux ping | tee ${pingMarker}`);
-  const pong = await waitFor(() => {
-    const c = readMarker(pingMarker);
-    return c && c.includes("PONG") ? c.trim() : undefined;
-  }, 25_000);
-  check("in-terminal `cwinmux ping` printed PONG (marker)", pong === "PONG", pong);
+  for (const cmd of ["cmux-win", "cwinmux"]) {
+    const pingMarker = markerPath(`ping-${cmd}`);
+    await typeLine(page, `${cmd} ping | tee ${pingMarker}`);
+    const pong = await waitFor(() => {
+      const c = readMarker(pingMarker);
+      return c && c.includes("PONG") ? c.trim() : undefined;
+    }, 25_000);
+    check(`in-terminal \`${cmd} ping\` printed PONG (marker)`, pong === "PONG", pong);
+  }
   const s1buf = await serializeOf(page, "surface:1");
   check(
     "PONG visible in the pane buffer (serialize)",
@@ -202,7 +206,7 @@ async function main() {
   const identify = JSON.parse(await cli("identify"));
   check(
     "external identify: app/window/workspace identity",
-    identify.app === "cwinmux" &&
+    identify.app === "cmux-win" &&
       identify.focused_window?.window_ref === "window:1" &&
       identify.workspace_count === 1,
     JSON.stringify(identify.focused_window),

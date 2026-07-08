@@ -14,12 +14,12 @@
  * same store (both renderers subscribe to the same `config:changed` push).
  */
 import { create } from "zustand";
-import type { CwinmuxConfig, ConfigStatePayload, BindingConflict } from "../../shared/ipc";
-import { DEFAULT_CONFIG } from "@cwinmux/config";
+import type { CmuxWinConfig, ConfigStatePayload, BindingConflict } from "../../shared/ipc";
+import { DEFAULT_CONFIG } from "@cmux-win/config";
 import { onConfigChanged } from "../keybindings/dispatch";
 
 export interface ConfigStore {
-  config: CwinmuxConfig;
+  config: CmuxWinConfig;
   configPath: string;
   conflicts: BindingConflict[];
   apply: (payload: ConfigStatePayload) => void;
@@ -47,7 +47,7 @@ function setVar(name: string, value: string | null): void {
   else root.style.setProperty(name, value);
 }
 
-function applyPaneBorderVars(config: CwinmuxConfig): void {
+function applyPaneBorderVars(config: CmuxWinConfig): void {
   setVar("--cmux-pane-border", config.paneBorderColor);
   setVar("--cmux-active-pane-border", config.activePaneBorderColor);
 }

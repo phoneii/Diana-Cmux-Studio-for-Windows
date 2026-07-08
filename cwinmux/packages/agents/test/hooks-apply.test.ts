@@ -79,7 +79,7 @@ describe("Claude json-hooks apply", () => {
     const parsed = JSON.parse(fs.dump()[settingsPath]!);
     expect(parsed.model).toBe("opus");
     expect(parsed.permissions.allow).toEqual(["Bash"]);
-    // Foreign Stop hook kept; cwinmux Stop hook appended.
+    // Foreign Stop hook kept; cmux-win Stop hook appended.
     const cmds = parsed.hooks.Stop.flatMap((g: { hooks: { command: string }[] }) => g.hooks.map((h) => h.command));
     expect(cmds).toContain("my-own-hook");
     expect(cmds.some((c: string) => c.includes("cwinmux-bridge.mjs"))).toBe(true);
@@ -97,7 +97,7 @@ describe("Claude json-hooks apply", () => {
     const parsed = JSON.parse(fs.dump()[settingsPath]!);
     const cmds = parsed.hooks.Stop.flatMap((g: { hooks: { command: string }[] }) => g.hooks.map((h) => h.command));
     expect(cmds).toEqual(["my-own-hook"]);
-    // No cwinmux events remain.
+    // No cmux-win events remain.
     expect(parsed.hooks.PreToolUse).toBeUndefined();
   });
 

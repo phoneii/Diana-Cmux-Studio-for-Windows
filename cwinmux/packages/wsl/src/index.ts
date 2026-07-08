@@ -1,5 +1,5 @@
 /**
- * @cwinmux/wsl — WSL2 integration primitives for cwinmux (the greenfield
+ * @cmux-win/wsl — WSL2 integration primitives for cmux-win (the greenfield
  * Windows differentiator). Pure builders/parsers plus the loopback-TCP relay
  * discovery files. All `wsl.exe` interaction is expressed as command builders
  * so the app/CLI own the actual process spawning (and tests stay host-agnostic).

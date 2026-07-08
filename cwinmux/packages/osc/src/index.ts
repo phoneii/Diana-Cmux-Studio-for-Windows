@@ -1,5 +1,5 @@
 /**
- * @cwinmux/osc — hardened terminal OSC escape-sequence event parsing for the
+ * @cmux-win/osc — hardened terminal OSC escape-sequence event parsing for the
  * PTY output hot path: OSC 9/777/99 desktop notifications, OSC 133 FinalTerm
  * prompt/command lifecycle, OSC 0/2 window titles.
  *

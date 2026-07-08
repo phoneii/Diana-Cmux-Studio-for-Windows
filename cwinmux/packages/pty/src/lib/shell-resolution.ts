@@ -87,7 +87,7 @@ export function windowsPowerShell51Path(): string {
  * is the WSL launcher (`bash.exe` → default WSL distro), not Git Bash. Spawning
  * it as "Git Bash" would silently drop the user into WSL. Git Bash ships under
  * Program Files\Git. (The reference kept System32\bash.exe in its combined
- * candidate list; cwinmux separates WSL from Git Bash, so it is excluded here —
+ * candidate list; cmux-win separates WSL from Git Bash, so it is excluded here —
  * see ATTRIBUTION.md deviation note.)
  */
 export function windowsGitBashCandidates(): string[] {

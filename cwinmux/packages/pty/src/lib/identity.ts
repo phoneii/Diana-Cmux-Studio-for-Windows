@@ -2,7 +2,7 @@
  * Spawn environment identity.
  *
  * Every PTY gets the caller's inherited environment, then the spec's overrides,
- * then the cwinmux identity vars. Both CWINMUX_SURFACE_ID and CMUX_SURFACE_ID
+ * then the cmux-win identity vars. Both CWINMUX_SURFACE_ID and CMUX_SURFACE_ID
  * are set on every spawn: CWINMUX_* is native, and CMUX_* keeps drop-in cmux
  * agents (which look for CMUX_SURFACE_ID) working unchanged.
  */

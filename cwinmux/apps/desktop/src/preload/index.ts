@@ -12,7 +12,7 @@ import {
   type BrowserSurfaceState,
   type ControlBridgeRequest,
   type ControlBridgeResponse,
-  type CwinmuxApi,
+  type CmuxWinApi,
   type DockConfig,
   type FsChangedEvent,
   type FsReadDirResult,
@@ -55,7 +55,7 @@ function on<T>(channel: string, cb: (payload: T) => void): () => void {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
-const api: CwinmuxApi = {
+const api: CmuxWinApi = {
   platform: process.platform,
 
   spawn: (spec: RendererSpawnSpec): Promise<SpawnResult> =>

@@ -4,7 +4,7 @@
  * (webviews/src/agent-session/shared/bridge.ts): `applyTheme(theme)` and
  * `receive(event)`, plus a `subscribe(cb)` for pages to observe events. Where
  * cmux's native (Swift) side calls `window.cmuxAgentBridge.receive(...)` over a
- * WKScriptMessageHandler, cwinmux's main process pushes events over an
+ * WKScriptMessageHandler, cmux-win's main process pushes events over an
  * ipcRenderer channel which this preload fans out to the page — the Electron
  * equivalent, exposed via contextBridge so the sandboxed page never touches
  * Node. Theme events set the ghostty-appearance CSS custom properties so the

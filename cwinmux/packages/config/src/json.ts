@@ -1,4 +1,4 @@
-/** Minimal JSON value type (matches @cwinmux/control-protocol's shape). */
+/** Minimal JSON value type (matches @cmux-win/control-protocol's shape). */
 export type JsonValue =
   | string
   | number

@@ -19,7 +19,7 @@ function escapeCell(text: string): string {
 
 export function renderKeybindingsDoc(): string {
   const lines: string[] = [];
-  lines.push("# cwinmux keybindings");
+  lines.push("# cmux-win keybindings");
   lines.push("");
   lines.push("<!-- GENERATED FILE — do not edit by hand. Regenerate with `npm run doc`. -->");
   lines.push("");
@@ -64,7 +64,7 @@ export function renderKeybindingsDoc(): string {
   );
   lines.push("");
   lines.push(
-    "> Syntax note: cwinmux additionally accepts a bare F-key (f1–f20) as a " +
+    "> Syntax note: cmux-win additionally accepts a bare F-key (f1–f20) as a " +
       "binding for any action (needed for F11); macOS cmux would fall back " +
       "to its default for that one entry.",
   );
@@ -72,7 +72,7 @@ export function renderKeybindingsDoc(): string {
 
   lines.push("## Full table");
   lines.push("");
-  lines.push("| Action id | Description | Context | macOS cmux default | cwinmux Windows default | Notes |");
+  lines.push("| Action id | Description | Context | macOS cmux default | cmux-win Windows default | Notes |");
   lines.push("|---|---|---|---|---|---|");
   for (const binding of resolvedWindowsBindings()) {
     const commentary = binding.rationale ?? binding.note ?? "";
@@ -85,7 +85,7 @@ export function renderKeybindingsDoc(): string {
 
   lines.push("## Divergences from plain Cmd→Ctrl");
   lines.push("");
-  lines.push("| Action id | Naive translation | cwinmux default | Rationale |");
+  lines.push("| Action id | Naive translation | cmux-win default | Rationale |");
   lines.push("|---|---|---|---|");
   for (const binding of divergences()) {
     const rationale = binding.rationale ?? binding.note ?? "";

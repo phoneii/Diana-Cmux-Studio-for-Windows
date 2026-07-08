@@ -1,5 +1,5 @@
 /**
- * TeamService — cwinmux's `claude-teams` equivalent (M8).
+ * TeamService — cmux-win's `claude-teams` equivalent (M8).
  *
  * cmux's `claude-teams` launches Claude Code with its tmux integration and a
  * large tmux-compat translation layer (CLI/CMUXCLI+TmuxCompatSupport.swift,
@@ -7,16 +7,16 @@
  * tmux `split-window` commands that cmux intercepts and turns into native
  * splits, so each teammate lands in a pane of the current workspace.
  *
- * cwinmux does NOT reimplement the tmux-compat wire protocol (documented
+ * cmux-win does NOT reimplement the tmux-compat wire protocol (documented
  * divergence — see the report / WIRING.md). Instead it exposes a native
  * teammate-spawn contract that produces the SAME user-visible behavior:
  *
- *   - `team.launch` (from `cwinmux claude-teams [args]`): allocate a team,
+ *   - `team.launch` (from `cmux-win claude-teams [args]`): allocate a team,
  *     spawn the LEAD `claude <args>` into a fresh split of the target
  *     workspace, and mark that pane as the team lead. The lead runs with
  *     `CWINMUX_TEAMS=1` + `CWINMUX_TEAM_ID` in its command env so it (or a
- *     teammate-mode wrapper) spawns teammates by running `cwinmux team spawn`.
- *   - `team.spawn` (from `cwinmux team spawn --command <cmd>`): split the team's
+ *     teammate-mode wrapper) spawns teammates by running `cmux-win team spawn`.
+ *   - `team.spawn` (from `cmux-win team spawn --command <cmd>`): split the team's
  *     workspace into a new pane, run the teammate command there, and register
  *     its agent identity so the sidebar shows per-pane agent status.
  *
@@ -25,7 +25,7 @@
  * (`CWINMUX_TEAM_ID=… <cmd>`); a native-Windows build would inject the same
  * vars at surface spawn instead (noted divergence).
  */
-import { ok, err, type ControlServer, type JsonObject } from "@cwinmux/control-protocol";
+import { ok, err, type ControlServer, type JsonObject } from "@cmux-win/control-protocol";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
 import type { RendererBridge } from "../control/renderer-bridge";
 import type { AgentService } from "./agent-service";
@@ -161,7 +161,7 @@ export class TeamService {
 
   /**
    * Split `workspaceId`, wait for the new pane's PTY, then type the command
-   * (POSIX env-prefixed so `cwinmux team spawn` from inside knows the team).
+   * (POSIX env-prefixed so `cmux-win team spawn` from inside knows the team).
    */
   private async spawnIntoSplit(
     bridge: RendererBridge,

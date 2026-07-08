@@ -36,7 +36,7 @@ mkdirSync(shotsDir, { recursive: true });
 
 const ELECTRON_TEE = join(__dirname, "electron-tee.sh");
 const MAIN_LOG = join(shotsDir, "m3b-main-process.log");
-const CLI = join(repoRoot, "packages/cli/dist/cwinmux.cjs");
+const CLI = join(repoRoot, "packages/cli/dist/cmux-win.cjs");
 const WEBGL_FLAGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 const FALLBACK_FLAGS = ["--disable-gpu"];
 // Per-run unique port so a leaked listener from a prior run can't cause
@@ -126,7 +126,7 @@ async function bootWindow(app) {
   const page = await app.firstWindow({ timeout: 30_000 });
   page.on("console", (m) => console.log(`[renderer] ${m.type()}: ${m.text()}`));
   await waitFor(
-    () => readMainLog().match(/\[cwinmux\] control server listening on .*/)?.[0],
+    () => readMainLog().match(/\[cmux-win\] control server listening on .*/)?.[0],
     15_000,
   );
   // A restored launch mounts multiple panes (some in hidden workspaces), so

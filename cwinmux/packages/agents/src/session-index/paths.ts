@@ -1,5 +1,5 @@
 /**
- * Path resolution for the session index across the three worlds cwinmux spans:
+ * Path resolution for the session index across the three worlds cmux-win spans:
  * native Windows (`%USERPROFILE%`), POSIX, and in-WSL (`~` inside a distro —
  * the POSIX form). Plus the two-way Windows↔WSL path translation cmux/cwinmux
  * need to match a Windows-side cwd against an in-WSL transcript and vice versa.

@@ -1,6 +1,6 @@
-# @cwinmux/desktop
+# @cmux-win/desktop
 
-The cwinmux Electron app — a Windows-first terminal for AI coding agents (a fork
+The cmux-win Electron app — a Windows-first terminal for AI coding agents (a fork
 of cmux). This is the M0 "hello-terminal" skeleton: one full-window xterm.js
 pane over a `SessionHost`. It grows into the full app (sidebar, splits, palette,
 agents, WSL) across later milestones — see `../../PLAN.md`.
@@ -14,13 +14,13 @@ apps/desktop/
   build.mjs               # esbuild for main + preload -> dist/{main,preload}/index.cjs
   electron-builder.yml    # packaging config (win zip + dir portable)
   tsconfig.json           # strict TS, one project for all three processes
-  types/                  # ambient decls (@cwinmux/pty stub)
+  types/                  # ambient decls (@cmux-win/pty stub)
   src/
     main/                 # Electron main process
       index.ts            #   app boot + window + renderer load
       window.ts           #   frameless-capable BrowserWindow (hidden titlebar on win32)
       ipc.ts              #   term:* IPC wiring + ~4ms output batching
-      session-host-loader.ts  # loads @cwinmux/pty, falls back to DevEchoHost
+      session-host-loader.ts  # loads @cmux-win/pty, falls back to DevEchoHost
       dev-echo-host.ts    #   standalone fake shell so the app runs without a PTY backend
       shell-resolver.ts   #   trivial ShellKind -> argv (full resolver in M1)
     preload/
@@ -42,7 +42,7 @@ stable contract at `../../packages/pty/src/session-host.ts`.
 
 - **Keystroke path is thin:** `xterm.onData -> window.cwinmux.write -> IPC -> host.write`. No state store in between.
 - **Output is batched:** main coalesces PTY output per surface and flushes on a ~4ms timer (one `term:data` IPC message per surface per window) — see `src/main/ipc.ts`.
-- **PTY backend is pluggable:** `@cwinmux/pty` (ConPTY/posix) is loaded at runtime; if it's unavailable (parallel workstream / missing native binary) the app falls back to `DevEchoHost`, which fakes a shell so the full round trip still works.
+- **PTY backend is pluggable:** `@cmux-win/pty` (ConPTY/posix) is loaded at runtime; if it's unavailable (parallel workstream / missing native binary) the app falls back to `DevEchoHost`, which fakes a shell so the full round trip still works.
 - **Renderer is locked down:** `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, plus a CSP in `index.html`.
 
 ## Commands

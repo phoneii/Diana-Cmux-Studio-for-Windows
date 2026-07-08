@@ -8,7 +8,7 @@ import {
   attachFacade,
   ControlServer,
   InMemoryFacade,
-} from "@cwinmux/control-protocol";
+} from "@cmux-win/control-protocol";
 
 const socketPath = process.argv[2];
 if (!socketPath) {

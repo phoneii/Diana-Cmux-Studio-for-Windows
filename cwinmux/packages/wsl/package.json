@@ -1,7 +1,7 @@
 {
-  "name": "@cwinmux/wsl",
+  "name": "@cmux-win/wsl",
   "version": "0.1.0",
-  "description": "WSL2 integration for cwinmux: distro enumeration, path translation, spawn/install builders, and the loopback-TCP relay discovery file.",
+  "description": "WSL2 integration for cmux-win: distro enumeration, path translation, spawn/install builders, and the loopback-TCP relay discovery file.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "./dist/index.js",
