@@ -51,8 +51,10 @@ SOFTWARE.
   - OSC 9/777/99 notification parsing, OSC 133 prompt-event log, title
     sanitization (`src/main/pty/OscParser.ts`, `oscNotification.ts`,
     `PromptEventLog.ts`, `titleDetect.ts`) → `packages/osc/`
-- Planned per PLAN.md: agent detection patterns, session snapshot patterns.
-  This list is kept current as ports land.
+  - Atomic state persistence + bounded scrollback ring
+    (`src/daemon/StateWriter.ts`, `RingBuffer.ts`) → `packages/session-store/`
+- Planned per PLAN.md: agent detection patterns. This list is kept current
+  as ports land.
 
 ```
 MIT License
