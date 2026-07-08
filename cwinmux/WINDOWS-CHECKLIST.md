@@ -44,4 +44,13 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] Session restore: build 2 workspaces with splits, run some commands, quit, relaunch → layout + scrollback restored above a "session restored" divider, shells respawn at the saved directory
 - [ ] Kill the app from Task Manager (unclean), relaunch → still restores
 
+## M4 — WSL2 first-class
+
+- [ ] Real `wsl.exe -l -v` enumeration parses correctly (distro names, states, versions, `*` default) — please also check if your Windows display language is non-English
+- [ ] "+"/palette shell picker lists native shells + each real WSL distro; picking one spawns a real `wsl.exe -d <distro>` shell
+- [ ] WSL workspace opens at the intended POSIX cwd (`--cd`); session restore reopens same distro + cwd
+- [ ] Inside a WSL pane: `echo $CMUX_SOCKET_PATH` shows a `/mnt/c/...relay.json` path; `cwinmux ping` works after `cwinmux wsl install-cli --distro <X>` (real run: installs to ~/.cwinmux/bin, PATH updated, `cwinmux --version` works in a fresh shell)
+- [ ] `cwinmux notify --title T --body B` from inside WSL → Windows toast attributed to that pane; click focuses it
+- [ ] Security: relay binds 127.0.0.1 only; wrong password rejected; relay.pw not readable by other users
+
 Findings → report in chat; fixes land without blocking later milestones.
