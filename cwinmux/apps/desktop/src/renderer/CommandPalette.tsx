@@ -28,6 +28,8 @@ import { useShellCatalogStore } from "./store/shellCatalogStore";
 import { useAgentSessionStore, formatAge, resumeSession } from "./store/agentSessionStore";
 import { getPane } from "./pane-registry";
 import { fuzzyMatch } from "./fuzzy";
+import { useState } from "react";
+import type { SavedLayoutInfo } from "../shared/ipc";
 
 /** Palette-hidden implemented actions (need runtime args / palette-internal). */
 const PALETTE_EXCLUDED = new Set([
@@ -119,6 +121,13 @@ export function CommandPalette() {
     if (open) void refreshSessions();
   }, [open, refreshSessions]);
 
+  // M9: saved layouts — "New Workspace from Layout: <name>" entries, refreshed
+  // each time the palette opens.
+  const [layouts, setLayouts] = useState<SavedLayoutInfo[]>([]);
+  useEffect(() => {
+    if (open) void window.cwinmux.layoutList().then(setLayouts).catch(() => setLayouts([]));
+  }, [open]);
+
   const commands: Command[] = useMemo(() => {
     // M6: composited panel surfaces (browser / markdown / diff) as splits in
     // the active workspace. Markdown opens a native file picker; diff targets
@@ -188,8 +197,21 @@ export function CommandPalette() {
         run: () => resumeSession(entry),
       };
     });
-    return [...resumeCommands, ...shellCommands, ...panelCommands, ...ACTION_COMMANDS];
-  }, [catalog, newWorkspace, sessions]);
+    const layoutCommands: Command[] = layouts.map((l) => ({
+      id: `layout:open:${l.name}`,
+      label: `New Workspace from Layout: ${l.name}` + (l.paneCount ? ` · ${l.paneCount} panes` : ""),
+      group: "ui",
+      hint: null,
+      run: () => void window.cwinmux.layoutOpen(l.name),
+    }));
+    return [
+      ...resumeCommands,
+      ...shellCommands,
+      ...layoutCommands,
+      ...panelCommands,
+      ...ACTION_COMMANDS,
+    ];
+  }, [catalog, newWorkspace, sessions, layouts]);
 
   const rows: FilteredRow[] = useMemo(() => {
     const trimmed = query.trim();

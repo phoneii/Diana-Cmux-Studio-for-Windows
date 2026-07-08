@@ -29,6 +29,11 @@ import { WslService } from "./wsl/wsl-service";
 import { AgentService } from "./agents/agent-service";
 import { PanelService } from "./panels/panel-service";
 import { CDPProxy } from "./panels/cdp-proxy";
+import { FileService } from "./panels/file-service";
+import { TopService } from "./panels/top-service";
+import { FeedService } from "./panels/feed-service";
+import { LayoutService } from "./panels/layout-service";
+import { DockConfigService } from "./panels/dock-config";
 import { ConfigService } from "./config/config-service";
 import { EventService } from "./events/event-service";
 import { SettingsWindow } from "./settings-window";
@@ -51,6 +56,11 @@ let wsl: WslService | null = null;
 let agents: AgentService | null = null;
 let panels: PanelService | null = null;
 let cdpProxy: CDPProxy | null = null;
+let files: FileService | null = null;
+let top: TopService | null = null;
+let feed: FeedService | null = null;
+let layouts: LayoutService | null = null;
+let dockConfig: DockConfigService | null = null;
 let config: ConfigService | null = null;
 let events: EventService | null = null;
 let settings: SettingsWindow | null = null;
@@ -162,9 +172,14 @@ async function start(): Promise<void> {
   events = new EventService();
   wm.setLoader(wireWindow);
 
+  // M9: agent-event Feed (broadcast + ring). Producers wired below.
+  feed = new FeedService((ch, p) => wm.broadcast(ch, p));
+  feed.setEventService(events);
+
   // Notifications: window-aware (focus gate + toast routing + broadcast).
   notifications = new NotificationService(wm);
   notifications.setEventService(events);
+  notifications.setFeedService(feed);
   notifications.setBridgeResolver((windowId) => bridges.get(windowId) ?? null);
 
   metadata = new MetadataService((ch, p) => wm.broadcast(ch, p));
@@ -178,6 +193,7 @@ async function start(): Promise<void> {
 
   agents = new AgentService((ch, p) => wm.broadcast(ch, p), notifications, app.getPath("userData"));
   agents.setEventService(events);
+  agents.setFeedService(feed);
 
   // Terminal IPC (global handlers; broadcasts term events; binds surface→window).
   const registered = await registerTerminalIpc(
@@ -219,6 +235,16 @@ async function start(): Promise<void> {
     void cdpProxy.start().catch((err) => console.error("[cwinmux] CDP proxy failed to start:", err));
   }
 
+  // M9 panels: file explorer backend, task manager / top, saved layouts, dock config.
+  files = new FileService();
+  files.registerIpc();
+  top = new TopService(registered.host, focusedBridge);
+  top.registerIpc();
+  layouts = new LayoutService(app.getPath("userData"), focusedBridge);
+  layouts.registerIpc();
+  dockConfig = new DockConfigService();
+  dockConfig.registerIpc();
+
   controlPlane = await startControlServer(
     wm,
     focusedBridge,
@@ -231,6 +257,8 @@ async function start(): Promise<void> {
     events,
     config,
     openSettings,
+    top,
+    layouts,
   );
 
   ipcMain.on(Channels.settingsOpen, (_e, section: string | null) => openSettings(section ?? undefined));
@@ -291,6 +319,16 @@ app.on("will-quit", () => {
   cdpProxy = null;
   panels?.dispose();
   panels = null;
+  files?.dispose();
+  files = null;
+  top?.dispose();
+  top = null;
+  layouts?.dispose();
+  layouts = null;
+  feed?.dispose();
+  feed = null;
+  dockConfig?.dispose();
+  dockConfig = null;
   for (const bridge of bridges.values()) bridge.dispose();
   bridges.clear();
   const closing = controlPlane;

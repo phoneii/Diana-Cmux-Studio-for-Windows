@@ -4,7 +4,11 @@ import { Sidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
 import { CommandPalette } from "./CommandPalette";
 import { NotificationPanel } from "./NotificationPanel";
+import { RightSidebar } from "./RightSidebar";
 import { useWorkspaceStore } from "./store/workspaceStore";
+import { installDockConfig } from "./store/rightSidebarStore";
+import { installFileExplorer } from "./store/fileExplorerStore";
+import { installFeed } from "./store/feedStore";
 import { installNotifications } from "./store/notificationStore";
 import { installMetadata } from "./store/metadataStore";
 import { installShellCatalog } from "./store/shellCatalogStore";
@@ -61,6 +65,20 @@ export function App() {
   // M6: panel compositor — report browser/markdown/diff pane rects + which
   // workspace is visible to main, which positions the native WebContentsViews.
   useEffect(() => installPanelCompositor(), []);
+
+  // M9: right-sidebar Dock config + feed ring mirror.
+  useEffect(() => installDockConfig(), []);
+  useEffect(() => installFeed(), []);
+
+  // M9: file-explorer root follows the active workspace's focused surface cwd.
+  useEffect(() => {
+    const activeRoot = (): string | null => {
+      const s = useWorkspaceStore.getState();
+      const ws = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
+      return ws ? s.surfaces[ws.focusedSurfaceId]?.cwd ?? null : null;
+    };
+    return installFileExplorer(activeRoot, (cb) => useWorkspaceStore.subscribe(cb));
+  }, []);
 
   // M3b: session autosave — debounced layout snapshots + a slower scrollback
   // capture cadence + a pagehide flush (restore hydration happens pre-render
@@ -149,9 +167,12 @@ export function App() {
               tree={ws.tree}
               focusedSurfaceId={ws.focusedSurfaceId}
               active={ws.id === activeId}
+              layoutMode={ws.layoutMode}
+              canvasPanes={ws.canvasPanes}
             />
           ))}
         </main>
+        <RightSidebar />
       </div>
       <CommandPalette />
       <NotificationPanel />

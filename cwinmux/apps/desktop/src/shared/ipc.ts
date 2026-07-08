@@ -123,7 +123,133 @@ export const Channels = {
   eventsEmit: "events:emit",
   // M8: renderer → main "open a new peer window" (Ctrl+Shift+N / palette).
   windowNew: "window:new",
+  // M9: right-sidebar Dock config (panels + default), read from dock.json.
+  dockGet: "dock:get",
+  // M9: file explorer — lazy directory reads + scoped fs.watch refresh.
+  //   fsReadDir  — renderer requests one directory's entries (invoke).
+  //   fsWatch    — renderer sets the window's watched-dir set (expanded dirs).
+  //   fsChanged  — main pushes when a watched dir changes (renderer refetches).
+  fsReadDir: "fs:read-dir",
+  fsWatch: "fs:watch",
+  fsChanged: "fs:changed",
+  // M9: task manager / `cwinmux top` — per-surface process snapshot + kill.
+  topGet: "top:get",
+  topKill: "top:kill",
+  // M9: feed — chronological agent-event stream (main broadcasts, renderer rings).
+  feedEvent: "feed:event",
+  feedGet: "feed:get",
+  // M9: saved layouts — capture/apply named workspace shapes (palette + CLI).
+  layoutSave: "layout:save",
+  layoutList: "layout:list",
+  layoutOpen: "layout:open",
 } as const;
+
+// ---------------------------------------------------------------------------
+// M9: panel parity (file explorer, task manager, dock, feed, saved layouts)
+// ---------------------------------------------------------------------------
+
+/** Right-sidebar Dock config (subset of cmux dock.json): panel order + default. */
+export interface DockConfig {
+  /** Ordered panel ids the right sidebar exposes as tabs. */
+  panels: string[];
+  /** Panel id shown first when the sidebar opens. */
+  defaultPanel: string;
+}
+
+/** One directory entry for the file-explorer lazy tree. */
+export interface FsEntry {
+  name: string;
+  isDir: boolean;
+}
+
+/** Reply to a file-explorer directory read. */
+export interface FsReadDirResult {
+  path: string;
+  entries: FsEntry[];
+  error?: string;
+}
+
+/** main → renderer: a watched directory changed (refetch its children). */
+export interface FsChangedEvent {
+  dir: string;
+}
+
+/** One process node in a task-manager / `top` snapshot (recursive tree). */
+export interface TopProcess {
+  pid: number;
+  ppid: number;
+  name: string;
+  cpuPercent: number;
+  memoryBytes: number;
+  children: TopProcess[];
+}
+
+/** One surface's process subtree (rooted at its shell pid). */
+export interface TopSurface {
+  surfaceId: string;
+  workspaceId: string;
+  title: string;
+  shell: string;
+  rootPid: number | null;
+  cpuPercent: number;
+  memoryBytes: number;
+  processCount: number;
+  processes: TopProcess[];
+}
+
+/** One workspace's surfaces in a top snapshot. */
+export interface TopWorkspace {
+  workspaceId: string;
+  title: string;
+  surfaces: TopSurface[];
+}
+
+/** The whole task-manager / `top` snapshot. */
+export interface TopSnapshot {
+  /** ISO8601 sample time. */
+  sampledAt: string;
+  workspaces: TopWorkspace[];
+  totals: { cpuPercent: number; memoryBytes: number; processCount: number };
+}
+
+/** Kill request: a whole surface (tree-kill via SessionHost) or one child pid. */
+export interface TopKillCommand {
+  surfaceId?: string;
+  pid?: number;
+}
+
+/** One feed entry (agent hook events, approvals, notifications). Newest-first UI. */
+export interface FeedItem {
+  id: string;
+  /** epoch ms. */
+  ts: number;
+  /** Coarse kind: "hook" | "approval" | "notification" | "status". */
+  kind: "hook" | "approval" | "notification" | "status";
+  agentId: string | null;
+  agentName: string | null;
+  title: string;
+  body: string | null;
+  surfaceId: string | null;
+  workspaceId: string | null;
+  /** Needs a human response (approval-awaiting) → Respond button. */
+  actionable: boolean;
+}
+
+/** A saved layout's summary row (for `layout list` / the open palette). */
+export interface SavedLayoutInfo {
+  name: string;
+  description: string | null;
+  paneCount: number;
+  surfaceCount: number;
+}
+
+/** Result of a layout save / open. */
+export interface LayoutMutationResult {
+  ok: boolean;
+  name?: string;
+  workspaceId?: string;
+  error?: string;
+}
 
 // ---------------------------------------------------------------------------
 // M7: config system + settings + events
@@ -394,7 +520,11 @@ export type ControlBridgeOp =
   | "panel.create"
   // M8: split a workspace's focused pane into a new terminal surface in a given
   // orientation (the "new-split" primitive claude-teams uses for teammates).
-  | "layout.split";
+  | "layout.split"
+  // M9 saved layouts: capture a workspace's split tree + surface kinds/cwds, and
+  // apply a captured shape into a brand-new workspace (spawns shells at cwds).
+  | "workspace.captureLayout"
+  | "workspace.applyLayout";
 
 /** main -> renderer bridge request (correlation by `id`). */
 export interface ControlBridgeRequest {
@@ -573,6 +703,32 @@ export interface CwinmuxApi {
   emitEvent(event: LifecycleEventInput): void;
   // M8: open a new peer app window.
   newWindow(): void;
+  // M9: right-sidebar Dock config (panel order + default panel).
+  getDockConfig(): Promise<DockConfig>;
+  // M9: file explorer.
+  /** Read one directory's entries (lazy tree expansion). */
+  readDir(path: string): Promise<FsReadDirResult>;
+  /** Set this window's watched-dir set (the currently-expanded dirs). */
+  watchDirs(dirs: string[]): void;
+  /** Subscribe to watched-directory change pushes. */
+  onFsChanged(cb: (event: FsChangedEvent) => void): () => void;
+  // M9: task manager / top.
+  /** Current per-surface process snapshot (task manager poll + `cwinmux top`). */
+  getTop(): Promise<TopSnapshot>;
+  /** Kill a whole surface's tree (surfaceId) or one child pid. */
+  killTop(command: TopKillCommand): Promise<{ ok: boolean }>;
+  // M9: feed.
+  /** Subscribe to agent-event feed pushes (hook/approval/notification/status). */
+  onFeed(cb: (item: FeedItem) => void): () => void;
+  /** Current feed ring (late-mounting renderer). */
+  getFeed(): Promise<FeedItem[]>;
+  // M9: saved layouts.
+  /** Save the current (or given) workspace's shape under a name. */
+  layoutSave(name: string, workspaceId?: string): Promise<LayoutMutationResult>;
+  /** List saved layouts (for the "Open Layout…" palette). */
+  layoutList(): Promise<SavedLayoutInfo[]>;
+  /** Apply a saved layout into a new workspace. */
+  layoutOpen(name: string): Promise<LayoutMutationResult>;
 }
 
 declare global {

@@ -20,9 +20,10 @@ import {
   type KeyEventLike,
   type MatchContext,
 } from "@cwinmux/keybindings";
-import { useWorkspaceStore, workspaceSurfaceCount } from "../store/workspaceStore";
+import { useWorkspaceStore, workspaceSurfaceCount, type CanvasPane } from "../store/workspaceStore";
 import { collectSurfaces } from "../store/tree";
-import { directionalTarget, getPane } from "../pane-registry";
+import { directionalTarget, getPane, paneRect } from "../pane-registry";
+import { useRightSidebarStore } from "../store/rightSidebarStore";
 import { usePaletteStore } from "../palette-store";
 import {
   dispatchNotifAction,
@@ -61,7 +62,50 @@ export const IMPLEMENTED_ACTIONS: ReadonlySet<string> = new Set([
   "markOldestUnreadAndJumpNext",
   // M7: settings.
   "openSettings",
+  // M9: right-sidebar Dock (toggle + mode switches), canvas, saved layouts.
+  "toggleFileExplorer",
+  "focusRightSidebar",
+  "switchRightSidebarToFiles",
+  "switchRightSidebarToSessions",
+  "switchRightSidebarToFeed",
+  "switchRightSidebarToDock",
+  "toggleCanvasLayout",
+  "saveLayoutTemplate",
 ]);
+
+/** Map a right-sidebar switch action id → the cwinmux Dock panel id it shows. */
+const SIDEBAR_MODE: Record<string, string> = {
+  switchRightSidebarToFiles: "files",
+  switchRightSidebarToSessions: "tasks",
+  switchRightSidebarToFeed: "feed",
+  switchRightSidebarToDock: "notifications",
+};
+
+/**
+ * Seed canvas-pane rects from the live split-pane rects (cmux seedFromSplitFrames):
+ * measure each surface's pane rect relative to its workspace-view container so
+ * the canvas initially looks like the tiled layout.
+ */
+function canvasSeedRects(workspaceId: string): Record<string, CanvasPane> {
+  const s = useWorkspaceStore.getState();
+  const ws = s.workspaces.find((w) => w.id === workspaceId);
+  if (!ws) return {};
+  const container = document.querySelector(`.workspace-view[data-workspace-id="${workspaceId}"]`);
+  const base = container?.getBoundingClientRect();
+  const seed: Record<string, CanvasPane> = {};
+  for (const sid of collectSurfaces(ws.tree)) {
+    const r = paneRect(sid);
+    if (!r) continue;
+    seed[sid] = {
+      surfaceId: sid,
+      x: Math.max(0, r.left - (base?.left ?? 0)),
+      y: Math.max(0, r.top - (base?.top ?? 0)),
+      width: Math.max(200, r.width),
+      height: Math.max(120, r.height),
+    };
+  }
+  return seed;
+}
 
 /** Build a resolver from the given user overrides, filtered to implemented actions. */
 function buildResolver(userBindings: Record<string, unknown> = {}): KeybindingResolver {
@@ -246,6 +290,53 @@ export function executeAction(actionId: string, digit?: number): boolean {
       // cmux Cmd+, / Windows Ctrl+, — open the Settings window.
       window.cwinmux.openSettings();
       return true;
+
+    // ── M9: right-sidebar Dock ─────────────────────────────────────────────
+    case "toggleFileExplorer": {
+      // cmux Ctrl+Alt+B — toggle the right sidebar for the active workspace.
+      useRightSidebarStore.getState().toggle(store.activeWorkspaceId);
+      return true;
+    }
+
+    case "focusRightSidebar": {
+      // Ctrl+Shift+E — reveal the sidebar (Files) and let it take focus.
+      useRightSidebarStore.getState().showPanel(store.activeWorkspaceId, "files");
+      return true;
+    }
+
+    case "switchRightSidebarToFiles":
+    case "switchRightSidebarToSessions":
+    case "switchRightSidebarToFeed":
+    case "switchRightSidebarToDock": {
+      const mode = SIDEBAR_MODE[actionId] ?? "files";
+      useRightSidebarStore.getState().showPanel(store.activeWorkspaceId, mode);
+      return true;
+    }
+
+    // ── M9: canvas layout ─────────────────────────────────────────────────
+    case "toggleCanvasLayout": {
+      const wsId = store.activeWorkspaceId;
+      const ws = activeWorkspace();
+      if (!ws) return true;
+      // Seed from the current split rects only when entering canvas.
+      const seed = ws.layoutMode === "canvas" ? undefined : canvasSeedRects(wsId);
+      store.toggleCanvas(wsId, seed);
+      refocusActive();
+      return true;
+    }
+
+    // ── M9: saved layouts ─────────────────────────────────────────────────
+    case "saveLayoutTemplate": {
+      // Ctrl+Alt+S — prompt for a name, capture the active workspace's shape.
+      const name =
+        typeof window !== "undefined" && typeof window.prompt === "function"
+          ? window.prompt("Save layout as:")
+          : null;
+      if (name && name.trim().length > 0) {
+        void window.cwinmux.layoutSave(name.trim());
+      }
+      return true;
+    }
 
     case "showNotifications":
       // cmux Cmd+I / Windows Ctrl+I — toggle the notification panel.

@@ -173,6 +173,8 @@ const VERB_TABLE: Record<string, Verb> = {
   settings: runSettings,
   events: runEvents,
   "reload-config": runReloadConfig,
+  top: runTop,
+  layout: runLayout,
 };
 
 async function dispatch(command: string, args: string[], context: CommandContext): Promise<void> {
@@ -931,6 +933,117 @@ async function runEvents(args: string[], context: CommandContext): Promise<void>
     }
   });
   await stream.done;
+}
+
+/**
+ * `cwinmux top [--json]` (M9) — per-surface process snapshot (cmux `cmux top`).
+ * `--json` prints the raw `system.top` payload; text prints a workspace →
+ * surface → totals summary.
+ */
+async function runTop(_args: string[], context: CommandContext): Promise<void> {
+  const payload = await context.client.request("system.top");
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  const workspaces = Array.isArray(payload["workspaces"]) ? (payload["workspaces"] as JsonObject[]) : [];
+  if (workspaces.length === 0) {
+    context.io.stdout("No processes");
+    return;
+  }
+  const fmtMem = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)}M`;
+  for (const ws of workspaces) {
+    const title = typeof ws["title"] === "string" ? (ws["title"] as string) : String(ws["workspaceId"]);
+    context.io.stdout(`${title}`);
+    const surfaces = Array.isArray(ws["surfaces"]) ? (ws["surfaces"] as JsonObject[]) : [];
+    for (const s of surfaces) {
+      const handle = typeof s["surfaceId"] === "string" ? (s["surfaceId"] as string) : "";
+      const shell = typeof s["shell"] === "string" ? (s["shell"] as string) : "";
+      const rootPid = s["rootPid"] === null || s["rootPid"] === undefined ? "-" : String(s["rootPid"]);
+      const cpu = typeof s["cpuPercent"] === "number" ? (s["cpuPercent"] as number) : 0;
+      const mem = typeof s["memoryBytes"] === "number" ? (s["memoryBytes"] as number) : 0;
+      const count = typeof s["processCount"] === "number" ? (s["processCount"] as number) : 0;
+      context.io.stdout(
+        `  ${handle}  ${shell}  pid=${rootPid}  cpu=${cpu.toFixed(1)}%  mem=${fmtMem(mem)}  procs=${count}`,
+      );
+    }
+  }
+  const totals = (payload["totals"] as JsonObject) ?? {};
+  const tCpu = typeof totals["cpuPercent"] === "number" ? (totals["cpuPercent"] as number) : 0;
+  const tMem = typeof totals["memoryBytes"] === "number" ? (totals["memoryBytes"] as number) : 0;
+  const tCount = typeof totals["processCount"] === "number" ? (totals["processCount"] as number) : 0;
+  context.io.stdout(`total  cpu=${tCpu.toFixed(1)}%  mem=${fmtMem(tMem)}  procs=${tCount}`);
+}
+
+/**
+ * `cwinmux layout <save|open|list|get|delete>` (M9) — saved workspace layouts
+ * (cmux SavedLayoutStore). save/open create/apply named workspace shapes.
+ */
+async function runLayout(args: string[], context: CommandContext): Promise<void> {
+  const sub = args[0];
+  const rest = args.slice(1);
+  switch (sub) {
+    case "save": {
+      const { value: nameOpt, rest: r0 } = parseOption(rest, "--name");
+      const { value: description, rest: r1 } = parseOption(r0, "--description");
+      const { present: overwrite, rest: r2 } = parseFlag(r1, "--overwrite");
+      const { value: workspace } = parseOption(r2, "--workspace");
+      const name = nameOpt ?? r2.find((t) => !t.startsWith("--"));
+      if (name === undefined) throw new CLIError("Usage: cwinmux layout save <name> [--overwrite]");
+      const params: JsonObject = { name, overwrite };
+      if (description !== undefined) params["description"] = description;
+      if (workspace !== undefined) params["workspace_id"] = workspace;
+      const payload = await context.client.request("layout.save", params);
+      context.io.stdout(context.json ? jsonString(payload) : `OK layout=${name}`);
+      return;
+    }
+    case "open": {
+      const name = rest.find((t) => !t.startsWith("--"));
+      if (name === undefined) throw new CLIError("Usage: cwinmux layout open <name>");
+      const payload = await context.client.request("layout.open", { name });
+      if (context.json) {
+        context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+        return;
+      }
+      context.io.stdout(textHandle(payload, context.idFormat, "workspace"));
+      return;
+    }
+    case "list": {
+      const payload = await context.client.request("layout.list");
+      if (context.json) {
+        context.io.stdout(jsonString(payload));
+        return;
+      }
+      const layouts = Array.isArray(payload["layouts"]) ? (payload["layouts"] as JsonObject[]) : [];
+      if (layouts.length === 0) {
+        context.io.stdout("No saved layouts");
+        return;
+      }
+      for (const l of layouts) {
+        const name = typeof l["name"] === "string" ? (l["name"] as string) : "";
+        const panes = typeof l["paneCount"] === "number" ? (l["paneCount"] as number) : 0;
+        const desc = typeof l["description"] === "string" ? (l["description"] as string) : "";
+        context.io.stdout(`  ${name}\t${panes} panes${desc ? `\t${desc}` : ""}`);
+      }
+      return;
+    }
+    case "get": {
+      const name = rest.find((t) => !t.startsWith("--"));
+      if (name === undefined) throw new CLIError("Usage: cwinmux layout get <name>");
+      const payload = await context.client.request("layout.get", { name });
+      context.io.stdout(jsonString(payload));
+      return;
+    }
+    case "delete": {
+      const name = rest.find((t) => !t.startsWith("--"));
+      if (name === undefined) throw new CLIError("Usage: cwinmux layout delete <name>");
+      await context.client.request("layout.delete", { name });
+      context.io.stdout("OK");
+      return;
+    }
+    default:
+      throw new CLIError("Usage: cwinmux layout <save <name> | open <name> | list | get <name> | delete <name>>");
+  }
 }
 
 /** `cwinmux diff [--cwd <dir>]` (M6) — open a diff viewer pane for a repo's `git diff`. */

@@ -16,8 +16,18 @@ import { useNotificationStore } from "./store/notificationStore";
 import { useMetadataStore } from "./store/metadataStore";
 import { useAgentStore } from "./store/agentStore";
 import { useConfigStore } from "./store/configStore";
+import { useRightSidebarStore } from "./store/rightSidebarStore";
+import { useFileExplorerStore, selectVisibleRows } from "./store/fileExplorerStore";
+import { useFeedStore } from "./store/feedStore";
 import { flushSessionNow } from "./session-restore";
-import type { AgentStateView, CwinmuxConfig, MetadataSnapshot, NotificationView } from "../shared/ipc";
+import type {
+  AgentStateView,
+  CwinmuxConfig,
+  FeedItem,
+  MetadataSnapshot,
+  NotificationView,
+} from "../shared/ipc";
+import type { CanvasPane } from "./store/workspaceStore";
 
 export interface LayoutSnapshot {
   activeWorkspaceId: string;
@@ -67,6 +77,25 @@ export interface CwinmuxTestApi {
   config: () => CwinmuxConfig;
   /** M8: this window's 0-based index (from the `?w=<index>` load query). */
   windowIndex: () => number;
+  // M9: right-sidebar Dock.
+  rightSidebar: () => { visible: boolean; mode: string; panels: string[] };
+  showRightSidebar: (mode?: string) => void;
+  toggleRightSidebar: () => void;
+  // M9: file explorer.
+  fileExplorer: () => { root: string | null; rows: Array<{ path: string; name: string; isDir: boolean }> };
+  setFileExplorerQuery: (q: string) => void;
+  // M9: canvas layout (active workspace).
+  canvas: () => { mode: string; panes: CanvasPane[] };
+  toggleCanvas: () => void;
+  // M9: feed ring (chronological, oldest-first).
+  feed: () => FeedItem[];
+  // M9 test helpers: build known layouts deterministically.
+  newWorkspaceAt: (cwd: string) => void;
+  splitFocused: (orientation: "horizontal" | "vertical") => void;
+  /** Per-surface metadata (cwd/kind/shell) for layout round-trip assertions. */
+  surfaceInfo: (surfaceId: string) => { cwd: string | null; kind: string; shell: string } | null;
+  /** Surface ids per workspace id (ordered). */
+  workspaceSurfaces: (workspaceId: string) => string[];
 }
 
 const api: CwinmuxTestApi = {
@@ -110,6 +139,52 @@ const api: CwinmuxTestApi = {
   agentState: () => useAgentStore.getState().view,
   config: () => useConfigStore.getState().config,
   windowIndex: () => windowIndex(),
+
+  rightSidebar: () => {
+    const rs = useRightSidebarStore.getState();
+    const activeId = useWorkspaceStore.getState().activeWorkspaceId;
+    return { visible: rs.isVisible(activeId), mode: rs.mode, panels: rs.config.panels };
+  },
+  showRightSidebar: (mode) => {
+    const activeId = useWorkspaceStore.getState().activeWorkspaceId;
+    useRightSidebarStore.getState().showPanel(activeId, mode ?? useRightSidebarStore.getState().mode);
+  },
+  toggleRightSidebar: () => {
+    const activeId = useWorkspaceStore.getState().activeWorkspaceId;
+    useRightSidebarStore.getState().toggle(activeId);
+  },
+
+  fileExplorer: () => {
+    const s = useFileExplorerStore.getState();
+    const rows = selectVisibleRows(s).map((r) => ({ path: r.path, name: r.name, isDir: r.isDir }));
+    return { root: s.root, rows };
+  },
+  setFileExplorerQuery: (q) => useFileExplorerStore.getState().setQuery(q),
+
+  canvas: () => {
+    const s = useWorkspaceStore.getState();
+    const ws = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
+    return { mode: ws?.layoutMode ?? "splits", panes: ws?.canvasPanes ?? [] };
+  },
+  toggleCanvas: () => {
+    const s = useWorkspaceStore.getState();
+    s.toggleCanvas(s.activeWorkspaceId);
+  },
+
+  feed: () => useFeedStore.getState().items.slice(),
+  newWorkspaceAt: (cwd) => useWorkspaceStore.getState().newWorkspace({ cwd }),
+  splitFocused: (orientation) => void useWorkspaceStore.getState().splitSurface(orientation),
+  surfaceInfo: (surfaceId) => {
+    const meta = useWorkspaceStore.getState().surfaces[surfaceId];
+    return meta ? { cwd: meta.cwd, kind: meta.kind, shell: meta.shell } : null;
+  },
+  workspaceSurfaces: (workspaceId) => {
+    const ws = useWorkspaceStore.getState().workspaces.find((w) => w.id === workspaceId);
+    if (!ws) return [];
+    const out: string[] = [];
+    collect(ws.tree, out);
+    return out;
+  },
 };
 
 function collect(node: TreeNode, out: string[]): void {

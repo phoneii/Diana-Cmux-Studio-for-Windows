@@ -99,6 +99,10 @@ export async function startControlServer(
   config?: ConfigService,
   /** M7: `settings.open` — opens/focuses the Settings window. */
   onOpenSettings?: (section?: string) => void,
+  /** M9: registers `system.top` / `system.kill` (task manager + `cwinmux top`). */
+  top?: import("../panels/top-service").TopService,
+  /** M9: registers `layout.save/list/get/open/delete` (saved layouts). */
+  layouts?: import("../panels/layout-service").LayoutService,
 ): Promise<ControlPlane> {
   const socketRef = resolveServerSocketRef();
   // Local (unix/pipe) transports keep the upstream policy: filesystem trust
@@ -147,6 +151,14 @@ export async function startControlServer(
   // M7: config.* (get/set/reload) + settings.open.
   if (config) {
     config.registerSocketMethods(server);
+  }
+  // M9: task manager / `cwinmux top` (system.top / system.kill).
+  if (top) {
+    top.registerSocketMethods(server);
+  }
+  // M9: saved layouts (layout.save/list/get/open/delete).
+  if (layouts) {
+    layouts.registerSocketMethods(server);
   }
   if (onOpenSettings) {
     server.register("settings.open", (params) => {

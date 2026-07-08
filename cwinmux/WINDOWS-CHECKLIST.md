@@ -93,3 +93,17 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] Packaging: NSIS installer .exe cannot be cross-built from Linux (wine) — install stays zip/portable for now; a one-shot GitHub Actions windows runner can produce Setup.exe when wanted
 
 Findings → report in chat; fixes land without blocking later milestones.
+
+## M9 — panel parity (file explorer, task manager, dock, canvas, feed, saved layouts)
+
+- [ ] Right-sidebar Dock: Ctrl+Alt+B toggles the right sidebar for the active workspace; Ctrl+1/3/4/5 switch to Files/Tasks/Feed/Alerts; drag its left edge to resize (width persists); visibility is per-workspace
+- [ ] `dock.json` (next to cmux.json, or `%USERPROFILE%\.config\cmux\dock.json`): `{ "panels": ["tasks","files","feed"], "defaultPanel": "tasks" }` reorders the tabs + picks the default; unknown ids are dropped
+- [ ] File explorer (Files tab): roots at the workspace cwd and follows `cd`; dirs lazily expand; the search box filters by name; double-click a `.md` opens a markdown pane; double-click another file inserts its shell-escaped path (spaces backslash-escaped) into the focused terminal; arrows/Enter navigate; editing a file in an expanded dir refreshes it (fs.watch)
+- [ ] Task manager (Tasks tab): lists workspaces → surfaces → the process tree under each shell with CPU%/mem, refreshing ~2s; on Windows the process data comes from `Get-CimInstance Win32_Process` (falls back to `tasklist`) — verify CPU% is non-zero for a busy pane and pids/ppids nest correctly; the ✕ on a surface tree-kills it (taskkill /T /F), the ✕ on a child pid kills just that process
+- [ ] `cwinmux top` prints the workspace→surface→totals summary; `cwinmux top --json` prints the full snapshot with per-surface `rootPid`/`processCount`
+- [ ] Canvas layout: Ctrl+Alt+C toggles the active workspace to floating panes (seeded from the tiled rects); drag a pane's title strip to move, the bottom-right corner to resize, click to raise; toggle back restores the exact split tree; relaunch restores canvas mode + positions
+- [ ] Feed (Feed tab): agent hook events, approvals (Respond button), and notifications stream newest-first across surfaces; clicking a row jumps to its workspace/surface; Respond focuses the pane (the approval itself happens in the agent's own TUI)
+- [ ] Saved layouts: palette "Save Layout as Template…" (Ctrl+Alt+S) prompts for a name and captures the workspace's split tree + surface kinds/cwds to `%APPDATA%\cwinmux\layouts\<name>.json`; palette "New Workspace from Layout: <name>" (and `cwinmux layout save/list/open`) opens a NEW workspace with that shape, spawning shells at the saved cwds
+- [ ] Windows process-parser accuracy: the CIM/tasklist parsers are fixture-tested on Linux (`@cwinmux/proctop`), but confirm on a real Windows host that WorkingSetSize→mem and KernelModeTime+UserModeTime→CPU% read sensibly and the tree matches Task Manager
+
+Findings → report in chat; fixes land without blocking later milestones.

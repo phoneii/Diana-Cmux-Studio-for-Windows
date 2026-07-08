@@ -109,10 +109,16 @@ export class AgentService {
   private pushTimer: NodeJS.Timeout | null = null;
   private sessionsCache: { key: string; at: number; entries: AgentSessionEntry[] } | null = null;
   private events: import("../events/event-service").EventService | null = null;
+  private feedService: import("../panels/feed-service").FeedService | null = null;
 
   /** Wire the control event bus so agent status transitions publish events. */
   setEventService(events: import("../events/event-service").EventService): void {
     this.events = events;
+  }
+
+  /** M9: wire the Feed so each agent hook becomes a chronological feed item. */
+  setFeedService(feed: import("../panels/feed-service").FeedService): void {
+    this.feedService = feed;
   }
 
   constructor(
@@ -263,6 +269,24 @@ export class AgentService {
     const entry = agentById(agentId);
     const kind = this.payloadKind(agentId, eventName);
     const displayName = entry?.displayName ?? agentId;
+
+    // M9 Feed: every hook becomes a chronological feed item (approval-request is
+    // actionable → Respond button). Emitted for any hook with an event name.
+    if (eventName) {
+      const actionable = kind === "approval-request";
+      this.feedService?.push({
+        kind: actionable ? "approval" : kind === "notification" ? "notification" : "hook",
+        agentId: entry?.id ?? agentId,
+        agentName: displayName,
+        title: actionable
+          ? `${displayName} needs approval`
+          : `${displayName} · ${eventName}`,
+        body: this.notificationBody(payload),
+        surfaceId,
+        workspaceId,
+        actionable,
+      });
+    }
 
     if (surfaceId === null) {
       // A hook with no surface context (e.g. a global agent) still yields a

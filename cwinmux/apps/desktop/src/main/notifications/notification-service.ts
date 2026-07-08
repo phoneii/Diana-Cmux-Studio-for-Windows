@@ -84,6 +84,24 @@ export class NotificationService {
     this.events = events;
   }
 
+  /** M9: mirror created notifications into the agent-event Feed. */
+  private feed: import("../panels/feed-service").FeedService | null = null;
+  setFeedService(feed: import("../panels/feed-service").FeedService): void {
+    this.feed = feed;
+  }
+  private pushFeed(workspaceId: string, surfaceId: string | null, title: string, body: string): void {
+    this.feed?.push({
+      kind: "notification",
+      agentId: null,
+      agentName: null,
+      title: title.trim().length > 0 ? title : "Notification",
+      body: body.trim().length > 0 ? body : null,
+      surfaceId,
+      workspaceId,
+      actionable: false,
+    });
+  }
+
   /** M7: apply the notifications section of cmux.json (live-reloadable). */
   applyConfig(suppressOnlyFocusedSurface: boolean): void {
     this.store.setConfig({ suppressOnlyFocusedSurface });
@@ -132,6 +150,7 @@ export class NotificationService {
     });
     this.maybeToast(outcome.notification.id, outcome.shouldToast);
     this.emitCreated({ id: outcome.notification.id, workspaceId, surfaceId });
+    this.pushFeed(workspaceId, surfaceId, title ?? "", body);
   }
 
   /** Control-socket `cwinmux notify` (notification.create). */

@@ -1073,3 +1073,414 @@ body.resizing-sidebar .sidebar-resizer {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ============================================================================
+   M9: Panel parity — right-sidebar Dock, file explorer, task manager, feed,
+   canvas layout. Colors reuse the cmux terminal fg/bg + accent tokens.
+   ============================================================================ */
+
+/* ---------- right sidebar (Dock) ---------- */
+.right-sidebar {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sidebar-bg);
+  border-left: 1px solid var(--divider);
+  overflow: hidden;
+}
+.right-sidebar-resizer {
+  flex: 0 0 auto;
+  width: 5px;
+  cursor: col-resize;
+  background: transparent;
+}
+.right-sidebar-resizer:hover {
+  background: color-mix(in srgb, var(--cmux-accent) 40%, transparent);
+}
+.rs-tabs {
+  display: flex;
+  flex-direction: row;
+  border-bottom: 1px solid var(--divider);
+  background: color-mix(in srgb, var(--sidebar-bg) 88%, black);
+}
+.rs-tab {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--sidebar-fg) 60%, transparent);
+  font-size: 10px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.rs-tab:hover {
+  background: color-mix(in srgb, var(--sidebar-fg) 8%, transparent);
+}
+.rs-tab.active {
+  color: var(--sidebar-fg);
+  border-bottom-color: var(--cmux-accent);
+}
+.rs-tab-icon {
+  font-size: 14px;
+}
+.rs-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- file explorer ---------- */
+.fx-panel,
+.tm-panel,
+.feed-panel,
+.nd-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12px;
+  color: var(--sidebar-fg);
+}
+.fx-search-row {
+  padding: 6px;
+  border-bottom: 1px solid var(--divider);
+}
+.fx-search,
+.feed-search {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--divider);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #1e1e1e) 92%, black);
+  color: var(--sidebar-fg);
+  font-size: 12px;
+  outline: none;
+}
+.fx-search:focus {
+  border-color: var(--cmux-accent);
+}
+.fx-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+}
+.fx-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  cursor: default;
+  white-space: nowrap;
+  user-select: none;
+}
+.fx-row:hover {
+  background: color-mix(in srgb, var(--sidebar-fg) 8%, transparent);
+}
+.fx-row.selected {
+  background: color-mix(in srgb, var(--cmux-accent) 22%, transparent);
+}
+.fx-twisty {
+  width: 12px;
+  color: color-mix(in srgb, var(--sidebar-fg) 55%, transparent);
+  font-size: 10px;
+}
+.fx-icon {
+  font-size: 12px;
+}
+.fx-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-empty,
+.tm-empty,
+.feed-empty,
+.nd-empty {
+  padding: 12px;
+  color: color-mix(in srgb, var(--sidebar-fg) 50%, transparent);
+  font-size: 12px;
+}
+
+/* ---------- task manager ---------- */
+.tm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--divider);
+}
+.tm-title {
+  font-weight: 600;
+}
+.tm-totals {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--sidebar-fg) 55%, transparent);
+}
+.tm-cols {
+  display: flex;
+  padding: 3px 8px;
+  font-size: 10px;
+  color: color-mix(in srgb, var(--sidebar-fg) 50%, transparent);
+  border-bottom: 1px solid var(--divider);
+}
+.tm-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.tm-ws-title {
+  padding: 4px 8px 2px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--sidebar-fg) 45%, transparent);
+}
+.tm-row {
+  display: flex;
+  align-items: center;
+  padding: 2px 8px;
+  gap: 4px;
+}
+.tm-row.surface {
+  font-weight: 500;
+}
+.tm-row:hover {
+  background: color-mix(in srgb, var(--sidebar-fg) 8%, transparent);
+}
+.tm-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-pid {
+  color: color-mix(in srgb, var(--sidebar-fg) 45%, transparent);
+  font-size: 10px;
+}
+.tm-cpu,
+.tm-mem {
+  flex: 0 0 auto;
+  width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.tm-twisty {
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--sidebar-fg) 55%, transparent);
+  cursor: pointer;
+  width: 14px;
+  padding: 0;
+}
+.tm-kill {
+  flex: 0 0 auto;
+  width: 20px;
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--sidebar-fg) 40%, transparent);
+  cursor: pointer;
+  opacity: 0;
+}
+.tm-row:hover .tm-kill {
+  opacity: 1;
+}
+.tm-kill:hover {
+  color: #f66;
+}
+
+/* ---------- feed ---------- */
+.feed-header,
+.nd-header {
+  padding: 6px 8px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--divider);
+}
+.feed-list,
+.nd-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.feed-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--divider) 60%, transparent);
+  cursor: pointer;
+  align-items: flex-start;
+}
+.feed-row:hover {
+  background: color-mix(in srgb, var(--sidebar-fg) 8%, transparent);
+}
+.feed-row.actionable {
+  background: color-mix(in srgb, var(--cmux-accent) 12%, transparent);
+}
+.feed-icon {
+  font-size: 13px;
+}
+.feed-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.feed-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.feed-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.feed-time {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: color-mix(in srgb, var(--sidebar-fg) 50%, transparent);
+}
+.feed-text {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--sidebar-fg) 75%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed-meta {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--sidebar-fg) 45%, transparent);
+}
+.feed-respond {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 2px 8px;
+  border: 1px solid var(--cmux-accent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cmux-accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+.feed-respond:hover {
+  background: color-mix(in srgb, var(--cmux-accent) 20%, transparent);
+}
+
+/* ---------- dockable notifications ---------- */
+.nd-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--divider) 60%, transparent);
+  background: transparent;
+  color: var(--sidebar-fg);
+  text-align: left;
+  cursor: pointer;
+}
+.nd-row:hover {
+  background: color-mix(in srgb, var(--sidebar-fg) 8%, transparent);
+}
+.nd-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 4px;
+  background: transparent;
+}
+.nd-dot.on {
+  background: var(--cmux-accent);
+}
+.nd-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.nd-title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nd-body {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--sidebar-fg) 70%, transparent);
+}
+
+/* ---------- canvas layout ---------- */
+.workspace-view.canvas {
+  overflow: hidden;
+}
+.canvas-root {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 23px, color-mix(in srgb, var(--cmux-terminal-fg, #888) 5%, transparent) 24px),
+    repeating-linear-gradient(90deg, transparent, transparent 23px, color-mix(in srgb, var(--cmux-terminal-fg, #888) 5%, transparent) 24px),
+    color-mix(in srgb, var(--cmux-terminal-bg, #1e1e1e) 96%, black);
+}
+.canvas-pane-z {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.canvas-pane {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--divider);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--cmux-terminal-bg, #1e1e1e);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+.canvas-pane.focused {
+  border: 2px solid var(--cmux-accent);
+}
+.canvas-pane-titlebar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #181818) 88%, black);
+  border-bottom: 1px solid var(--divider);
+  cursor: move;
+  user-select: none;
+}
+.canvas-pane-title {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #ccc) 85%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-pane-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+.canvas-pane-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--cmux-accent) 60%, transparent) 50%);
+}
+body.canvas-dragging {
+  cursor: move;
+  user-select: none;
+}

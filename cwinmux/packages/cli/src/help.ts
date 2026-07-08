@@ -42,6 +42,8 @@ Commands:
   config                     Get/set cmux.json config by path, or reload
   settings                   Open the Settings window (optional section)
   events                     Stream reconnectable cmux events as NDJSON
+  top                        Print per-surface process usage (--json for full)
+  layout                     Save/list/open named workspace layouts
   welcome                    Print the welcome screen
   help                       Print this help
   version                    Print version summary`;
@@ -105,6 +107,13 @@ export const USAGE: Record<string, string> = {
     "Usage: cwinmux events [--after <seq>] [--category <name> ...] [--name <event> ...]\n" +
     "                      [--limit <n>] [--no-ack] [--no-heartbeat]",
   "reload-config": "Usage: cwinmux reload-config",
+  top: "Usage: cwinmux top [--json]",
+  layout:
+    "Usage: cwinmux layout save <name> [--overwrite] [--description <text>]\n" +
+    "       cwinmux layout list [--json]\n" +
+    "       cwinmux layout get <name>\n" +
+    "       cwinmux layout open <name>\n" +
+    "       cwinmux layout delete <name>",
   welcome: "Usage: cwinmux welcome",
   help: "Usage: cwinmux help",
   version: "Usage: cwinmux version",

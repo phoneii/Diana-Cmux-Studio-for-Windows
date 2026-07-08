@@ -21,6 +21,7 @@ import {
   type TreeNode,
   collectSurfaces,
   equalize,
+  firstLeaf,
   leaf,
   removeLeaf,
   setRatio,
@@ -97,13 +98,46 @@ export interface NewWorkspaceOptions {
   initialInput?: string;
 }
 
+/**
+ * M9 canvas layout: one floating pane's absolute rect (workspace-view relative,
+ * CSS px). z-order = array index in `Workspace.canvasPanes` (back→front), so
+ * bring-to-front just moves the entry to the end (cmux CanvasLayout semantics).
+ */
+export interface CanvasPane {
+  surfaceId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type LayoutMode = "splits" | "canvas";
+
 export interface Workspace {
   id: string;
   /** User rename overriding the auto (focused-surface) title; null = auto. */
   customTitle: string | null;
   tree: TreeNode;
   focusedSurfaceId: string;
+  /** M9: tiled splits (default) or freeform canvas. */
+  layoutMode: LayoutMode;
+  /** M9: floating-pane rects in z-order; retained across a toggle back to splits. */
+  canvasPanes: CanvasPane[];
 }
+
+/** A portable layout node for saved layouts (structural; no live surface ids). */
+export interface LayoutSurfaceDef {
+  kind: SurfaceKind;
+  cwd?: string | null;
+  shell?: string;
+  distro?: string | null;
+  url?: string | null;
+  filePath?: string | null;
+  focus?: boolean;
+}
+export type LayoutNode =
+  | { type: "leaf"; surface: LayoutSurfaceDef }
+  | { type: "split"; orientation: Orientation; ratio: number; first: LayoutNode; second: LayoutNode };
 
 const SIDEBAR_WIDTH_KEY = "cwinmux.sidebarWidth";
 const DEFAULT_SIDEBAR_WIDTH = 240; // cmux SessionPersistencePolicy.defaultSidebarWidth
@@ -165,6 +199,20 @@ export interface WorkspaceStore {
   focusSurface: (workspaceId: string, surfaceId: string) => void;
   setRatio: (workspaceId: string, nodeId: string, ratio: number) => void;
   equalizeSplits: (workspaceId?: string) => void;
+
+  // --- M9 canvas layout ---
+  /** Toggle a workspace between tiled splits and freeform canvas. Seeds canvas
+   *  rects from the current pane rects on the first switch. */
+  toggleCanvas: (workspaceId: string, seedRects?: Record<string, CanvasPane>) => void;
+  setCanvasMode: (workspaceId: string, mode: LayoutMode, seedRects?: Record<string, CanvasPane>) => void;
+  /** Commit a floating pane's new rect (called on drag/resize END, not during). */
+  setCanvasPaneRect: (workspaceId: string, surfaceId: string, rect: Omit<CanvasPane, "surfaceId">) => void;
+  /** Raise a pane to the front of the z-order (on focus / drag start). */
+  bringCanvasPaneToFront: (workspaceId: string, surfaceId: string) => void;
+
+  // --- M9 saved layouts ---
+  /** Build a NEW workspace from a portable layout node; returns its id. */
+  applyLayout: (layout: LayoutNode) => string | null;
 
   // --- surface runtime metadata (from TerminalPane / OSC) ---
   setSurfaceRuntime: (
@@ -257,6 +305,8 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       customTitle: null,
       tree: leaf(`node:${state.nodeSeq}`, surfaceId),
       focusedSurfaceId: surfaceId,
+      layoutMode: "splits",
+      canvasPanes: [],
     };
     return {
       workspace,
@@ -497,6 +547,147 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       });
     },
 
+    // --- M9 canvas layout ---
+    setCanvasMode: (workspaceId, mode, seedRects) => {
+      set({
+        workspaces: get().workspaces.map((w) => {
+          if (w.id !== workspaceId) return w;
+          if (w.layoutMode === mode) return w;
+          let canvasPanes = w.canvasPanes;
+          if (mode === "canvas") {
+            // Seed positions from the live pane rects on the first switch (cmux
+            // seedFromSplitFrames): keep existing entries, add any missing pane
+            // with its measured rect (cascade fallback when unmeasured).
+            const surfaces = collectSurfaces(w.tree);
+            const existing = new Map(w.canvasPanes.map((p) => [p.surfaceId, p]));
+            const next: CanvasPane[] = [];
+            let cascade = 0;
+            for (const sid of surfaces) {
+              const prior = existing.get(sid);
+              const seed = seedRects?.[sid];
+              if (prior) next.push(prior);
+              else if (seed) next.push({ ...seed, surfaceId: sid });
+              else {
+                next.push({ surfaceId: sid, x: 40 + cascade * 28, y: 40 + cascade * 28, width: 480, height: 320 });
+                cascade += 1;
+              }
+            }
+            canvasPanes = next;
+          }
+          return { ...w, layoutMode: mode, canvasPanes };
+        }),
+      });
+      emitLifecycle("workspace.layoutMode.changed", "workspace", {
+        workspaceId,
+        payload: { mode },
+      });
+    },
+
+    toggleCanvas: (workspaceId, seedRects) => {
+      const ws = get().workspaces.find((w) => w.id === workspaceId);
+      if (!ws) return;
+      get().setCanvasMode(workspaceId, ws.layoutMode === "canvas" ? "splits" : "canvas", seedRects);
+    },
+
+    setCanvasPaneRect: (workspaceId, surfaceId, rect) => {
+      set({
+        workspaces: get().workspaces.map((w) => {
+          if (w.id !== workspaceId) return w;
+          const canvasPanes = w.canvasPanes.map((p) =>
+            p.surfaceId === surfaceId ? { ...p, ...rect } : p,
+          );
+          return { ...w, canvasPanes };
+        }),
+      });
+    },
+
+    bringCanvasPaneToFront: (workspaceId, surfaceId) => {
+      set({
+        workspaces: get().workspaces.map((w) => {
+          if (w.id !== workspaceId) return w;
+          const idx = w.canvasPanes.findIndex((p) => p.surfaceId === surfaceId);
+          if (idx < 0 || idx === w.canvasPanes.length - 1) return w;
+          const canvasPanes = [...w.canvasPanes];
+          const [moved] = canvasPanes.splice(idx, 1);
+          if (moved) canvasPanes.push(moved);
+          return { ...w, canvasPanes };
+        }),
+      });
+    },
+
+    // --- M9 saved layouts ---
+    applyLayout: (layout) => {
+      const state = get();
+      const surfaces = { ...state.surfaces };
+      let surfaceSeq = state.surfaceSeq;
+      let nodeSeq = state.nodeSeq;
+      let focusTarget: string | null = null;
+
+      const build = (node: LayoutNode): TreeNode => {
+        if (node.type === "leaf") {
+          const id = `surface:${surfaceSeq}`;
+          surfaceSeq += 1;
+          const def = node.surface;
+          surfaces[id] = {
+            id,
+            kind: def.kind ?? "terminal",
+            shell: def.shell ?? "auto",
+            distro: def.distro ?? null,
+            cwd: def.cwd ?? null,
+            pid: null,
+            title: null,
+            url: def.url ?? null,
+            filePath: def.filePath ?? null,
+            initialInput: null,
+          };
+          if (def.focus && focusTarget === null) focusTarget = id;
+          const nodeId = `node:${nodeSeq}`;
+          nodeSeq += 1;
+          return leaf(nodeId, id);
+        }
+        const first = build(node.first);
+        const second = build(node.second);
+        const nodeId = `node:${nodeSeq}`;
+        nodeSeq += 1;
+        return {
+          type: "split",
+          id: nodeId,
+          orientation: node.orientation,
+          ratio: Math.max(0.1, Math.min(0.9, node.ratio)),
+          first,
+          second,
+        };
+      };
+
+      const tree = build(layout);
+      const wsId = `workspace:${state.wsSeq}`;
+      const workspace: Workspace = {
+        id: wsId,
+        customTitle: null,
+        tree,
+        focusedSurfaceId: focusTarget ?? firstLeaf(tree).surfaceId,
+        layoutMode: "splits",
+        canvasPanes: [],
+      };
+      set({
+        workspaces: [...state.workspaces, workspace],
+        activeWorkspaceId: wsId,
+        surfaces,
+        wsSeq: state.wsSeq + 1,
+        surfaceSeq,
+        nodeSeq,
+      });
+      emitLifecycle("workspace.created", "workspace", {
+        workspaceId: wsId,
+        payload: { source: "saved-layout", workspace_count: state.workspaces.length + 1 },
+      });
+      emitLifecycle("workspace.selected", "workspace", {
+        workspaceId: wsId,
+        payload: { previous_workspace_id: state.activeWorkspaceId },
+      });
+      return wsId;
+    },
+
     setSurfaceRuntime: (surfaceId, runtime) => {
       const state = get();
       const meta = state.surfaces[surfaceId];
@@ -560,12 +751,23 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           initialInput: null, // resume-on-restore rides RestoreSurface, not meta
         };
       }
-      const workspaces: Workspace[] = snapshot.workspaces.map((w) => ({
-        id: w.id,
-        customTitle: w.customTitle,
-        tree: w.tree as TreeNode,
-        focusedSurfaceId: w.focusedSurfaceId,
-      }));
+      const workspaces: Workspace[] = snapshot.workspaces.map((w) => {
+        // M9: canvas layout mode + floating rects ride the workspace snapshot as
+        // (schema-tolerant) extra keys; restore them so a canvas workspace comes
+        // back floating and toggling to splits still knows its retained rects.
+        const extra = w as typeof w & {
+          layoutMode?: LayoutMode;
+          canvasPanes?: CanvasPane[];
+        };
+        return {
+          id: w.id,
+          customTitle: w.customTitle,
+          tree: w.tree as TreeNode,
+          focusedSurfaceId: w.focusedSurfaceId,
+          layoutMode: extra.layoutMode === "canvas" ? "canvas" : "splits",
+          canvasPanes: Array.isArray(extra.canvasPanes) ? extra.canvasPanes : [],
+        };
+      });
       if (workspaces.length === 0) return; // nothing to restore; keep the seed
       const activeWorkspaceId = workspaces.some((w) => w.id === snapshot.activeWorkspaceId)
         ? snapshot.activeWorkspaceId

@@ -67,12 +67,32 @@ export interface SurfaceSnapshot {
   agentResumeCommand?: string | null;
 }
 
+/**
+ * M9 canvas layout: one floating pane's absolute rect (workspace-view relative,
+ * CSS px). z-order is the array index in `WorkspaceSnapshot.canvasPanes`
+ * (back→front), mirroring cmux's CanvasLayout.panes ordering.
+ */
+export interface CanvasPaneSnapshot {
+  surfaceId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface WorkspaceSnapshot {
   id: string;
   /** User rename overriding the auto (focused-surface) title; null = auto. */
   customTitle: string | null;
   tree: TreeNodeSnapshot;
   focusedSurfaceId: string;
+  /** M9: "splits" (tiled) or "canvas" (floating). Absent → splits. */
+  layoutMode?: "splits" | "canvas";
+  /**
+   * M9: floating-pane rects in z-order (back→front). Persisted whenever any
+   * exist so positions survive toggling back to splits (cmux behavior).
+   */
+  canvasPanes?: CanvasPaneSnapshot[];
 }
 
 export interface SessionSnapshot {
@@ -164,6 +184,11 @@ function isWorkspaceSnapshot(v: unknown): v is WorkspaceSnapshot {
   if (!(v["customTitle"] === null || typeof v["customTitle"] === "string")) return false;
   if (typeof v["focusedSurfaceId"] !== "string") return false;
   if (!isTreeNode(v["tree"])) return false;
+  // M9 canvas fields are optional; tolerate absent/valid, reject malformed.
+  if ("layoutMode" in v && v["layoutMode"] !== "splits" && v["layoutMode"] !== "canvas") return false;
+  if ("canvasPanes" in v && v["canvasPanes"] !== undefined && !Array.isArray(v["canvasPanes"])) {
+    return false;
+  }
   return true;
 }
 

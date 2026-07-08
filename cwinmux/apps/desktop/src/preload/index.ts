@@ -13,6 +13,14 @@ import {
   type ControlBridgeRequest,
   type ControlBridgeResponse,
   type CwinmuxApi,
+  type DockConfig,
+  type FsChangedEvent,
+  type FsReadDirResult,
+  type FeedItem,
+  type LayoutMutationResult,
+  type SavedLayoutInfo,
+  type TopKillCommand,
+  type TopSnapshot,
   type ConfigStatePayload,
   type ConfigWriteResult,
   type JsonValue,
@@ -156,6 +164,32 @@ const api: CwinmuxApi = {
   newWindow: (): void => {
     ipcRenderer.send(Channels.windowNew);
   },
+
+  // M9: right-sidebar Dock config.
+  getDockConfig: (): Promise<DockConfig> => ipcRenderer.invoke(Channels.dockGet),
+
+  // M9: file explorer.
+  readDir: (path: string): Promise<FsReadDirResult> => ipcRenderer.invoke(Channels.fsReadDir, path),
+  watchDirs: (dirs: string[]): void => {
+    ipcRenderer.send(Channels.fsWatch, dirs);
+  },
+  onFsChanged: (cb: (event: FsChangedEvent) => void) => on(Channels.fsChanged, cb),
+
+  // M9: task manager / top.
+  getTop: (): Promise<TopSnapshot> => ipcRenderer.invoke(Channels.topGet),
+  killTop: (command: TopKillCommand): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke(Channels.topKill, command),
+
+  // M9: feed.
+  onFeed: (cb: (item: FeedItem) => void) => on(Channels.feedEvent, cb),
+  getFeed: (): Promise<FeedItem[]> => ipcRenderer.invoke(Channels.feedGet),
+
+  // M9: saved layouts.
+  layoutSave: (name: string, workspaceId?: string): Promise<LayoutMutationResult> =>
+    ipcRenderer.invoke(Channels.layoutSave, name, workspaceId ?? null),
+  layoutList: (): Promise<SavedLayoutInfo[]> => ipcRenderer.invoke(Channels.layoutList),
+  layoutOpen: (name: string): Promise<LayoutMutationResult> =>
+    ipcRenderer.invoke(Channels.layoutOpen, name),
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

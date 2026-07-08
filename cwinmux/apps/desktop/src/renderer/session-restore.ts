@@ -93,12 +93,18 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
     surfaces[id] = snap;
   }
 
-  const workspaces: WorkspaceSnapshot[] = s.workspaces.map((ws) => ({
-    id: ws.id,
-    customTitle: ws.customTitle,
-    tree: ws.tree as TreeNodeSnapshot,
-    focusedSurfaceId: ws.focusedSurfaceId,
-  }));
+  const workspaces: WorkspaceSnapshot[] = s.workspaces.map((ws) => {
+    const snap: WorkspaceSnapshot = {
+      id: ws.id,
+      customTitle: ws.customTitle,
+      tree: ws.tree as TreeNodeSnapshot,
+      focusedSurfaceId: ws.focusedSurfaceId,
+    };
+    // M9: persist canvas mode + rects whenever any exist (survives toggle-back).
+    if (ws.layoutMode === "canvas") snap.layoutMode = "canvas";
+    if (ws.canvasPanes.length > 0) snap.canvasPanes = ws.canvasPanes;
+    return snap;
+  });
 
   return {
     workspaces,

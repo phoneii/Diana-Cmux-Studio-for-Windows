@@ -15,9 +15,41 @@ import type {
   BridgeWorkspaceRow,
   ControlBridgeRequest,
 } from "../shared/ipc";
-import { useWorkspaceStore, workspaceTitle, type Workspace, type SurfaceMeta } from "./store/workspaceStore";
-import { collectSurfaces } from "./store/tree";
+import {
+  useWorkspaceStore,
+  workspaceTitle,
+  type LayoutNode,
+  type Workspace,
+  type SurfaceMeta,
+} from "./store/workspaceStore";
+import { collectSurfaces, type TreeNode } from "./store/tree";
 import { getPane } from "./pane-registry";
+
+/** Build a portable layout node (structural; no live ids) from a live tree. */
+function captureLayoutNode(node: TreeNode, surfaces: Record<string, SurfaceMeta>, focusedId: string): LayoutNode {
+  if (node.type === "leaf") {
+    const meta = surfaces[node.surfaceId];
+    return {
+      type: "leaf",
+      surface: {
+        kind: meta?.kind ?? "terminal",
+        cwd: meta?.cwd ?? null,
+        shell: meta?.shell ?? "auto",
+        distro: meta?.distro ?? null,
+        url: meta?.url ?? null,
+        filePath: meta?.filePath ?? null,
+        focus: node.surfaceId === focusedId,
+      },
+    };
+  }
+  return {
+    type: "split",
+    orientation: node.orientation,
+    ratio: node.ratio,
+    first: captureLayoutNode(node.first, surfaces, focusedId),
+    second: captureLayoutNode(node.second, surfaces, focusedId),
+  };
+}
 
 function surfaceRows(
   ws: Workspace,
@@ -168,6 +200,38 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       if (surfaceId === null) return null;
       store.selectWorkspace(wsId);
       return { surfaceId, workspaceId: wsId };
+    }
+
+    case "workspace.captureLayout": {
+      // M9 saved layouts: snapshot a workspace's split tree + surface kinds/cwds
+      // into a portable layout node (no live ids). Default = active workspace.
+      const wsId =
+        typeof args.workspaceId === "string" && args.workspaceId.length > 0
+          ? args.workspaceId
+          : store.activeWorkspaceId;
+      const ws = store.workspaces.find((w) => w.id === wsId);
+      if (!ws) return null;
+      const layout = captureLayoutNode(ws.tree, store.surfaces, ws.focusedSurfaceId);
+      const cwd = store.surfaces[ws.focusedSurfaceId]?.cwd ?? null;
+      return {
+        name: workspaceTitle(ws, store.surfaces),
+        cwd,
+        surfaceCount: collectSurfaces(ws.tree).length,
+        layout,
+      };
+    }
+
+    case "workspace.applyLayout": {
+      // M9: build a NEW workspace from a captured layout (spawns shells at cwds).
+      const layout = args.layout as LayoutNode | undefined;
+      if (!layout || typeof layout !== "object") return null;
+      const workspaceId = store.applyLayout(layout);
+      if (workspaceId === null) return null;
+      queueMicrotask(() => {
+        const ws = useWorkspaceStore.getState().workspaces.find((w) => w.id === workspaceId);
+        if (ws) getPane(ws.focusedSurfaceId)?.focus();
+      });
+      return { workspaceId };
     }
 
     default:

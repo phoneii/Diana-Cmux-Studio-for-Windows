@@ -36,6 +36,7 @@ export type {
   TreeNodeSnapshot,
   SurfaceSnapshot,
   WorkspaceSnapshot,
+  CanvasPaneSnapshot,
   SessionSnapshot,
 } from "./session-schema.js";
 

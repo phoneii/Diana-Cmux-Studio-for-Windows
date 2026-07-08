@@ -2,7 +2,8 @@ import { memo, useCallback, useRef } from "react";
 import type { SplitNode, TreeNode } from "./store/tree";
 import { TerminalPane } from "./TerminalPane";
 import { PanelPane } from "./PanelPane";
-import { useWorkspaceStore } from "./store/workspaceStore";
+import { CanvasView } from "./CanvasView";
+import { useWorkspaceStore, type CanvasPane, type LayoutMode } from "./store/workspaceStore";
 
 interface NodeProps {
   node: TreeNode;
@@ -125,6 +126,9 @@ export interface WorkspaceViewProps {
   tree: TreeNode;
   focusedSurfaceId: string;
   active: boolean;
+  /** M9: "canvas" renders floating panes; "splits" renders the tiled tree. */
+  layoutMode: LayoutMode;
+  canvasPanes: CanvasPane[];
 }
 
 /**
@@ -139,6 +143,8 @@ export const WorkspaceView = memo(function WorkspaceView({
   tree,
   focusedSurfaceId,
   active,
+  layoutMode,
+  canvasPanes,
 }: WorkspaceViewProps) {
   const focusSurface = useWorkspaceStore((s) => s.focusSurface);
 
@@ -149,16 +155,29 @@ export const WorkspaceView = memo(function WorkspaceView({
 
   return (
     <div
-      className={active ? "workspace-view active" : "workspace-view"}
+      className={
+        (active ? "workspace-view active" : "workspace-view") +
+        (layoutMode === "canvas" ? " canvas" : "")
+      }
       data-workspace-id={workspaceId}
+      data-layout-mode={layoutMode}
       aria-hidden={!active}
     >
-      <RenderNode
-        node={tree}
-        workspaceId={workspaceId}
-        focusedSurfaceId={focusedSurfaceId}
-        onFocusRequest={onFocusRequest}
-      />
+      {layoutMode === "canvas" ? (
+        <CanvasView
+          workspaceId={workspaceId}
+          canvasPanes={canvasPanes}
+          focusedSurfaceId={focusedSurfaceId}
+          onFocusRequest={onFocusRequest}
+        />
+      ) : (
+        <RenderNode
+          node={tree}
+          workspaceId={workspaceId}
+          focusedSurfaceId={focusedSurfaceId}
+          onFocusRequest={onFocusRequest}
+        />
+      )}
     </div>
   );
 });
