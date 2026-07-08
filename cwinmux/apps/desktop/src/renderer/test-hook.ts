@@ -14,8 +14,9 @@ import { getPane, paneRect } from "./pane-registry";
 import { usePaletteStore } from "./palette-store";
 import { useNotificationStore } from "./store/notificationStore";
 import { useMetadataStore } from "./store/metadataStore";
+import { useAgentStore } from "./store/agentStore";
 import { flushSessionNow } from "./session-restore";
-import type { MetadataSnapshot, NotificationView } from "../shared/ipc";
+import type { AgentStateView, MetadataSnapshot, NotificationView } from "../shared/ipc";
 
 export interface LayoutSnapshot {
   activeWorkspaceId: string;
@@ -59,6 +60,8 @@ export interface CwinmuxTestApi {
   metadata: (workspaceId: string) => MetadataSnapshot | null;
   /** M3b: force a full session snapshot (with scrollback) push to main now. */
   flushSession: () => void;
+  /** M5: current agent-state view (per-surface + per-workspace status). */
+  agentState: () => AgentStateView;
 }
 
 const api: CwinmuxTestApi = {
@@ -99,6 +102,7 @@ const api: CwinmuxTestApi = {
   notifPanelOpen: () => useNotificationStore.getState().panelOpen,
   metadata: (workspaceId) => useMetadataStore.getState().byWorkspace[workspaceId] ?? null,
   flushSession: () => flushSessionNow(),
+  agentState: () => useAgentStore.getState().view,
 };
 
 function collect(node: TreeNode, out: string[]): void {

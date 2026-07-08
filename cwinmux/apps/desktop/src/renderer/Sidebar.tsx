@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { useWorkspaceStore, workspaceSurfaceCount, workspaceTitle } from "./store/workspaceStore";
 import { useNotificationStore } from "./store/notificationStore";
 import { useMetadataStore } from "./store/metadataStore";
+import { useAgentStore } from "./store/agentStore";
 import {
   SidebarRow,
   type SidebarRowActions,
@@ -46,6 +47,8 @@ export function Sidebar() {
   const summaries = useNotificationStore((s) => s.view.workspaceSummaries);
   // M3b: per-workspace git/PR/ports metadata (mirror of main's hub).
   const metadata = useMetadataStore((s) => s.byWorkspace);
+  // M5: per-workspace agent roll-up (name + merged status) from main.
+  const agentWorkspaces = useAgentStore((s) => s.view.workspaces);
 
   const dragFrom = useRef<number | null>(null);
   const dragTo = useRef<number | null>(null);
@@ -69,6 +72,14 @@ export function Sidebar() {
           latest !== null && latest !== undefined
             ? latest.body.trim() || latest.title.trim() || null
             : null;
+        const agentState = agentWorkspaces[ws.id];
+        const agent =
+          agentState && (agentState.agentName || agentState.agentId)
+            ? {
+                name: agentState.agentName ?? agentState.agentId ?? "Agent",
+                status: agentState.status,
+              }
+            : null;
         return {
           id: ws.id,
           index,
@@ -78,9 +89,10 @@ export function Sidebar() {
           unreadCount: summary?.unread ?? 0,
           latestText,
           meta: toRowMeta(metadata[ws.id]),
+          agent,
         };
       }),
-    [workspaces, surfaces, activeId, summaries, metadata],
+    [workspaces, surfaces, activeId, summaries, metadata, agentWorkspaces],
   );
 
   const actions: SidebarRowActions = useMemo(

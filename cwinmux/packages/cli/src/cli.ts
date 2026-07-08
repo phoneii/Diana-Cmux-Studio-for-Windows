@@ -161,6 +161,7 @@ const VERB_TABLE: Record<string, Verb> = {
   send: runSend,
   notify: runNotify,
   wsl: runWsl,
+  hooks: runHooks,
 };
 
 async function dispatch(command: string, args: string[], context: CommandContext): Promise<void> {
@@ -520,4 +521,102 @@ async function runWslInstallCli(args: string[], context: CommandContext): Promis
   }
   const output = typeof payload["output"] === "string" ? (payload["output"] as string) : "";
   context.io.stdout(output.trim().length > 0 ? output.trim() : "OK");
+}
+
+/**
+ * `cwinmux hooks <setup|uninstall|status>` (M5). Round-trips through the app
+ * socket: the main process runs the pure planner/applier from @cwinmux/agents.
+ * The CLI forwards its own HOME so the install lands in the caller's world (a
+ * WSL distro's $HOME, or a sandboxed HOME in the e2e).
+ */
+async function runHooks(args: string[], context: CommandContext): Promise<void> {
+  const sub = args[0];
+  const rest = args.slice(1);
+  if (sub === "setup") return runHooksSetup(rest, context);
+  if (sub === "uninstall") return runHooksUninstall(rest, context);
+  if (sub === "status") return runHooksStatus(rest, context);
+  throw new CLIError(
+    "Usage: cwinmux hooks <setup|uninstall|status> [--agent claude|codex|pi|all] [--dry-run] [--json]",
+  );
+}
+
+/** Caller-world context (home + platform) the app uses to resolve config paths. */
+function hooksContextParams(context: CommandContext): JsonObject {
+  const env = context.io.env;
+  const platform = (context.io.platform ?? process.platform) === "win32" ? "win" : "posix";
+  const home =
+    env["CWINMUX_AGENT_HOME"] ??
+    (platform === "win" ? env["USERPROFILE"] : env["HOME"]);
+  const params: JsonObject = { platform };
+  if (home !== undefined && home.trim().length > 0) params["home"] = home;
+  return params;
+}
+
+async function runHooksSetup(args: string[], context: CommandContext): Promise<void> {
+  const { value: agent, rest } = parseOption(args, "--agent");
+  const { present: dryRun } = parseFlag(rest, "--dry-run");
+  const params: JsonObject = { ...hooksContextParams(context) };
+  if (agent !== undefined) params["agent"] = agent;
+  if (dryRun) params["dry_run"] = true;
+  const payload = await context.client.request("agent.hooks.setup", params);
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  const results = Array.isArray(payload["results"]) ? (payload["results"] as JsonObject[]) : [];
+  if (results.length === 0) {
+    context.io.stdout("No hook-capable agents found (name one with --agent, or install its CLI).");
+    return;
+  }
+  const bridge = typeof payload["bridge_path"] === "string" ? (payload["bridge_path"] as string) : "";
+  context.io.stdout(
+    payload["dry_run"] === true ? `Hook install plan (dry run):` : `Installed agent hooks:`,
+  );
+  for (const r of results) {
+    const name = typeof r["display_name"] === "string" ? r["display_name"] : String(r["agent"]);
+    context.io.stdout(`  ${name}: ${String(r["status"])}`);
+    const files = Array.isArray(r["files"]) ? (r["files"] as JsonObject[]) : [];
+    for (const f of files) {
+      const status = f["status"] !== undefined ? ` [${String(f["status"])}]` : "";
+      context.io.stdout(`    ${String(f["path"])}${status}`);
+    }
+  }
+  if (bridge) context.io.stdout(`  bridge: ${bridge}`);
+}
+
+async function runHooksUninstall(args: string[], context: CommandContext): Promise<void> {
+  const { value: agent } = parseOption(args, "--agent");
+  const params: JsonObject = { ...hooksContextParams(context) };
+  if (agent !== undefined) params["agent"] = agent;
+  const payload = await context.client.request("agent.hooks.uninstall", params);
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  const results = Array.isArray(payload["results"]) ? (payload["results"] as JsonObject[]) : [];
+  context.io.stdout("Removed agent hooks:");
+  for (const r of results) {
+    const name = typeof r["display_name"] === "string" ? r["display_name"] : String(r["agent"]);
+    context.io.stdout(`  ${name}: ${String(r["status"])}`);
+  }
+}
+
+async function runHooksStatus(args: string[], context: CommandContext): Promise<void> {
+  const { value: agent } = parseOption(args, "--agent");
+  const params: JsonObject = { ...hooksContextParams(context) };
+  if (agent !== undefined) params["agent"] = agent;
+  const payload = await context.client.request("agent.hooks.status", params);
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  const results = Array.isArray(payload["results"]) ? (payload["results"] as JsonObject[]) : [];
+  const bridgeExists = payload["bridge_exists"] === true;
+  for (const r of results) {
+    const name = typeof r["display_name"] === "string" ? r["display_name"] : String(r["agent"]);
+    const installed = r["installed"] === true ? "installed" : "not installed";
+    const onPath = r["on_path"] === true ? "" : " (not on PATH)";
+    context.io.stdout(`  ${name}: ${installed}${onPath}`);
+  }
+  context.io.stdout(`  bridge: ${bridgeExists ? "present" : "absent"}`);
 }

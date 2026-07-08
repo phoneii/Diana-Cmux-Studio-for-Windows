@@ -20,6 +20,7 @@
  *   before the respawned PTY attaches.
  */
 import { useWorkspaceStore } from "./store/workspaceStore";
+import { useAgentStore } from "./store/agentStore";
 import { getPane } from "./pane-registry";
 import { primeRestore, type RestoreSurface } from "./terminal-instance";
 import type { SessionSnapshot } from "../shared/ipc";
@@ -52,6 +53,7 @@ function capScrollback(text: string): string {
 export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
   const s = useWorkspaceStore.getState();
 
+  const agentView = useAgentStore.getState().view.surfaces;
   const surfaces: Record<string, SurfaceSnapshot> = {};
   for (const [id, meta] of Object.entries(s.surfaces)) {
     const snap: SurfaceSnapshot = {
@@ -63,6 +65,14 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
       // same distro (and the sidebar keeps its "(WSL)" label).
       distro: meta.distro,
     };
+    // M5: if an agent session is live on this surface, record it so a restored
+    // surface re-runs its resume command (agent re-attaches its conversation).
+    const agent = agentView[id];
+    if (agent && agent.sessionId && agent.resumeCommand) {
+      snap.agentId = agent.agentId;
+      snap.agentSessionId = agent.sessionId;
+      snap.agentResumeCommand = agent.resumeCommand;
+    }
     if (captureScrollback) {
       const raw = getPane(id)?.serialize();
       if (typeof raw === "string") snap.scrollback = capScrollback(raw);
@@ -165,6 +175,10 @@ export async function restoreSessionBeforeRender(): Promise<void> {
       cwd: surface.cwd,
       shell: surface.shell,
       distro: surface.distro ?? null,
+      // M5: re-run the recorded resume command so the agent re-attaches.
+      resumeCommand: surface.agentResumeCommand
+        ? surface.agentResumeCommand + "\r"
+        : null,
     };
   }
   primeRestore(restoreMap);

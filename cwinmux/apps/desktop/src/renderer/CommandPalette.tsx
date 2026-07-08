@@ -25,6 +25,7 @@ import { usePaletteStore } from "./palette-store";
 import { executeAction, IMPLEMENTED_ACTIONS } from "./keybindings/dispatch";
 import { useWorkspaceStore } from "./store/workspaceStore";
 import { useShellCatalogStore } from "./store/shellCatalogStore";
+import { useAgentSessionStore, formatAge, resumeSession } from "./store/agentSessionStore";
 import { getPane } from "./pane-registry";
 import { fuzzyMatch } from "./fuzzy";
 
@@ -109,6 +110,15 @@ export function CommandPalette() {
   // listed first so they surface prominently in the (empty-query) palette.
   const catalog = useShellCatalogStore((s) => s.entries);
   const newWorkspace = useWorkspaceStore((s) => s.newWorkspace);
+
+  // M5: "Resume agent session…" — recent Claude/Codex sessions for the active
+  // workspace's cwd, refreshed each time the palette opens.
+  const sessions = useAgentSessionStore((s) => s.entries);
+  const refreshSessions = useAgentSessionStore((s) => s.refresh);
+  useEffect(() => {
+    if (open) void refreshSessions();
+  }, [open, refreshSessions]);
+
   const commands: Command[] = useMemo(() => {
     const shellCommands: Command[] = catalog.map((entry) => ({
       id: `new-workspace:${entry.id}`,
@@ -117,8 +127,21 @@ export function CommandPalette() {
       hint: null,
       run: () => newWorkspace(entry.distro !== undefined ? { shell: entry.shell, distro: entry.distro } : { shell: entry.shell }),
     }));
-    return [...shellCommands, ...ACTION_COMMANDS];
-  }, [catalog, newWorkspace]);
+    const resumeCommands: Command[] = sessions.map((entry) => {
+      const label =
+        `Resume agent session: ${entry.agent}` +
+        (entry.title ? ` · ${entry.title}` : "") +
+        ` · ${formatAge(entry.ageMs)}`;
+      return {
+        id: `resume:${entry.id}`,
+        label,
+        group: "navigation",
+        hint: null,
+        run: () => resumeSession(entry),
+      };
+    });
+    return [...resumeCommands, ...shellCommands, ...ACTION_COMMANDS];
+  }, [catalog, newWorkspace, sessions]);
 
   const rows: FilteredRow[] = useMemo(() => {
     const trimmed = query.trim();

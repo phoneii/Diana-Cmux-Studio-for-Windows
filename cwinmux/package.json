@@ -22,6 +22,7 @@
     "e2e:m2": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m2.e2e.mjs'",
     "e2e:m2p2": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m2p2.e2e.mjs'",
     "e2e:m4": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m4.e2e.mjs'",
+    "e2e:m5": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m5.e2e.mjs'",
     "fetch:node-pty-win32": "node scripts/fetch-node-pty-win32.mjs"
   },
   "devDependencies": {

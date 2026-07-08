@@ -59,6 +59,12 @@ export interface SurfaceSnapshot {
   scrollback?: string | null;
   /** sha1 of the persisted scrollback text; set by the store, used for change detection. */
   scrollbackHash?: string | null;
+  /** M5: catalog id of the agent that was live in this surface (`claude`/…). */
+  agentId?: string | null;
+  /** M5: the agent's session id, so restore can re-attach the conversation. */
+  agentSessionId?: string | null;
+  /** M5: native resume command line to re-run on restore (`claude --resume <id>`). */
+  agentResumeCommand?: string | null;
 }
 
 export interface WorkspaceSnapshot {
@@ -142,6 +148,12 @@ function isSurfaceSnapshot(v: unknown): v is SurfaceSnapshot {
     )
   ) {
     return false;
+  }
+  // M5: optional agent-resume fields (string | null | absent).
+  for (const key of ["agentId", "agentSessionId", "agentResumeCommand"] as const) {
+    if (key in v && !(v[key] === null || v[key] === undefined || typeof v[key] === "string")) {
+      return false;
+    }
   }
   return true;
 }

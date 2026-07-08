@@ -76,7 +76,71 @@ export const Channels = {
   // M4: WSL2 — shell catalog for the "+"/palette picker, distro enumeration.
   shellCatalogGet: "shell:catalog-get",
   wslListDistros: "wsl:list-distros",
+  // M5: agents — per-surface agent runtime state (detector/activity/hooks
+  // merged in main), coalesced to the renderer for the sidebar + pane dot.
+  //   agentState    — main pushes the whole AgentStateView on change (100ms).
+  //   agentGetState — renderer pulls the current view on mount.
+  //   agentSessions — renderer requests the resume-session list for a cwd.
+  agentState: "agent:state",
+  agentGetState: "agent:get-state",
+  agentSessions: "agent:sessions",
 } as const;
+
+// ---------------------------------------------------------------------------
+// M5: agent runtime state (owned by main's AgentService)
+// ---------------------------------------------------------------------------
+
+/** Merged agent status for a surface (hook > detector > activity). */
+export type AgentStatus = "running" | "awaiting-input" | "idle";
+
+/** A critical action the detector flagged on a surface's output. */
+export interface AgentCriticalInfo {
+  action: string;
+  riskLevel: "review" | "critical";
+}
+
+/** Per-surface agent state pushed to the renderer. */
+export interface AgentSurfaceState {
+  surfaceId: string;
+  /** Catalog id (`claude`/`codex`/`pi`/…) or null when unidentified. */
+  agentId: string | null;
+  /** Display label ("Claude Code") or null. */
+  agentName: string | null;
+  status: AgentStatus;
+  lastCritical: AgentCriticalInfo | null;
+  /** Active agent session id (from a SessionStart hook) or null — persisted to
+   *  the session snapshot so a restored surface can re-run its resume command. */
+  sessionId: string | null;
+  /** Native resume command line for `sessionId` (null when no session bound). */
+  resumeCommand: string | null;
+}
+
+/** Per-workspace roll-up (the most attention-worthy surface's agent). */
+export interface AgentWorkspaceState {
+  agentId: string | null;
+  agentName: string | null;
+  status: AgentStatus;
+}
+
+/** The whole agent state view (mirror of main's per-surface map). */
+export interface AgentStateView {
+  surfaces: Record<string, AgentSurfaceState>;
+  workspaces: Record<string, AgentWorkspaceState>;
+}
+
+/** One resumable agent session for the palette's "Resume agent session…" flow. */
+export interface AgentSessionEntry {
+  id: string;
+  agent: string;
+  sessionId: string;
+  title: string;
+  preview: string | null;
+  cwd: string | null;
+  /** Age in ms since last modified (for the "3m ago" label). */
+  ageMs: number;
+  /** Native resume argv joined into a command line (typed into a new surface). */
+  resumeCommand: string;
+}
 
 // ---------------------------------------------------------------------------
 // M4: WSL2 — the shell catalog powering the new-workspace shell picker.
@@ -338,6 +402,13 @@ export interface CwinmuxApi {
   // M4: WSL2 shell catalog for the new-workspace shell picker.
   /** Available shells (native + WSL distros) for the "+"/palette picker. */
   getShellCatalog(): Promise<ShellCatalogEntry[]>;
+  // M5: agents.
+  /** Current agent state view (late-mounting renderer). */
+  getAgentState(): Promise<AgentStateView>;
+  /** Subscribe to agent-state pushes (per-surface status changes). */
+  onAgentState(cb: (view: AgentStateView) => void): () => void;
+  /** List resumable agent sessions for a working directory (resume palette). */
+  listAgentSessions(cwd: string | null): Promise<AgentSessionEntry[]>;
 }
 
 declare global {

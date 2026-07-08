@@ -6,6 +6,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import {
   Channels,
+  type AgentSessionEntry,
+  type AgentStateView,
   type ControlBridgeRequest,
   type ControlBridgeResponse,
   type CwinmuxApi,
@@ -105,6 +107,12 @@ const api: CwinmuxApi = {
 
   // M4: WSL2 shell catalog.
   getShellCatalog: (): Promise<ShellCatalogEntry[]> => ipcRenderer.invoke(Channels.shellCatalogGet),
+
+  // M5: agents.
+  getAgentState: (): Promise<AgentStateView> => ipcRenderer.invoke(Channels.agentGetState),
+  onAgentState: (cb: (view: AgentStateView) => void) => on(Channels.agentState, cb),
+  listAgentSessions: (cwd: string | null): Promise<AgentSessionEntry[]> =>
+    ipcRenderer.invoke(Channels.agentSessions, cwd),
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { FindBar } from "./FindBar";
 import { NotificationRing } from "./NotificationRing";
+import { AgentPaneIndicator } from "./AgentPaneIndicator";
 import { registerPane, unregisterPane } from "./pane-registry";
 import { acquireInstance, getInstance } from "./terminal-instance";
 
@@ -127,6 +128,8 @@ function TerminalPaneImpl({ surfaceId, workspaceId, focused, onFocusRequest }: T
       {/* M3a: attention ring — a sibling overlay that subscribes to the notif
           store itself, so notification changes never re-render the terminal. */}
       <NotificationRing surfaceId={surfaceId} />
+      {/* M5: subtle agent-status dot in the pane corner (active agents only). */}
+      <AgentPaneIndicator surfaceId={surfaceId} />
       {findOpen && (
         <FindBar onQuery={doQuery} onNext={doNext} onPrev={doPrev} onClose={doClose} />
       )}

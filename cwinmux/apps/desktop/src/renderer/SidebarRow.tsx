@@ -1,5 +1,17 @@
 import { memo } from "react";
-import type { PrState, PrChecksStatus } from "../shared/ipc";
+import type { AgentStatus, PrState, PrChecksStatus } from "../shared/ipc";
+
+/** cmux-style label for an agent status (sidebar metadata text). */
+function agentStatusLabel(status: AgentStatus): string {
+  switch (status) {
+    case "running":
+      return "working…";
+    case "awaiting-input":
+      return "needs input";
+    case "idle":
+      return "idle";
+  }
+}
 
 /**
  * M3b: formatted git/PR/ports metadata for the sidebar's third line. A plain
@@ -28,6 +40,8 @@ export interface SidebarRowVM {
   latestText: string | null;
   /** M3b: git/PR/ports metadata; null until the hub reports anything. */
   meta: SidebarRowMeta | null;
+  /** M5: live agent on this workspace (name + merged status), or null. */
+  agent: { name: string; status: AgentStatus } | null;
 }
 
 /** CI-checks glyph mirroring cmux's PR badge (pass ✓ / fail ✕ / pending •). */
@@ -154,6 +168,21 @@ function SidebarRowImpl({ row, actions }: SidebarRowProps) {
         <div className="sidebar-row-title" title={row.title}>
           {row.title}
         </div>
+        {row.agent ? (
+          <div
+            className="sidebar-row-agent"
+            data-testid="sidebar-agent"
+            data-agent-status={row.agent.status}
+            title={`${row.agent.name} · ${agentStatusLabel(row.agent.status)}`}
+          >
+            <span
+              className={`agent-status-dot agent-status-${row.agent.status}`}
+              aria-hidden
+            />
+            <span className="sidebar-agent-name">{row.agent.name}</span>
+            <span className="sidebar-agent-status">{agentStatusLabel(row.agent.status)}</span>
+          </div>
+        ) : null}
         {row.latestText ? (
           <div
             className="sidebar-row-latest"

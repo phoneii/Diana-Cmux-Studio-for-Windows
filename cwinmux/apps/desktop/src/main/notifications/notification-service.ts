@@ -142,6 +142,38 @@ export class NotificationService {
     };
   }
 
+  /**
+   * M5: an agent-hook / agent-status notification (turn-complete, needs-input,
+   * push). Attribution mirrors `createFromSocket` (explicit workspace > the
+   * surface's owning workspace > the renderer's active workspace) but the entry
+   * carries the `agent-hook` source so the UI/history can distinguish it.
+   */
+  createAgentNotification(input: {
+    title: string;
+    body: string;
+    workspaceId?: string;
+    surfaceId?: string;
+  }): { id: string; workspaceId: string; surfaceId: string | null } | null {
+    let workspaceId = input.workspaceId;
+    const surfaceId = input.surfaceId ?? null;
+    if (workspaceId === undefined && surfaceId !== null) {
+      workspaceId = this.surfaceWorkspace.get(surfaceId);
+    }
+    if (workspaceId === undefined) {
+      workspaceId = this.rendererFocus.activeWorkspaceId ?? undefined;
+    }
+    if (workspaceId === undefined) return null;
+    const outcome = this.store.add({
+      workspaceId,
+      surfaceId,
+      title: input.title,
+      body: input.body,
+      source: "agent-hook",
+    });
+    this.maybeToast(outcome.notification.id, outcome.shouldToast);
+    return { id: outcome.notification.id, workspaceId, surfaceId };
+  }
+
   // ── control-socket methods ───────────────────────────────────────────
 
   /** Register the `notification.*` v2 methods on the control server. */

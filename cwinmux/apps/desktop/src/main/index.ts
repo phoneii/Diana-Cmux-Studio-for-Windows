@@ -18,6 +18,7 @@ import { NotificationService } from "./notifications/notification-service";
 import { MetadataService } from "./metadata/metadata-service";
 import { SessionManager } from "./session/session-manager";
 import { WslService } from "./wsl/wsl-service";
+import { AgentService } from "./agents/agent-service";
 import { Channels } from "../shared/ipc";
 
 // Single window for M0; multi-window arrives in M8.
@@ -27,6 +28,7 @@ let notifications: NotificationService | null = null;
 let metadata: MetadataService | null = null;
 let session: SessionManager | null = null;
 let wsl: WslService | null = null;
+let agents: AgentService | null = null;
 
 /**
  * Where the WSL relay files live (relay.json + relay.pw). Contract:
@@ -79,6 +81,14 @@ async function start(): Promise<void> {
   wsl = new WslService();
   wsl.registerIpc();
 
+  // M5: agent framework — per-surface detector + shared activity monitor fed
+  // from the PTY tap, hook intake + install verbs (registered on the control
+  // server below), and the resume-session index. Created before terminal IPC
+  // so the detector taps from the first spawn.
+  // defaultBridgeInstallPath appends `hooks/cwinmux-bridge.mjs` under this dir
+  // (win) — pass the raw userData root, not a hooks subdir, to avoid doubling.
+  agents = new AgentService(mainWindow, notifications, app.getPath("userData"));
+
   const registered = await registerTerminalIpc(
     mainWindow,
     {
@@ -91,6 +101,7 @@ async function start(): Promise<void> {
     },
     notifications,
     metadata,
+    agents,
   );
 
   // M2p2: control server (unix socket / named pipe), dispatching into the
@@ -103,6 +114,7 @@ async function start(): Promise<void> {
     resolveRelayDir(),
     notifications,
     wsl,
+    agents,
   );
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
@@ -142,6 +154,8 @@ app.on("will-quit", () => {
   notifications = null;
   wsl?.dispose();
   wsl = null;
+  agents?.dispose();
+  agents = null;
   const closing = controlPlane;
   controlPlane = null;
   if (closing !== null) {

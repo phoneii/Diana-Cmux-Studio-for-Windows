@@ -1,0 +1,712 @@
+/**
+ * AgentService — the main-process owner of cwinmux's agent framework (M5),
+ * built on the pure `@cwinmux/agents` package (WIRING.md is the contract).
+ *
+ * Responsibilities:
+ *   1. Runtime detection: one AgentDetector per surface + one shared
+ *      ActivityMonitor, fed from the PTY output tap in the terminal IPC (the
+ *      same hot path as OscEventHub — allocation-light, observe-only). Produces
+ *      a per-surface {agentId, status, lastCritical} merged from three signals
+ *      (hook > detector > activity) and coalesced to the renderer on 100ms.
+ *   2. Hook bridge intake: the `agent.hook` control method the generated
+ *      bridge posts to. Routed per WIRING's HookPayloadKind table → status +
+ *      notifications (ring/toast) + session binding + raw-OSC suppression.
+ *   3. Hooks setup verbs: `agent.hooks.{setup,uninstall,status}` control
+ *      methods that run the pure planner/applier + materialize the bridge. Home
+ *      is injectable (CLI-provided `home` param, or CWINMUX_AGENT_HOME) so the
+ *      e2e can drive a REAL install against a sandboxed HOME.
+ *   4. Resume UI feed: `agent:sessions` renderer IPC reads the Claude/Codex
+ *      transcript index for a cwd (throttled cache).
+ *
+ * Status semantics (WIRING §1/§4): hooks are authoritative while fresh (TTL);
+ * otherwise the detector/activity fallback drives display. Awaiting-input and
+ * turn-complete raise notifications (the notification store's ring/badge is the
+ * cmux "needs attention" surface).
+ */
+import { ipcMain, type BrowserWindow } from "electron";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, delimiter } from "node:path";
+import {
+  AgentDetector,
+  ActivityMonitor,
+  agentById,
+  agentDisplayToSlug,
+  applyInstall,
+  applyRemove,
+  defaultBridgeInstallPath,
+  generateBridgeScript,
+  hookCapableAgents,
+  installBridge,
+  planInstall,
+  readAgentSessions,
+  resolveHookFiles,
+  AGENT_HOOK_METHOD,
+  type AgentEvent,
+  type CriticalEvent,
+  type HookPayloadKind,
+  type InstallContext,
+  type PlatformKind,
+} from "@cwinmux/agents";
+import { ok, err, type ControlServer, type JsonObject } from "@cwinmux/control-protocol";
+import {
+  Channels,
+  type AgentCriticalInfo,
+  type AgentSessionEntry,
+  type AgentStateView,
+  type AgentStatus,
+  type AgentSurfaceState,
+  type AgentWorkspaceState,
+} from "../../shared/ipc";
+import type { NotificationService } from "../notifications/notification-service";
+
+const PUSH_COALESCE_MS = 100;
+/** How long a hook-reported status stays authoritative over detector/activity. */
+const HOOK_TTL_MS = 30_000;
+/** Resume-session cache TTL (throttle transcript scans). */
+const SESSIONS_TTL_MS = 3_000;
+
+interface SurfaceRec {
+  workspaceId: string | null;
+  detector: AgentDetector;
+  offs: Array<() => void>;
+  // detector/activity (runtime) signal
+  runtimeStatus: AgentStatus;
+  runtimeAgentId: string | null;
+  runtimeAgentName: string | null;
+  // hook (authoritative) signal + freshness
+  hookStatus: AgentStatus | null;
+  hookAt: number;
+  hookAgentId: string | null;
+  hookAgentName: string | null;
+  lastCritical: AgentCriticalInfo | null;
+  /** A hook-integrated agent is live here → suppress raw OSC 9/777. */
+  hookActive: boolean;
+  /** Last-published effective status (transition detection). */
+  publishedStatus: AgentStatus;
+  /** Agent session id bound by a SessionStart hook (for resume-on-restore). */
+  sessionId: string | null;
+}
+
+function nowMs(): number {
+  return Date.now();
+}
+
+/** Priority for the per-workspace roll-up (attention first). */
+function statusRank(s: AgentStatus): number {
+  return s === "awaiting-input" ? 2 : s === "running" ? 1 : 0;
+}
+
+export class AgentService {
+  private readonly surfaces = new Map<string, SurfaceRec>();
+  private readonly activity = new ActivityMonitor();
+  private pushTimer: NodeJS.Timeout | null = null;
+  private sessionsCache: { key: string; at: number; entries: AgentSessionEntry[] } | null = null;
+
+  constructor(
+    private readonly win: BrowserWindow,
+    private readonly notifications: NotificationService | null,
+    private readonly userDataDir: string,
+  ) {
+    // Shared ActivityMonitor callbacks dispatch by surface id.
+    this.activity.onActive((id) => {
+      const rec = this.surfaces.get(id);
+      if (!rec) return;
+      rec.runtimeStatus = "running";
+      rec.detector.resetEmissionState(); // new burst = new turn → re-arm prompts
+      this.recompute(id);
+    });
+    this.activity.onActiveToIdle((id) => {
+      const rec = this.surfaces.get(id);
+      if (!rec) return;
+      rec.runtimeStatus = "idle";
+      this.recompute(id);
+    });
+
+    ipcMain.handle(Channels.agentGetState, () => this.view());
+    ipcMain.handle(Channels.agentSessions, (_e, cwd: string | null) => this.listSessions(cwd));
+  }
+
+  // ── PTY tap (called from the terminal IPC) ───────────────────────────────
+
+  /** Begin tracking a surface (spawn). Idempotent. */
+  attachSurface(surfaceId: string, workspaceId: string | undefined): void {
+    if (this.surfaces.has(surfaceId)) {
+      const rec = this.surfaces.get(surfaceId)!;
+      if (workspaceId) rec.workspaceId = workspaceId;
+      return;
+    }
+    const detector = new AgentDetector();
+    const rec: SurfaceRec = {
+      workspaceId: workspaceId ?? null,
+      detector,
+      offs: [],
+      runtimeStatus: "idle",
+      runtimeAgentId: null,
+      runtimeAgentName: null,
+      hookStatus: null,
+      hookAt: 0,
+      hookAgentId: null,
+      hookAgentName: null,
+      lastCritical: null,
+      hookActive: false,
+      publishedStatus: "idle",
+      sessionId: null,
+    };
+    rec.offs.push(detector.onEvent((e) => this.onDetectorEvent(surfaceId, e)));
+    rec.offs.push(detector.onCritical((c) => this.onDetectorCritical(surfaceId, c)));
+    this.surfaces.set(surfaceId, rec);
+    this.activity.start(surfaceId);
+  }
+
+  /** Feed one raw PTY chunk (observe-only; never mutates the stream). */
+  feed(surfaceId: string, chunk: string): void {
+    const rec = this.surfaces.get(surfaceId);
+    if (!rec) return;
+    rec.detector.feed(chunk);
+    this.activity.feed(surfaceId, Buffer.byteLength(chunk, "utf8"));
+  }
+
+  /** Stop tracking a surface (exit). */
+  detachSurface(surfaceId: string): void {
+    const rec = this.surfaces.get(surfaceId);
+    if (!rec) return;
+    for (const off of rec.offs) off();
+    this.activity.stop(surfaceId);
+    this.surfaces.delete(surfaceId);
+    this.schedulePush();
+  }
+
+  /** Whether raw OSC 9/777 notifications on this surface should be dropped
+   *  (a hook-integrated agent is authoritative here). WIRING §2. */
+  shouldSuppressOsc(surfaceId: string): boolean {
+    return this.surfaces.get(surfaceId)?.hookActive === true;
+  }
+
+  // ── detector/activity handlers ────────────────────────────────────────────
+
+  private onDetectorEvent(surfaceId: string, e: AgentEvent): void {
+    const rec = this.surfaces.get(surfaceId);
+    if (!rec) return;
+    rec.runtimeAgentName = e.agent;
+    rec.runtimeAgentId = agentDisplayToSlug(e.agent) ?? rec.runtimeAgentId;
+    switch (e.status) {
+      case "running":
+        rec.runtimeStatus = "running";
+        break;
+      case "awaiting_input":
+        rec.runtimeStatus = "awaiting-input";
+        break;
+      case "waiting":
+      case "complete":
+        rec.runtimeStatus = "idle";
+        break;
+    }
+    this.recompute(surfaceId);
+  }
+
+  private onDetectorCritical(surfaceId: string, c: CriticalEvent): void {
+    const rec = this.surfaces.get(surfaceId);
+    if (!rec) return;
+    rec.lastCritical = { action: c.action, riskLevel: c.riskLevel };
+    this.schedulePush();
+  }
+
+  // ── hook intake (agent.hook control method) ───────────────────────────────
+
+  registerSocketMethods(server: ControlServer): void {
+    server.register(AGENT_HOOK_METHOD, (params) => this.handleHook(params));
+    server.register("agent.hooks.setup", (params) => this.hooksSetup(params));
+    server.register("agent.hooks.uninstall", (params) => this.hooksUninstall(params));
+    server.register("agent.hooks.status", (params) => this.hooksStatus(params));
+  }
+
+  private handleHook(params: JsonObject) {
+    const agentId = typeof params["agent"] === "string" ? params["agent"] : "unknown";
+    const eventName = typeof params["event"] === "string" ? params["event"] : "";
+    const surfaceId = typeof params["surfaceId"] === "string" ? params["surfaceId"] : null;
+    const workspaceId = typeof params["workspaceId"] === "string" ? params["workspaceId"] : null;
+    const payload =
+      typeof params["payload"] === "object" && params["payload"] !== null
+        ? (params["payload"] as JsonObject)
+        : {};
+
+    const entry = agentById(agentId);
+    const kind = this.payloadKind(agentId, eventName);
+    const displayName = entry?.displayName ?? agentId;
+
+    if (surfaceId === null) {
+      // A hook with no surface context (e.g. a global agent) still yields a
+      // toast so the user isn't blind — attributed to the active workspace.
+      this.routeHookNoSurface(kind, displayName, payload, workspaceId);
+      return ok({ routed: true, kind: kind ?? "unknown" });
+    }
+
+    // Ensure we track this surface even if the hook beat the PTY-spawn tap.
+    if (!this.surfaces.has(surfaceId)) this.attachSurface(surfaceId, workspaceId ?? undefined);
+    const rec = this.surfaces.get(surfaceId)!;
+    if (workspaceId) rec.workspaceId = workspaceId;
+    rec.hookActive = true;
+    rec.hookAgentId = agentId;
+    rec.hookAgentName = displayName;
+
+    switch (kind) {
+      case "session-start": {
+        // Bind the session id to the surface for resume + auto-title. Claude/
+        // Codex use `session_id`; some agents use `id`.
+        const sid = payload["session_id"] ?? payload["sessionId"] ?? payload["id"];
+        if (typeof sid === "string" && sid.trim()) rec.sessionId = sid.trim();
+        break;
+      }
+      case "prompt-submit":
+        rec.hookStatus = "running";
+        rec.hookAt = nowMs();
+        break;
+      case "stop":
+      case "subagent-stop": {
+        rec.hookStatus = "idle";
+        rec.hookAt = nowMs();
+        const title = this.finishedTitle(displayName, payload);
+        this.notify(surfaceId, rec.workspaceId, title, `${displayName} finished this turn`);
+        break;
+      }
+      case "approval-request":
+        rec.hookStatus = "awaiting-input";
+        rec.hookAt = nowMs();
+        // The "needs input" notification is raised by the transition handler.
+        break;
+      case "approval-response":
+        rec.hookStatus = "running";
+        rec.hookAt = nowMs();
+        break;
+      case "notification": {
+        // Claude PushNotification rides PostToolUse: mirror the tool's decision
+        // (skip only when it reports user_present / config_off). WIRING §2.
+        if (!this.pushSuppressed(payload)) {
+          const body = this.notificationBody(payload) ?? `${displayName} notification`;
+          this.notify(surfaceId, rec.workspaceId, displayName, body);
+        }
+        break;
+      }
+      case "session-end":
+        rec.hookStatus = "idle";
+        rec.hookAt = nowMs();
+        break;
+      case "pre-tool-use":
+      case "post-tool-use":
+      default:
+        // Telemetry only — no status change, no ring.
+        break;
+    }
+    this.recompute(surfaceId);
+    return ok({ routed: true, kind: kind ?? "unknown", surface_id: surfaceId });
+  }
+
+  private routeHookNoSurface(
+    kind: HookPayloadKind | null,
+    displayName: string,
+    payload: JsonObject,
+    workspaceId: string | null,
+  ): void {
+    if (kind === "stop" || kind === "subagent-stop") {
+      this.notify(null, workspaceId, this.finishedTitle(displayName, payload), `${displayName} finished this turn`);
+    } else if (kind === "approval-request") {
+      this.notify(null, workspaceId, `${displayName} needs input`, "Waiting for your response");
+    } else if (kind === "notification" && !this.pushSuppressed(payload)) {
+      this.notify(null, workspaceId, displayName, this.notificationBody(payload) ?? "Notification");
+    }
+  }
+
+  private payloadKind(agentId: string, eventName: string): HookPayloadKind | null {
+    const entry = agentById(agentId);
+    const ev = entry?.hookConfig?.events.find((e) => e.name === eventName);
+    return ev?.payloadKind ?? null;
+  }
+
+  /** Mirror cmux's PushNotification suppression: skip user_present/config_off. */
+  private pushSuppressed(payload: JsonObject): boolean {
+    const tr = payload["tool_response"];
+    if (typeof tr === "object" && tr !== null) {
+      const reason = (tr as JsonObject)["disabledReason"];
+      if (reason === "user_present" || reason === "config_off") return true;
+    }
+    return false;
+  }
+
+  private notificationBody(payload: JsonObject): string | null {
+    for (const key of ["message", "body", "text", "summary"]) {
+      const v = payload[key];
+      if (typeof v === "string" && v.trim()) return v.trim().slice(0, 240);
+    }
+    const tr = payload["tool_response"];
+    if (typeof tr === "object" && tr !== null) {
+      const msg = (tr as JsonObject)["message"];
+      if (typeof msg === "string" && msg.trim()) return msg.trim().slice(0, 240);
+    }
+    return null;
+  }
+
+  /** Turn-complete title: payload field, else last transcript prompt, else name. */
+  private finishedTitle(displayName: string, payload: JsonObject): string {
+    for (const key of ["title", "summary", "last_message", "message"]) {
+      const v = payload[key];
+      if (typeof v === "string" && v.trim()) return `${displayName}: ${v.trim().slice(0, 80)}`;
+    }
+    const path = payload["transcript_path"];
+    if (typeof path === "string") {
+      const t = this.tailTranscriptTitle(path);
+      if (t) return `${displayName}: ${t.slice(0, 80)}`;
+    }
+    return `${displayName} finished`;
+  }
+
+  /** Best-effort: last user/assistant text line from a Claude .jsonl transcript. */
+  private tailTranscriptTitle(path: string): string | null {
+    try {
+      const size = statSync(path).size;
+      const cap = 32 * 1024;
+      const raw =
+        size <= cap
+          ? readFileSync(path, "utf8")
+          : readFileSync(path, "utf8").slice(-cap);
+      const lines = raw.split("\n");
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        const t = lines[i]!.trim();
+        if (!t) continue;
+        let obj: Record<string, unknown>;
+        try {
+          obj = JSON.parse(t) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        const message = obj["message"] as Record<string, unknown> | undefined;
+        const content = message?.["content"];
+        if (typeof content === "string" && content.trim()) {
+          return content.trim().replace(/\s+/g, " ");
+        }
+        if (Array.isArray(content)) {
+          for (const part of content) {
+            if (part && typeof part === "object" && (part as Record<string, unknown>)["type"] === "text") {
+              const txt = (part as Record<string, unknown>)["text"];
+              if (typeof txt === "string" && txt.trim()) return txt.trim().replace(/\s+/g, " ");
+            }
+          }
+        }
+      }
+    } catch {
+      /* transcript absent / unreadable */
+    }
+    return null;
+  }
+
+  private notify(
+    surfaceId: string | null,
+    workspaceId: string | null,
+    title: string,
+    body: string,
+  ): void {
+    this.notifications?.createAgentNotification({
+      title,
+      body,
+      ...(workspaceId !== null ? { workspaceId } : {}),
+      ...(surfaceId !== null ? { surfaceId } : {}),
+    });
+  }
+
+  // ── effective-status merge + coalesced push ────────────────────────────────
+
+  private effectiveStatus(rec: SurfaceRec): AgentStatus {
+    if (rec.hookStatus !== null && nowMs() - rec.hookAt < HOOK_TTL_MS) return rec.hookStatus;
+    return rec.runtimeStatus;
+  }
+
+  private recompute(surfaceId: string): void {
+    const rec = this.surfaces.get(surfaceId);
+    if (!rec) return;
+    const status = this.effectiveStatus(rec);
+    // Transition into awaiting-input raises the "needs attention" ring/toast
+    // regardless of whether a hook or the detector drove it (cmux behavior).
+    if (status === "awaiting-input" && rec.publishedStatus !== "awaiting-input") {
+      const name = rec.hookAgentName ?? rec.runtimeAgentName ?? "Agent";
+      this.notify(surfaceId, rec.workspaceId, `${name} needs input`, "Waiting for your response");
+    }
+    rec.publishedStatus = status;
+    this.schedulePush();
+  }
+
+  private surfaceState(surfaceId: string, rec: SurfaceRec): AgentSurfaceState {
+    const agentId = rec.hookAgentId ?? rec.runtimeAgentId;
+    let resumeCommand: string | null = null;
+    if (rec.sessionId && agentId) {
+      const entry = agentById(agentId);
+      if (entry) resumeCommand = entry.resumeCommand(rec.sessionId).join(" ");
+    }
+    return {
+      surfaceId,
+      agentId,
+      agentName: rec.hookAgentName ?? rec.runtimeAgentName,
+      status: this.effectiveStatus(rec),
+      lastCritical: rec.lastCritical,
+      sessionId: rec.sessionId,
+      resumeCommand,
+    };
+  }
+
+  private view(): AgentStateView {
+    const surfaces: Record<string, AgentSurfaceState> = {};
+    const workspaces: Record<string, AgentWorkspaceState> = {};
+    for (const [id, rec] of this.surfaces) {
+      // A surface with no identified agent and idle status carries no UI signal.
+      const state = this.surfaceState(id, rec);
+      if (state.agentId === null && state.status === "idle" && state.agentName === null) continue;
+      surfaces[id] = state;
+      const wsId = rec.workspaceId;
+      if (wsId === null) continue;
+      const cur = workspaces[wsId];
+      if (cur === undefined || statusRank(state.status) > statusRank(cur.status)) {
+        workspaces[wsId] = {
+          agentId: state.agentId,
+          agentName: state.agentName,
+          status: state.status,
+        };
+      }
+    }
+    return { surfaces, workspaces };
+  }
+
+  private schedulePush(): void {
+    if (this.pushTimer !== null) return;
+    this.pushTimer = setTimeout(() => {
+      this.pushTimer = null;
+      if (this.win.isDestroyed() || this.win.webContents.isDestroyed()) return;
+      this.win.webContents.send(Channels.agentState, this.view());
+    }, PUSH_COALESCE_MS);
+  }
+
+  // ── install context resolution (home injectable for tests) ─────────────────
+
+  private resolvePlatform(raw: unknown): PlatformKind {
+    if (raw === "win" || raw === "posix") return raw;
+    return process.platform === "win32" ? "win" : "posix";
+  }
+
+  private resolveHome(raw: unknown, platform: PlatformKind): string {
+    if (typeof raw === "string" && raw.trim().length > 0) return raw.trim();
+    const override = process.env.CWINMUX_AGENT_HOME?.trim();
+    if (override) return override;
+    if (platform === "win") return process.env.USERPROFILE ?? homedir();
+    return process.env.HOME ?? homedir();
+  }
+
+  private installCtx(params: JsonObject): InstallContext {
+    const platform = this.resolvePlatform(params["platform"]);
+    const home = this.resolveHome(params["home"], platform);
+    return {
+      platform,
+      home,
+      env: process.env,
+      bridgePath: defaultBridgeInstallPath({ platform, home }, this.userDataDir),
+      nodeCommand: "node",
+    };
+  }
+
+  /** Resolve which agents an install/status verb targets. */
+  private targetAgents(params: JsonObject): string[] {
+    const raw = typeof params["agent"] === "string" ? params["agent"].trim().toLowerCase() : "all";
+    if (raw && raw !== "all") {
+      const entry = agentById(raw);
+      return entry ? [entry.id] : [];
+    }
+    // "all": every hook-capable agent whose binary is on PATH.
+    return hookCapableAgents()
+      .filter((e) => this.onPath(e))
+      .map((e) => e.id);
+  }
+
+  private onPath(entry: ReturnType<typeof hookCapableAgents>[number]): boolean {
+    const names = process.platform === "win32" ? entry.executables.win : entry.executables.posix;
+    const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+    for (const dir of dirs) {
+      for (const name of names) {
+        try {
+          if (existsSync(join(dir, name))) return true;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    return false;
+  }
+
+  // ── hooks setup / uninstall / status control methods ───────────────────────
+
+  private hooksSetup(params: JsonObject) {
+    const ctx = this.installCtx(params);
+    const dryRun = params["dry_run"] === true;
+    const ids = this.targetAgents(params);
+    if (ids.length === 0) {
+      return ok({ dry_run: dryRun, bridge_path: ctx.bridgePath, results: [] });
+    }
+    if (!dryRun) {
+      try {
+        installBridge(ctx.bridgePath, generateBridgeScript());
+      } catch (e) {
+        return err("internal_error", `bridge install failed: ${(e as Error).message}`);
+      }
+    }
+    const results = ids.map((id) => {
+      const entry = agentById(id)!;
+      const plan = planInstall(id, ctx);
+      if (plan.edits.length === 0) {
+        return {
+          agent: id,
+          display_name: entry.displayName,
+          status: "detection-only",
+          note: plan.note ?? null,
+          files: [] as JsonObject[],
+        };
+      }
+      if (dryRun) {
+        return {
+          agent: id,
+          display_name: entry.displayName,
+          status: "planned",
+          note: plan.note ?? null,
+          files: plan.edits.map((e) => ({ path: e.path, role: e.role, marker: e.marker })),
+        };
+      }
+      const outcome = applyInstall(plan);
+      return {
+        agent: id,
+        display_name: entry.displayName,
+        status: outcome.ok ? "ok" : "error",
+        note: plan.note ?? null,
+        files: outcome.results.map((r) => ({
+          path: r.path,
+          role: r.role,
+          status: r.status,
+          ...(r.error !== undefined ? { error: r.error } : {}),
+        })),
+      };
+    });
+    return ok({ dry_run: dryRun, bridge_path: ctx.bridgePath, results });
+  }
+
+  private hooksUninstall(params: JsonObject) {
+    const ctx = this.installCtx(params);
+    const ids = this.targetAgents({ ...params, agent: params["agent"] ?? "all" });
+    // For uninstall "all", target every hook-capable agent (not only on-PATH),
+    // so a config left behind after the binary was removed is still cleaned.
+    const targets =
+      typeof params["agent"] === "string" && params["agent"] !== "all"
+        ? ids
+        : hookCapableAgents().map((e) => e.id);
+    const results = targets.map((id) => {
+      const entry = agentById(id)!;
+      const plan = planInstall(id, ctx);
+      const outcome = applyRemove(plan);
+      return {
+        agent: id,
+        display_name: entry.displayName,
+        status: outcome.ok ? "ok" : "error",
+        files: outcome.results.map((r) => ({ path: r.path, role: r.role, status: r.status })),
+      };
+    });
+    return ok({ bridge_path: ctx.bridgePath, results });
+  }
+
+  private hooksStatus(params: JsonObject) {
+    const ctx = this.installCtx(params);
+    const bridgeExists = existsSync(ctx.bridgePath);
+    const results = hookCapableAgents().map((entry) => {
+      const files = resolveHookFiles(entry, ctx).map((f) => {
+        let present = false;
+        let marked = false;
+        try {
+          present = existsSync(f.path);
+          if (present) marked = readFileSync(f.path, "utf8").includes("cwinmux-bridge.mjs") ||
+            readFileSync(f.path, "utf8").includes("cwinmux-agent-hook");
+        } catch {
+          /* unreadable */
+        }
+        return { path: f.path, role: f.role, present, marked };
+      });
+      const installed = files.length > 0 && files.every((f) => f.marked);
+      return {
+        agent: entry.id,
+        display_name: entry.displayName,
+        installed,
+        on_path: this.onPath(entry),
+        files,
+      };
+    });
+    return ok({ bridge_path: ctx.bridgePath, bridge_exists: bridgeExists, results });
+  }
+
+  // ── resume-session index (renderer IPC) ────────────────────────────────────
+
+  private agentSessionHome(): string {
+    const platform: PlatformKind = process.platform === "win32" ? "win" : "posix";
+    return this.resolveHome(undefined, platform);
+  }
+
+  private expandCwd(cwd: string | null): string | undefined {
+    if (cwd === null) return undefined;
+    const home = this.agentSessionHome();
+    if (cwd === "~") return home;
+    if (cwd.startsWith("~/") || cwd.startsWith("~\\")) return join(home, cwd.slice(2));
+    if (!cwd.trim()) return undefined;
+    return cwd;
+  }
+
+  listSessions(cwd: string | null): AgentSessionEntry[] {
+    const filter = this.expandCwd(cwd);
+    const key = filter ?? "*";
+    const now = nowMs();
+    if (this.sessionsCache && this.sessionsCache.key === key && now - this.sessionsCache.at < SESSIONS_TTL_MS) {
+      return this.sessionsCache.entries;
+    }
+    const platform: PlatformKind = process.platform === "win32" ? "win" : "posix";
+    const ctx = { platform, home: this.agentSessionHome(), env: process.env };
+    const opts = filter !== undefined ? { cwdFilter: filter, limit: 40 } : { limit: 40 };
+    const entries: AgentSessionEntry[] = [];
+    for (const agentId of ["claude", "codex"]) {
+      let list: ReturnType<typeof readAgentSessions>;
+      try {
+        list = readAgentSessions(agentId, ctx, opts);
+      } catch {
+        list = [];
+      }
+      for (const s of list) {
+        entries.push({
+          id: s.id,
+          agent: s.agent,
+          sessionId: s.sessionId,
+          title: s.title,
+          preview: s.preview ?? null,
+          cwd: s.cwd ?? null,
+          ageMs: Math.max(0, now - s.modifiedMs),
+          resumeCommand: s.resumeCommand.join(" "),
+        });
+      }
+    }
+    entries.sort((a, b) => a.ageMs - b.ageMs);
+    const capped = entries.slice(0, 40);
+    this.sessionsCache = { key, at: now, entries: capped };
+    return capped;
+  }
+
+  dispose(): void {
+    if (this.pushTimer !== null) {
+      clearTimeout(this.pushTimer);
+      this.pushTimer = null;
+    }
+    for (const [id, rec] of this.surfaces) {
+      for (const off of rec.offs) off();
+      this.activity.stop(id);
+    }
+    this.surfaces.clear();
+    ipcMain.removeHandler(Channels.agentGetState);
+    ipcMain.removeHandler(Channels.agentSessions);
+  }
+}

@@ -8,6 +8,7 @@ import { useWorkspaceStore } from "./store/workspaceStore";
 import { installNotifications } from "./store/notificationStore";
 import { installMetadata } from "./store/metadataStore";
 import { installShellCatalog } from "./store/shellCatalogStore";
+import { installAgentState } from "./store/agentStore";
 import { installSessionAutosave } from "./session-restore";
 import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
@@ -45,6 +46,10 @@ export function App() {
 
   // M4: WSL2 shell catalog — populate the "+"/palette shell picker at boot.
   useEffect(() => installShellCatalog(), []);
+
+  // M5: agent-state bridge — mirror main's per-surface agent status into the
+  // renderer store (drives the sidebar agent line + per-pane status dot).
+  useEffect(() => installAgentState(), []);
 
   // M3b: session autosave — debounced layout snapshots + a slower scrollback
   // capture cadence + a pagehide flush (restore hydration happens pre-render

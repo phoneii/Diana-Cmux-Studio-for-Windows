@@ -33,6 +33,7 @@ import { DesktopAppFacade } from "./app-facade";
 import { RendererBridge } from "./renderer-bridge";
 import type { NotificationService } from "../notifications/notification-service";
 import type { WslService } from "../wsl/wsl-service";
+import type { AgentService } from "../agents/agent-service";
 
 export interface ControlPlane {
   readonly server: ControlServer;
@@ -78,6 +79,8 @@ export async function startControlServer(
   notifications?: NotificationService,
   /** M4: registers the `wsl.*` methods (enumeration + install-cli). */
   wsl?: WslService,
+  /** M5: registers `agent.hook` + `agent.hooks.{setup,uninstall,status}`. */
+  agents?: AgentService,
 ): Promise<ControlPlane> {
   const socketRef = resolveServerSocketRef();
   // Local (unix/pipe) transports keep the upstream policy: filesystem trust
@@ -107,6 +110,10 @@ export async function startControlServer(
   // M4: wsl.list / wsl.install-cli.
   if (wsl) {
     wsl.registerSocketMethods(server);
+  }
+  // M5: agent.hook (bridge intake) + agent.hooks.{setup,uninstall,status}.
+  if (agents) {
+    agents.registerSocketMethods(server);
   }
 
   let listener: TransportListener | null = null;

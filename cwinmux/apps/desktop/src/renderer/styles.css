@@ -270,6 +270,64 @@ body.resizing-sidebar {
   color: rgba(255, 255, 255, 0.78);
 }
 
+/* M5: agent status line in the sidebar row (colored dot + name + status). */
+.sidebar-row-agent {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--sidebar-fg) 70%, transparent);
+}
+.sidebar-row.active .sidebar-row-agent {
+  color: rgba(255, 255, 255, 0.85);
+}
+.sidebar-agent-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-agent-status {
+  color: color-mix(in srgb, var(--sidebar-fg) 48%, transparent);
+}
+.agent-status-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sidebar-fg) 45%, transparent);
+}
+/* running: accent, pulsing; awaiting-input: amber; idle: dim. */
+.agent-status-running {
+  background: var(--cmux-accent, #3b82f6);
+  animation: agent-pulse 1.4s ease-in-out infinite;
+}
+.agent-status-awaiting-input {
+  background: #f5a623;
+}
+.agent-status-idle {
+  background: color-mix(in srgb, var(--sidebar-fg) 40%, transparent);
+}
+@keyframes agent-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* M5: subtle per-pane agent status dot (top-right corner strip). */
+.agent-pane-dot {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  z-index: 5;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
 .sidebar-row-close {
   flex: 0 0 auto;
   display: none;

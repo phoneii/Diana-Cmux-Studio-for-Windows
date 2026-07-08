@@ -27,6 +27,7 @@ import { OscEventHub } from "./osc-events";
 import { ThemeService } from "./theme";
 import type { NotificationService } from "./notifications/notification-service";
 import type { MetadataService } from "./metadata/metadata-service";
+import type { AgentService } from "./agents/agent-service";
 
 const FLUSH_MS = 4;
 
@@ -75,6 +76,8 @@ export async function registerTerminalIpc(
   notifications?: NotificationService,
   /** M3b: sidebar metadata pipeline — cwd ingest + per-workspace subscribe. */
   metadata?: MetadataService,
+  /** M5: agent runtime detection + hook intake + raw-OSC suppression. */
+  agents?: AgentService,
 ): Promise<RegisteredIpc> {
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
 
@@ -88,8 +91,12 @@ export async function registerTerminalIpc(
   const oscHub = new OscEventHub(
     send,
     notifications
-      ? (surfaceId, source, title, body) =>
-          notifications.handleOscNotification(surfaceId, source, title, body)
+      ? (surfaceId, source, title, body) => {
+          // M5: raw OSC 9/777 on a hook-integrated agent's surface is a
+          // duplicate of the authoritative hook push — drop it (WIRING §2).
+          if (source !== "osc99" && agents?.shouldSuppressOsc(surfaceId)) return;
+          notifications.handleOscNotification(surfaceId, source, title, body);
+        }
       : undefined,
   );
 
@@ -116,6 +123,8 @@ export async function registerTerminalIpc(
       // M3b: same read-only tap feeds the metadata hub's cwd tracker (OSC 7 /
       // OSC 9;9). Cheap regex scan; safe on every chunk. Never mutates data.
       metadata?.ingest(surfaceId, data);
+      // M5: agent detector + activity monitor share this observe-only tap.
+      agents?.feed(surfaceId, data);
       let buf = pending.get(surfaceId);
       if (!buf) {
         buf = { chunks: [], timer: null };
@@ -130,6 +139,7 @@ export async function registerTerminalIpc(
       oscHub.detach(surfaceId);
       notifications?.unbindSurface(surfaceId);
       metadata?.onExit(surfaceId);
+      agents?.detachSurface(surfaceId);
       send(Channels.exit, { surfaceId, exitCode });
     },
   };
@@ -200,6 +210,8 @@ export async function registerTerminalIpc(
     oscHub.attach(spec.surfaceId);
     // M3a: bind surface→workspace so OSC/socket notifications attribute right.
     notifications?.bindSurface(spec.surfaceId, spec.workspaceId);
+    // M5: begin agent detection for this surface (detector + activity tap).
+    agents?.attachSurface(spec.surfaceId, spec.workspaceId);
     try {
       const { pid } = await host.spawn(full);
       // M3b: begin (or re-point) this workspace's metadata subscription, keyed
@@ -209,6 +221,7 @@ export async function registerTerminalIpc(
     } catch (err) {
       oscHub.detach(spec.surfaceId);
       notifications?.unbindSurface(spec.surfaceId);
+      agents?.detachSurface(spec.surfaceId);
       throw err;
     }
   });

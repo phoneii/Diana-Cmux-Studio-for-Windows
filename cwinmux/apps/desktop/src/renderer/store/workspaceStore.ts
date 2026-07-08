@@ -46,6 +46,12 @@ export interface SurfaceMeta {
   pid: number | null;
   /** OSC 0/2 title, null until the shell/agent sets one. */
   title: string | null;
+  /**
+   * M5: transient command typed into the shell once, right after the PTY
+   * spawns (e.g. `claude --resume <id>` for the resume flow). NOT persisted to
+   * the session snapshot; consumed exactly once by the terminal instance.
+   */
+  initialInput: string | null;
 }
 
 /** Options for creating a new workspace/surface with a specific shell. */
@@ -54,6 +60,10 @@ export interface NewWorkspaceOptions {
   shell?: string;
   /** WSL distro name (when shell === "wsl"). */
   distro?: string;
+  /** M5: working directory the surface spawns in (resume flow). */
+  cwd?: string;
+  /** M5: command typed into the shell once after spawn (resume flow). */
+  initialInput?: string;
 }
 
 export interface Workspace {
@@ -157,9 +167,10 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       id,
       shell: opts?.shell ?? "auto",
       distro: opts?.distro ?? null,
-      cwd: null,
+      cwd: opts?.cwd ?? null,
       pid: null,
       title: null,
+      initialInput: opts?.initialInput ?? null,
     };
     return { id, nextSeq: seq + 1 };
   }
@@ -404,6 +415,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           cwd: s.cwd,
           pid: null, // fresh PTYs get new pids on respawn
           title: s.title,
+          initialInput: null, // resume-on-restore rides RestoreSurface, not meta
         };
       }
       const workspaces: Workspace[] = snapshot.workspaces.map((w) => ({

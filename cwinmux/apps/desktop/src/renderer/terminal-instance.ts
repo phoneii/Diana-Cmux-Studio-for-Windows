@@ -51,6 +51,11 @@ export interface RestoreSurface {
   cwd: string | null;
   shell: string;
   distro?: string | null;
+  /**
+   * M5: agent resume command to re-run after respawn (`claude --resume <id>`)
+   * when the snapshot recorded an active agent session for this surface.
+   */
+  resumeCommand?: string | null;
 }
 
 const restoreData = new Map<string, RestoreSurface>();
@@ -220,6 +225,12 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
     const meta = useWorkspaceStore.getState().surfaces[surfaceId];
     const requestedShell = restore?.shell ?? meta?.shell ?? "auto";
     const requestedDistro = restore?.distro ?? meta?.distro ?? undefined;
+    // M5: a fresh resume surface carries its session cwd on the store meta; a
+    // restored surface carries it on the primed RestoreSurface.
+    const requestedCwd = restore?.cwd ?? meta?.cwd ?? undefined;
+    // M5: command to type once the shell is up — the resume command on restore,
+    // or the store's transient initialInput for a freshly-spawned resume surface.
+    const initialInput = restore?.resumeCommand ?? meta?.initialInput ?? null;
     const spec: Parameters<typeof window.cwinmux.spawn>[0] = {
       shell: requestedShell as typeof spec.shell,
       surfaceId,
@@ -227,7 +238,7 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
       cols: term.cols,
       rows: term.rows,
     };
-    if (restore?.cwd) spec.cwd = restore.cwd;
+    if (requestedCwd) spec.cwd = requestedCwd;
     if (requestedDistro) spec.distro = requestedDistro;
     void window.cwinmux
       .spawn(spec)
@@ -238,6 +249,8 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
         }
         inst.pid = pid;
         useWorkspaceStore.getState().setSurfaceRuntime(surfaceId, { pid, shell, cwd });
+        // M5: type the resume/initial command into the freshly-spawned shell.
+        if (initialInput) window.cwinmux.write(surfaceId, initialInput);
         // Focus only when this pane is the active workspace's focused surface
         // (a CLI-created background workspace must not steal the keyboard).
         const s = useWorkspaceStore.getState();

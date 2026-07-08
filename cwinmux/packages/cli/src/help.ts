@@ -35,6 +35,7 @@ Commands:
   send                       Send text to a terminal surface
   notify                     Send a notification to a workspace/surface
   wsl                        WSL2: list-distros | install-cli (Windows)
+  hooks                      Agent hooks: setup | uninstall | status
   welcome                    Print the welcome screen
   help                       Print this help
   version                    Print version summary`;
@@ -77,6 +78,10 @@ export const USAGE: Record<string, string> = {
     "Usage: cwinmux notify [--title <text>] [--subtitle <text>] [--body <text>] [--workspace <id|ref|index>] [--surface <id|ref|index>]",
   wsl:
     "Usage: cwinmux wsl list-distros [--json]\n       cwinmux wsl install-cli --distro <name> [--dry-run] [--json]",
+  hooks:
+    "Usage: cwinmux hooks setup [--agent claude|codex|pi|all] [--dry-run] [--json]\n" +
+    "       cwinmux hooks uninstall [--agent claude|codex|pi|all] [--json]\n" +
+    "       cwinmux hooks status [--json]",
   welcome: "Usage: cwinmux welcome",
   help: "Usage: cwinmux help",
   version: "Usage: cwinmux version",
