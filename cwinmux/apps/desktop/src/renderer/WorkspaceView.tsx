@@ -1,5 +1,4 @@
 import { memo, useCallback, useRef } from "react";
-import type { XtermTheme } from "../shared/ipc";
 import type { SplitNode, TreeNode } from "./store/tree";
 import { TerminalPane } from "./TerminalPane";
 import { useWorkspaceStore } from "./store/workspaceStore";
@@ -8,8 +7,6 @@ interface NodeProps {
   node: TreeNode;
   workspaceId: string;
   focusedSurfaceId: string;
-  theme: XtermTheme | null;
-  onSpawned: (surfaceId: string, runtime: { pid: number; shell: string; cwd: string }) => void;
   onFocusRequest: (surfaceId: string) => void;
 }
 
@@ -77,9 +74,8 @@ function RenderNode(props: NodeProps) {
     return (
       <TerminalPane
         surfaceId={node.surfaceId}
+        workspaceId={props.workspaceId}
         focused={node.surfaceId === props.focusedSurfaceId}
-        theme={props.theme}
-        onSpawned={props.onSpawned}
         onFocusRequest={props.onFocusRequest}
       />
     );
@@ -92,22 +88,21 @@ export interface WorkspaceViewProps {
   tree: TreeNode;
   focusedSurfaceId: string;
   active: boolean;
-  theme: XtermTheme | null;
 }
 
 /**
  * Renders one workspace's split tree. All workspaces stay mounted (inactive
  * ones hidden) so their PTYs and scrollback survive workspace switches; only
- * the active workspace is visible.
+ * the active workspace is visible. Terminal instances themselves live in the
+ * terminal-instance cache (see terminal-instance.ts) and survive split
+ * restructures too — themes are pushed straight to the cache from App.
  */
 export const WorkspaceView = memo(function WorkspaceView({
   workspaceId,
   tree,
   focusedSurfaceId,
   active,
-  theme,
 }: WorkspaceViewProps) {
-  const setSurfaceRuntime = useWorkspaceStore((s) => s.setSurfaceRuntime);
   const focusSurface = useWorkspaceStore((s) => s.focusSurface);
 
   const onFocusRequest = useCallback(
@@ -125,8 +120,6 @@ export const WorkspaceView = memo(function WorkspaceView({
         node={tree}
         workspaceId={workspaceId}
         focusedSurfaceId={focusedSurfaceId}
-        theme={theme}
-        onSpawned={setSurfaceRuntime}
         onFocusRequest={onFocusRequest}
       />
     </div>

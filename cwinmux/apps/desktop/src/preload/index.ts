@@ -6,6 +6,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import {
   Channels,
+  type ControlBridgeRequest,
+  type ControlBridgeResponse,
   type CwinmuxApi,
   type RendererSpawnSpec,
   type SpawnResult,
@@ -64,6 +66,13 @@ const api: CwinmuxApi = {
   // M1: theme engine.
   getTheme: (): Promise<ThemePayload> => ipcRenderer.invoke(Channels.getTheme),
   onTheme: (cb: (payload: ThemePayload) => void) => on(Channels.theme, cb),
+
+  // M2p2: control facade bridge (main asks; the renderer store answers).
+  onControlRequest: (cb: (request: ControlBridgeRequest) => void) =>
+    on(Channels.ctlRequest, cb),
+  controlRespond: (response: ControlBridgeResponse): void => {
+    ipcRenderer.send(Channels.ctlResponse, response);
+  },
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

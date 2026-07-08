@@ -29,6 +29,10 @@ asarUnpack:
 extraResources:
   - from: ../../../Resources/ghostty/themes
     to: ghostty-themes
+  # M2p2: the bundled `cwinmux` CLI (single CJS bundle). Shims generated at
+  # runtime in userData/cli-bin exec it via ELECTRON_RUN_AS_NODE.
+  - from: ../../packages/cli/dist/cwinmux.cjs
+    to: cli/cwinmux.cjs
 
 win:
   target:

@@ -11,6 +11,7 @@
 import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
 import type { TreeNode } from "./store/tree";
 import { getPane, paneRect } from "./pane-registry";
+import { usePaletteStore } from "./palette-store";
 
 export interface LayoutSnapshot {
   activeWorkspaceId: string;
@@ -44,6 +45,8 @@ export interface CwinmuxTestApi {
   layout: () => LayoutSnapshot;
   /** Focused surface of the active workspace. */
   focusedSurface: () => string | null;
+  /** Whether the command palette overlay is open (M2p2). */
+  paletteOpen: () => boolean;
 }
 
 const api: CwinmuxTestApi = {
@@ -79,6 +82,7 @@ const api: CwinmuxTestApi = {
     const s = useWorkspaceStore.getState();
     return s.workspaces.find((w) => w.id === s.activeWorkspaceId)?.focusedSurfaceId ?? null;
   },
+  paletteOpen: () => usePaletteStore.getState().open,
 };
 
 function collect(node: TreeNode, out: string[]): void {

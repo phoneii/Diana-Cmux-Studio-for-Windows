@@ -1,24 +1,45 @@
 /**
  * Electron main entry. Boots one window, wires the terminal IPC + SessionHost,
- * and loads the renderer (Vite dev server when VITE_DEV_SERVER_URL is set,
- * otherwise the built bundle).
+ * starts the cmux-compatible control server (M2p2), materializes the CLI
+ * shims, and loads the renderer (Vite dev server when VITE_DEV_SERVER_URL is
+ * set, otherwise the built bundle).
  */
 import { app, BrowserWindow } from "electron";
 import { join } from "node:path";
+import { unlinkSync } from "node:fs";
+import { resolveSocketPassword } from "@cwinmux/control-protocol";
 import { createMainWindow } from "./window";
 import { registerTerminalIpc } from "./ipc";
 import { initShellIntegration } from "./shell-integration";
+import { ensureCliShims } from "./cli-shims";
+import { startControlServer, resolveServerSocketRef, type ControlPlane } from "./control/server";
 
 // Single window for M0; multi-window arrives in M8.
 let mainWindow: BrowserWindow | null = null;
+let controlPlane: ControlPlane | null = null;
 
 async function start(): Promise<void> {
   // M1: materialize the OSC 133 shell-integration scripts once per app run
   // (userData/shell-integration, versioned; no-op when already current).
   initShellIntegration();
 
+  // M2p2: bundled CLI shims (userData/cli-bin) + control-plane env config.
+  // Resolved BEFORE terminal IPC registers so every spawn gets the env.
+  const shims = ensureCliShims();
+  const socketRef = resolveServerSocketRef();
+  const password = resolveSocketPassword(process.env);
+
   mainWindow = createMainWindow();
-  await registerTerminalIpc(mainWindow);
+  const registered = await registerTerminalIpc(mainWindow, {
+    shimsDir: shims.shimsDir,
+    socketRef,
+    password,
+  });
+
+  // M2p2: control server (unix socket / named pipe), dispatching into the
+  // renderer store over the facade bridge. Starts before the renderer loads
+  // so the socket exists by the time the first shell can type `cwinmux`.
+  controlPlane = await startControlServer(mainWindow, registered.host);
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -33,6 +54,26 @@ async function start(): Promise<void> {
 app.whenReady().then(start).catch((err) => {
   console.error("[cwinmux] failed to start:", err);
   app.quit();
+});
+
+app.on("will-quit", () => {
+  // Best-effort, SYNCHRONOUS cleanup only: deferring quit with
+  // preventDefault + async close + re-quit() stalls Electron's shutdown
+  // (the re-issued quit never completes — observed under the e2e harness).
+  // The unix socket file is unlinked synchronously here; a crash leftover is
+  // handled anyway by the stale-socket unlink on next bind.
+  const closing = controlPlane;
+  controlPlane = null;
+  if (closing !== null) {
+    void closing.close().catch(() => {});
+    if (closing.listener?.ref.kind === "unix") {
+      try {
+        unlinkSync(closing.listener.ref.path);
+      } catch {
+        /* already gone */
+      }
+    }
+  }
 });
 
 app.on("window-all-closed", () => {

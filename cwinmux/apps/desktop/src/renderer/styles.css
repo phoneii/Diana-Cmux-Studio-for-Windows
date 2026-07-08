@@ -355,6 +355,12 @@ body.resizing-sidebar .sidebar-resizer {
   border-color: color-mix(in srgb, var(--cmux-accent) 85%, transparent);
 }
 
+/* Mount slot owned by React; the cached instance's .terminal-host element is
+   reparented into it across split restructures (see terminal-instance.ts). */
+.terminal-slot {
+  height: 100%;
+  min-height: 0;
+}
 .terminal-host {
   height: 100%;
   padding: 4px 6px;
@@ -425,4 +431,102 @@ body.resizing-sidebar .sidebar-resizer {
 }
 .find-bar .find-btn:hover {
   background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 18%, transparent);
+}
+
+/* ---------- command palette (cmux CommandPaletteOverlay look) ---------- */
+.command-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: transparent; /* cmux uses a clear, click-to-dismiss backdrop */
+}
+.command-palette {
+  margin-top: 40px; /* cmux .padding(.top, 40) */
+  width: min(560px, calc(100vw - 260px)); /* cmux min(560, width - 260) */
+  min-width: 340px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #1e1e1e) 98%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cmux-terminal-fg, #888) 24%, transparent);
+  box-shadow: 0 5px 10px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+  font-family: var(--ui-font);
+}
+.cp-search-row {
+  padding: 7px 9px; /* cmux .padding(.horizontal, 9) .padding(.vertical, 7) */
+}
+.cp-search {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--cmux-terminal-fg, #eaeaea);
+  font-size: 13px;
+  font-family: var(--ui-font);
+}
+.cp-search::placeholder {
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #999) 55%, transparent);
+}
+.cp-divider {
+  height: 1px;
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 18%, transparent);
+}
+.cp-list {
+  max-height: 450px; /* cmux listMaxHeight */
+  overflow-y: auto;
+  padding: 2px 0;
+}
+.cp-empty {
+  padding: 12px;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #999) 65%, transparent);
+}
+.cp-group {
+  padding: 6px 9px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #999) 55%, transparent);
+  user-select: none;
+}
+.cp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px; /* cmux rowHeight */
+  padding: 2px 9px;
+  cursor: pointer;
+  user-select: none;
+}
+.cp-row.selected {
+  background: color-mix(in srgb, var(--cmux-accent) 12%, transparent);
+}
+.cp-row:not(.selected):hover {
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #fff) 8%, transparent);
+}
+.cp-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--cmux-terminal-fg, #eaeaea);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-hl {
+  color: var(--cmux-accent);
+  font-weight: 600;
+}
+.cp-kbd {
+  flex: 0 0 auto;
+  font-family: var(--ui-font);
+  font-size: 11px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #ccc) 75%, transparent);
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #fff) 8%, transparent);
+  border-radius: 4px;
+  padding: 1px 4px;
 }

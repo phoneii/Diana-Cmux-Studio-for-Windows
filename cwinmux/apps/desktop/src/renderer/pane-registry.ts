@@ -1,8 +1,8 @@
 /**
  * Live registry of mounted terminal panes, keyed by surfaceId. Lets the
- * keyboard dispatch layer do geometric (Alt+Arrow) focus navigation and lets
- * the e2e test hook read pane rects / pids without the terminal panes having
- * to subscribe to any store. Populated by TerminalPane on mount.
+ * keyboard dispatch layer do geometric (Ctrl+Alt+Arrow) focus navigation and
+ * lets the e2e test hook read pane rects / pids without the terminal panes
+ * having to subscribe to any store. Populated by TerminalPane on mount.
  */
 export interface PaneHandle {
   /** Bounding rect of the pane's host element (screen coords). */
@@ -15,6 +15,8 @@ export interface PaneHandle {
   getPid: () => number | null;
   /** Whether this pane's find bar overlay is open. */
   findBarOpen: () => boolean;
+  /** Open/close this pane's find bar (find / hideFind actions). */
+  setFindBarOpen: (open: boolean) => void;
 }
 
 const registry = new Map<string, PaneHandle>();

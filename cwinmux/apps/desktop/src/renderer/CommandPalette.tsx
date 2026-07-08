@@ -1,0 +1,233 @@
+/**
+ * Command palette overlay (Ctrl+Shift+P), styled after cmux's
+ * CommandPaletteOverlay.swift / ContentView.swift:
+ *   - centered top overlay: width min(560, viewport-260), 40px below the top,
+ *     8px radius, window-background fill, 1px separator stroke, soft shadow
+ *   - search field row (9px/7px padding) over a divider, then 24px rows
+ *   - rows: 13px title with matched-char highlight, kbd hint chip on the
+ *     right (11px, secondary, 8% primary bg, 4px radius)
+ *   - selection = accent @ 12%, hover = primary @ 8%
+ *
+ * Rows come from the @cwinmux/keybindings action catalog, filtered to the
+ * actions cwinmux actually implements (unimplemented ones are hidden, not
+ * greyed). Enter executes through the same dispatch layer as the keyboard
+ * (shared behavior policy); Escape closes; Arrow / Ctrl+N / Ctrl+P navigate.
+ * Fuzzy filtering is a subsequence scorer (nucleo later).
+ */
+import { useEffect, useMemo, useRef } from "react";
+import {
+  ACTIONS,
+  formatConfigBinding,
+  primaryBindingFor,
+  type ActionDefinition,
+} from "@cwinmux/keybindings";
+import { usePaletteStore } from "./palette-store";
+import { executeAction, IMPLEMENTED_ACTIONS } from "./keybindings/dispatch";
+import { useWorkspaceStore } from "./store/workspaceStore";
+import { getPane } from "./pane-registry";
+import { fuzzyMatch } from "./fuzzy";
+
+/** Palette-hidden implemented actions (need runtime args / palette-internal). */
+const PALETTE_EXCLUDED = new Set([
+  "commandPaletteNext",
+  "commandPalettePrevious",
+  "selectWorkspaceByNumber", // needs a digit
+  "commandPalette", // the palette itself
+]);
+
+const GROUP_LABELS: Record<ActionDefinition["group"], string> = {
+  app: "Application",
+  ui: "Workspace",
+  navigation: "Navigation",
+  panes: "Panes",
+  canvas: "Canvas",
+  fileExplorer: "File Explorer",
+  panels: "Panels",
+};
+
+interface PaletteItem {
+  def: ActionDefinition;
+  hint: string | null;
+}
+
+interface FilteredRow extends PaletteItem {
+  indices: number[];
+  score: number;
+}
+
+function prettyChord(actionId: string): string | null {
+  const binding = primaryBindingFor(actionId);
+  if (!binding || binding.parsedChord === null) return null;
+  const formatted = formatConfigBinding(binding.parsedChord, "windows");
+  const strokes = Array.isArray(formatted) ? formatted : [formatted];
+  return strokes
+    .map((stroke) =>
+      stroke
+        .split("+")
+        .map((part) =>
+          part.length === 1 ? part.toUpperCase() : part[0]!.toUpperCase() + part.slice(1),
+        )
+        .join("+"),
+    )
+    .join(" ");
+}
+
+/** The static catalog subset the palette lists (implemented actions only). */
+const PALETTE_ITEMS: PaletteItem[] = ACTIONS.filter(
+  (def) => IMPLEMENTED_ACTIONS.has(def.id) && !PALETTE_EXCLUDED.has(def.id),
+).map((def) => ({ def, hint: prettyChord(def.id) }));
+
+function refocusTerminal(): void {
+  const s = useWorkspaceStore.getState();
+  const ws = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
+  if (ws) queueMicrotask(() => getPane(ws.focusedSurfaceId)?.focus());
+}
+
+export function CommandPalette() {
+  const open = usePaletteStore((s) => s.open);
+  const query = usePaletteStore((s) => s.query);
+  const selectedIndex = usePaletteStore((s) => s.selectedIndex);
+  const setQuery = usePaletteStore((s) => s.setQuery);
+  const setSelectedIndex = usePaletteStore((s) => s.setSelectedIndex);
+  const closePalette = usePaletteStore((s) => s.closePalette);
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  const selectedRef = useRef<HTMLDivElement>(null);
+
+  const rows: FilteredRow[] = useMemo(() => {
+    const trimmed = query.trim();
+    const matched: FilteredRow[] = [];
+    for (const item of PALETTE_ITEMS) {
+      const match = fuzzyMatch(trimmed, item.def.label);
+      if (match === null) continue;
+      matched.push({ ...item, indices: match.indices, score: match.score });
+    }
+    if (trimmed.length > 0) {
+      matched.sort((a, b) => b.score - a.score);
+    }
+    return matched;
+  }, [query]);
+
+  const clampedIndex = rows.length === 0 ? 0 : Math.min(selectedIndex, rows.length - 1);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [clampedIndex, rows]);
+
+  if (!open) return null;
+
+  const run = (row: FilteredRow): void => {
+    closePalette();
+    executeAction(row.def.id);
+    refocusTerminal();
+  };
+
+  const close = (): void => {
+    closePalette();
+    refocusTerminal();
+  };
+
+  const onKeyDown = (ev: React.KeyboardEvent<HTMLInputElement>): void => {
+    const ctrlOnly = ev.ctrlKey && !ev.altKey && !ev.metaKey;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      close();
+      return;
+    }
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      const row = rows[clampedIndex];
+      if (row) run(row);
+      return;
+    }
+    if (ev.key === "ArrowDown" || (ctrlOnly && !ev.shiftKey && (ev.key === "n" || ev.key === "N"))) {
+      ev.preventDefault();
+      setSelectedIndex(Math.min(clampedIndex + 1, Math.max(0, rows.length - 1)));
+      return;
+    }
+    if (ev.key === "ArrowUp" || (ctrlOnly && !ev.shiftKey && (ev.key === "p" || ev.key === "P"))) {
+      ev.preventDefault();
+      setSelectedIndex(Math.max(clampedIndex - 1, 0));
+      return;
+    }
+    if (ctrlOnly && ev.shiftKey && (ev.key === "p" || ev.key === "P")) {
+      // Ctrl+Shift+P toggles the palette closed again (cmux behavior).
+      ev.preventDefault();
+      close();
+    }
+  };
+
+  const showGroups = query.trim().length === 0;
+  let lastGroup: ActionDefinition["group"] | null = null;
+
+  return (
+    <div className="command-palette-backdrop" onMouseDown={close}>
+      <div
+        className="command-palette"
+        role="dialog"
+        aria-label="Command Palette"
+        onMouseDown={(ev) => ev.stopPropagation()}
+      >
+        <div className="cp-search-row">
+          <input
+            ref={inputRef}
+            className="cp-search"
+            type="text"
+            placeholder="Type a command…"
+            value={query}
+            onChange={(ev) => setQuery(ev.target.value)}
+            onKeyDown={onKeyDown}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+        </div>
+        <div className="cp-divider" />
+        <div className="cp-list">
+          {rows.length === 0 && <div className="cp-empty">No matching commands</div>}
+          {rows.map((row, index) => {
+            const header =
+              showGroups && row.def.group !== lastGroup ? (
+                <div className="cp-group" key={`group:${row.def.group}`}>
+                  {GROUP_LABELS[row.def.group]}
+                </div>
+              ) : null;
+            lastGroup = row.def.group;
+            const selected = index === clampedIndex;
+            return (
+              <div key={row.def.id}>
+                {header}
+                <div
+                  ref={selected ? selectedRef : null}
+                  className={selected ? "cp-row selected" : "cp-row"}
+                  data-action-id={row.def.id}
+                  onMouseMove={() => {
+                    if (!selected) setSelectedIndex(index);
+                  }}
+                  onClick={() => run(row)}
+                >
+                  <span className="cp-title">
+                    {row.def.label.split("").map((ch, i) =>
+                      row.indices.includes(i) ? (
+                        <span key={i} className="cp-hl">
+                          {ch}
+                        </span>
+                      ) : (
+                        <span key={i}>{ch}</span>
+                      ),
+                    )}
+                  </span>
+                  {row.hint !== null && <kbd className="cp-kbd">{row.hint}</kbd>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

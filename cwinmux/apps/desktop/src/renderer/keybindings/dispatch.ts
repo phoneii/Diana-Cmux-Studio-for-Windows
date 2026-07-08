@@ -1,72 +1,62 @@
 /**
- * ONE keyboard dispatch layer for cwinmux chords. Two entrypoints feed it:
- *   - terminals: attachCustomKeyEventHandler -> matchChord/dispatch, returning
- *     false to xterm for handled chords so the keystroke never reaches the PTY
- *   - window keydown: for when focus is on non-terminal chrome (sidebar, etc.)
+ * ONE keyboard dispatch layer for cwinmux, now driven by @cwinmux/keybindings
+ * (cmux's action catalog + the Windows default chords with collision
+ * resolution). Three entrypoints feed the same action executor:
+ *   - terminals: attachCustomKeyEventHandler -> handleTerminalKeyEvent,
+ *     returning false to xterm for handled chords so they never reach the PTY
+ *   - window keydown: non-terminal chrome focus (sidebar etc.)
+ *   - command palette: Enter on a row -> executeAction(actionId)
  *
- * The keystroke path stays clean: unregistered keys fall through to xterm and
- * on to the PTY untouched. This table uses the plan's Cmd->Ctrl defaults;
- * packages/keybindings will replace it with a rebindable registry later.
- *
- * NOTE (Windows collision, per plan): Ctrl+D is split-right (cmux's Cmd+D),
- * so it is intercepted and does NOT send EOF to the shell; Ctrl+W closes the
- * focused pane rather than reaching the shell. These are the documented
- * Cmd->Ctrl translation collisions.
+ * Pass-through is the protection mechanism: only bindings for IMPLEMENTED
+ * actions are loaded into the resolver, and the package's Windows defaults
+ * never bind a protected terminal stroke (Ctrl+C/D/A/E/L/R/[/Z) for a
+ * terminal-reachable context — so Ctrl+D is EOF again and splits live on
+ * Windows Terminal's Alt+Shift+Plus/Minus chords.
  */
+import {
+  KeybindingResolver,
+  windowsResolverBindings,
+  type KeyEventLike,
+  type MatchContext,
+} from "@cwinmux/keybindings";
 import { useWorkspaceStore, workspaceSurfaceCount } from "../store/workspaceStore";
 import { collectSurfaces } from "../store/tree";
 import { directionalTarget, getPane } from "../pane-registry";
+import { usePaletteStore } from "../palette-store";
 
-export type ChordId =
-  | "new-workspace"
-  | "close-workspace"
-  | "close-surface"
-  | "split-right"
-  | "split-down"
-  | "toggle-sidebar"
-  | "equalize-splits"
-  | "focus-left"
-  | "focus-right"
-  | "focus-up"
-  | "focus-down"
-  | `select-workspace:${number}`;
+/**
+ * Actions cwinmux implements today. Everything else in the catalog stays out
+ * of the resolver (keystrokes fall through to the shell) and out of the
+ * palette (hidden rather than greyed, to keep the list honest).
+ */
+export const IMPLEMENTED_ACTIONS: ReadonlySet<string> = new Set([
+  "toggleSidebar",
+  "newTab",
+  "closeTab",
+  "closeWorkspace",
+  "selectWorkspaceByNumber",
+  "splitRight",
+  "splitDown",
+  "equalizeSplits",
+  "focusLeft",
+  "focusRight",
+  "focusUp",
+  "focusDown",
+  "commandPalette",
+  "commandPaletteNext",
+  "commandPalettePrevious",
+  "find",
+  "hideFind",
+]);
 
-/** Classify a keyboard event into a chord id, or null if it's not a chord. */
-export function matchChord(ev: KeyboardEvent): ChordId | null {
-  if (ev.metaKey) return null; // leave Cmd chords alone (mac dev)
-  const ctrl = ev.ctrlKey;
-  const shift = ev.shiftKey;
-  const alt = ev.altKey;
-  const key = ev.key;
-  const lower = key.length === 1 ? key.toLowerCase() : key;
+// One resolver for the whole window; bindings restricted to implemented
+// actions so unimplemented chords keep their terminal meaning.
+const resolver = new KeybindingResolver(
+  windowsResolverBindings().filter((binding) => IMPLEMENTED_ACTIONS.has(binding.actionId)),
+);
 
-  // Alt+Arrow directional focus (no ctrl).
-  if (alt && !ctrl) {
-    if (key === "ArrowLeft") return "focus-left";
-    if (key === "ArrowRight") return "focus-right";
-    if (key === "ArrowUp") return "focus-up";
-    if (key === "ArrowDown") return "focus-down";
-    return null;
-  }
-
-  if (!ctrl || alt) return null;
-
-  if (shift) {
-    if (lower === "w") return "close-workspace";
-    if (lower === "d") return "split-down";
-    if (lower === "e") return "equalize-splits";
-    return null;
-  }
-
-  // Ctrl (no shift, no alt)
-  if (lower === "t") return "new-workspace";
-  if (lower === "w") return "close-surface";
-  if (lower === "d") return "split-right";
-  if (lower === "b") return "toggle-sidebar";
-  if (lower >= "1" && lower <= "9") {
-    return `select-workspace:${Number(lower) - 1}` as ChordId;
-  }
-  return null;
+function matchContext(): MatchContext {
+  return { commandPaletteVisible: usePaletteStore.getState().open };
 }
 
 /** Focus the xterm of the active workspace's focused surface (post-mutation). */
@@ -78,25 +68,28 @@ function refocusActive(): void {
   queueMicrotask(() => getPane(ws.focusedSurfaceId)?.focus());
 }
 
-/** Run the action for a chord. Returns true if the chord was handled. */
-export function dispatch(chord: ChordId): boolean {
+function activeWorkspace() {
+  const s = useWorkspaceStore.getState();
+  return s.workspaces.find((w) => w.id === s.activeWorkspaceId);
+}
+
+/**
+ * Runs a catalog action. Returns true when the action was handled (the
+ * keystroke must not reach the shell). `digit` carries the pressed digit for
+ * numbered families (selectWorkspaceByNumber).
+ */
+export function executeAction(actionId: string, digit?: number): boolean {
   const store = useWorkspaceStore.getState();
+  const palette = usePaletteStore.getState();
 
-  if (chord.startsWith("select-workspace:")) {
-    const idx = Number(chord.slice("select-workspace:".length));
-    store.selectWorkspaceByIndex(idx);
-    refocusActive();
-    return true;
-  }
-
-  switch (chord) {
-    case "new-workspace":
+  switch (actionId) {
+    case "newTab": // cmux label: "New Workspace"
       store.newWorkspace();
       refocusActive();
       return true;
 
-    case "close-workspace": {
-      const ws = store.workspaces.find((w) => w.id === store.activeWorkspaceId);
+    case "closeWorkspace": {
+      const ws = activeWorkspace();
       if (!ws) return true;
       if (workspaceSurfaceCount(ws) > 1) {
         const ok =
@@ -112,39 +105,52 @@ export function dispatch(chord: ChordId): boolean {
       return true;
     }
 
-    case "close-surface": {
-      const ws = store.workspaces.find((w) => w.id === store.activeWorkspaceId);
+    case "closeTab": {
+      // cmux closes the focused tab; cwinmux's M2 model has one terminal per
+      // pane, so this closes the focused surface (pane).
+      const ws = activeWorkspace();
       if (!ws) return true;
       store.closeSurface(ws.focusedSurfaceId);
       refocusActive();
       return true;
     }
 
-    case "split-right":
+    case "selectWorkspaceByNumber": {
+      if (digit === undefined) return true;
+      store.selectWorkspaceByIndex(digit - 1);
+      refocusActive();
+      return true;
+    }
+
+    case "splitRight":
       store.splitRight();
       refocusActive();
       return true;
 
-    case "split-down":
+    case "splitDown":
       store.splitDown();
       refocusActive();
       return true;
 
-    case "toggle-sidebar":
-      store.toggleSidebar();
-      return true;
-
-    case "equalize-splits":
+    case "equalizeSplits":
       store.equalizeSplits();
       return true;
 
-    case "focus-left":
-    case "focus-right":
-    case "focus-up":
-    case "focus-down": {
-      const ws = store.workspaces.find((w) => w.id === store.activeWorkspaceId);
+    case "toggleSidebar":
+      store.toggleSidebar();
+      return true;
+
+    case "focusLeft":
+    case "focusRight":
+    case "focusUp":
+    case "focusDown": {
+      const ws = activeWorkspace();
       if (!ws) return true;
-      const dir = chord.slice("focus-".length) as "left" | "right" | "up" | "down";
+      const dir = actionId.slice("focus".length).toLowerCase() as
+        | "left"
+        | "right"
+        | "up"
+        | "down";
       const target = directionalTarget(ws.focusedSurfaceId, collectSurfaces(ws.tree), dir);
       if (target) {
         store.focusSurface(ws.id, target);
@@ -153,14 +159,62 @@ export function dispatch(chord: ChordId): boolean {
       return true;
     }
 
+    case "commandPalette":
+      palette.togglePalette();
+      return true;
+
+    case "commandPaletteNext":
+      if (!palette.open) return false;
+      palette.moveSelection(1);
+      return true;
+
+    case "commandPalettePrevious":
+      if (!palette.open) return false;
+      palette.moveSelection(-1);
+      return true;
+
+    case "find": {
+      const ws = activeWorkspace();
+      if (!ws) return true;
+      getPane(ws.focusedSurfaceId)?.setFindBarOpen(true);
+      return true;
+    }
+
+    case "hideFind": {
+      const ws = activeWorkspace();
+      if (!ws) return true;
+      getPane(ws.focusedSurfaceId)?.setFindBarOpen(false);
+      return true;
+    }
+
     default:
-      return false;
+      return false; // not implemented — let the keystroke fall through
   }
 }
 
 /**
+ * Resolver front door shared by the terminal key handler and the window
+ * listener. Returns true when the keystroke was consumed.
+ */
+export function handleKeyEvent(ev: KeyEventLike): boolean {
+  const match = resolver.handleKey(ev, matchContext());
+  if (match === null) return false;
+  if (match.type === "pending") return true; // armed chord prefix — swallow
+  return executeAction(match.actionId, match.digit);
+}
+
+/**
+ * xterm custom key handler body (keydown only). Returns true when handled —
+ * the caller returns `false` to xterm so the stroke never reaches the PTY.
+ */
+export function handleTerminalKeyEvent(ev: KeyboardEvent): boolean {
+  if (ev.type !== "keydown") return false;
+  return handleKeyEvent(ev);
+}
+
+/**
  * Install the window-level keydown listener (non-terminal focus). Terminals
- * call matchChord/dispatch directly from their custom key handler, so this
+ * route through handleTerminalKeyEvent from their custom key handler, so this
  * guard skips events already targeting an xterm textarea to avoid double-fire.
  * Returns an unsubscribe.
  */
@@ -169,15 +223,15 @@ export function installWindowKeybindings(): () => void {
     const target = ev.target as HTMLElement | null;
     // The terminal owns its own dispatch via attachCustomKeyEventHandler.
     if (target && target.closest(".xterm")) return;
-    // Don't hijack typing in text inputs (e.g. the find bar, rename field).
+    // Don't hijack typing in text inputs (find bar, rename field, palette —
+    // the palette input runs its own navigation keys).
     if (
       target &&
       (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
     ) {
       return;
     }
-    const chord = matchChord(ev);
-    if (chord && dispatch(chord)) {
+    if (handleKeyEvent(ev)) {
       ev.preventDefault();
       ev.stopPropagation();
     }

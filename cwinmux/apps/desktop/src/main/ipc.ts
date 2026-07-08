@@ -17,6 +17,7 @@
  */
 import { ipcMain, shell, type BrowserWindow } from "electron";
 import { homedir } from "node:os";
+import { delimiter } from "node:path";
 import type { SessionEvents, SpawnSpec, SurfaceId } from "../../../../packages/pty/src/session-host";
 import { Channels, type RendererSpawnSpec, type SpawnResult } from "../shared/ipc";
 import { loadSessionHost, type LoadedHost } from "./session-host-loader";
@@ -43,7 +44,23 @@ export interface RegisteredIpc extends LoadedHost {
   theme: ThemeService;
 }
 
-export async function registerTerminalIpc(win: BrowserWindow): Promise<RegisteredIpc> {
+/**
+ * Per-spawn control-plane environment (M2p2): where the shims live, which
+ * socket the in-terminal CLI should target, and whether it needs a password.
+ */
+export interface TerminalEnvConfig {
+  /** userData/cli-bin shims dir to PATH-prepend (null = CLI unavailable). */
+  shimsDir: string | null;
+  /** The control socket ref the app server binds. */
+  socketRef: string;
+  /** Socket password when auth is enabled (propagated to CMUX_* vars). */
+  password: string | undefined;
+}
+
+export async function registerTerminalIpc(
+  win: BrowserWindow,
+  termEnv: TerminalEnvConfig,
+): Promise<RegisteredIpc> {
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
 
   const send = (channel: string, payload: unknown): void => {
@@ -113,6 +130,26 @@ export async function registerTerminalIpc(win: BrowserWindow): Promise<Registere
     // terminal tab behaves in cmux.
     const effectiveCwd = spec.cwd ?? homedir();
 
+    // M2p2 control-plane env: `cwinmux` shims on PATH, socket ref (+password)
+    // for the in-terminal CLI, and the owning workspace id for caller context.
+    // (CMUX_SURFACE_ID / CWINMUX_SURFACE_ID are stamped by packages/pty's
+    // identity lib on every spawn.)
+    const controlEnv: Record<string, string> = {
+      CMUX_SOCKET_PATH: termEnv.socketRef,
+      CWINMUX_SOCKET_PATH: termEnv.socketRef,
+    };
+    if (termEnv.shimsDir !== null) {
+      controlEnv.PATH = termEnv.shimsDir + delimiter + (process.env.PATH ?? "");
+    }
+    if (termEnv.password !== undefined) {
+      controlEnv.CMUX_SOCKET_PASSWORD = termEnv.password;
+      controlEnv.CWINMUX_SOCKET_PASSWORD = termEnv.password;
+    }
+    if (spec.workspaceId !== undefined) {
+      controlEnv.CMUX_WORKSPACE_ID = spec.workspaceId;
+      controlEnv.CWINMUX_WORKSPACE_ID = spec.workspaceId;
+    }
+
     const full: SpawnSpec = {
       surfaceId: spec.surfaceId,
       shell: resolved.kind,
@@ -120,9 +157,9 @@ export async function registerTerminalIpc(win: BrowserWindow): Promise<Registere
       rows: spec.rows,
       command: { file: resolved.file, args },
       cwd: effectiveCwd,
+      env: { ...(integration?.extraEnv ?? {}), ...controlEnv },
     };
     if (spec.distro !== undefined) full.distro = spec.distro;
-    if (integration) full.env = integration.extraEnv;
 
     oscHub.attach(spec.surfaceId);
     try {

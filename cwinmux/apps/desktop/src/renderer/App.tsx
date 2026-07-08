@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Titlebar } from "./Titlebar";
 import { Sidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
+import { CommandPalette } from "./CommandPalette";
 import { useWorkspaceStore } from "./store/workspaceStore";
 import { installWindowKeybindings } from "./keybindings/dispatch";
+import { setTerminalTheme } from "./terminal-instance";
 import "./test-hook";
 import type { ThemePayload } from "../shared/ipc";
 
@@ -44,6 +46,9 @@ export function App() {
 
   useEffect(() => {
     if (theme) applyCssVars(theme.cssVars);
+    // Terminals live in the instance cache, not the React tree; push the
+    // xterm theme straight to it (applies live to every open terminal).
+    setTerminalTheme(theme?.xtermTheme ?? null);
   }, [theme]);
 
   // OSC 0/2 titles route to the owning surface (keyed by surfaceId); the
@@ -88,8 +93,6 @@ export function App() {
     [setSidebarWidth],
   );
 
-  const xtermTheme = theme?.xtermTheme ?? null;
-
   return (
     <div className="app">
       <Titlebar />
@@ -115,11 +118,11 @@ export function App() {
               tree={ws.tree}
               focusedSurfaceId={ws.focusedSurfaceId}
               active={ws.id === activeId}
-              theme={xtermTheme}
             />
           ))}
         </main>
       </div>
+      <CommandPalette />
     </div>
   );
 }

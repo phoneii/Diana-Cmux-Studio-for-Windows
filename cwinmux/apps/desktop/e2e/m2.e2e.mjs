@@ -4,17 +4,20 @@
 // WebGL renderer means terminal text is NOT in the DOM — layout/geometry is
 // asserted via window.cwinmuxTest hooks + marker files + screenshots).
 //
-// Asserts (M2 phase-1 exit criteria):
+// Asserts (M2 exit criteria; chords are @cwinmux/keybindings Windows
+// defaults as of M2p2 — splits on Windows Terminal's Alt+Shift+Plus/Minus,
+// close pane on WT's Ctrl+Shift+W, protected strokes like Ctrl+D now reach
+// the shell):
 //   1. boot: one workspace, one surface, one sidebar row
-//   2. split-right (Ctrl+D) -> two panes with independent PTYs (distinct pids;
-//      a marker command typed in each proves both real shells ran)
-//   3. focus follows clicks + Alt+Arrow directional navigation
+//   2. split-right (Alt+Shift+Plus) -> two panes with independent PTYs
+//      (distinct pids; a marker command typed in each proves both shells ran)
+//   3. focus follows clicks + Ctrl+Alt+Arrow directional navigation
 //   4. divider drag changes pane sizes (asserted via pane bounding boxes)
-//   5. split-down (Ctrl+Shift+D) builds a 2x2 layout with distinct content
-//   6. Ctrl+W closes the focused pane and re-focuses a sibling
+//   5. split-down (Alt+Shift+Minus) builds a 2x2 layout with distinct content
+//   6. Ctrl+Shift+W closes the focused pane and re-focuses a sibling
 //   7. PTY pid is STABLE across title changes + sidebar interaction (no xterm
 //      remount — the perf guardrail)
-//   8. new-workspace (Ctrl+T) adds a sidebar row + switches; Ctrl+2 / sidebar
+//   8. new-workspace (Ctrl+N) adds a sidebar row + switches; Ctrl+2 / sidebar
 //      click select workspaces
 //   9. sidebar collapse (Ctrl+B) removes it from the layout
 //   screenshots: m2-01-two-workspaces / m2-02-splits / m2-03-collapsed
@@ -142,7 +145,7 @@ async function main() {
 
   // --- 2. split-right -> two independent PTYs ------------------------------
   await focusPane(page, "surface:1");
-  await page.keyboard.press("Control+d"); // split-right
+  await page.keyboard.press("Alt+Shift+Equal"); // split-right (WT chord)
   const twoSurfaces = await waitFor(async () => {
     const s = await surfaces(page);
     return s.length === 2 ? s : undefined;
@@ -180,12 +183,12 @@ async function main() {
   }, 15_000);
   check("both split shells ran independently (two marker files)", Boolean(bothRan));
 
-  // --- 3. Alt+Arrow directional focus --------------------------------------
+  // --- 3. Ctrl+Alt+Arrow directional focus --------------------------------------
   // Focus is on surface:1 (left). Right, then back left.
-  await page.keyboard.press("Alt+ArrowRight");
-  check("Alt+Right focuses the right pane", (await focused(page)) === "surface:2");
-  await page.keyboard.press("Alt+ArrowLeft");
-  check("Alt+Left focuses the left pane", (await focused(page)) === "surface:1");
+  await page.keyboard.press("Control+Alt+ArrowRight");
+  check("Ctrl+Alt+Right focuses the right pane", (await focused(page)) === "surface:2");
+  await page.keyboard.press("Control+Alt+ArrowLeft");
+  check("Ctrl+Alt+Left focuses the left pane", (await focused(page)) === "surface:1");
 
   // --- 4. divider drag resizes panes ---------------------------------------
   const widthBefore = (await rectOf(page, "surface:1"))?.width ?? 0;
@@ -206,10 +209,10 @@ async function main() {
 
   // --- 5. build a 2x2 with distinct content + screenshot -------------------
   await focusPane(page, "surface:1");
-  await page.keyboard.press("Control+Shift+D"); // split-down -> surface:3 under s1
+  await page.keyboard.press("Alt+Shift+Minus"); // split-down -> surface:3 under s1
   await waitFor(async () => (await surfaces(page)).length === 3, 8_000);
   await focusPane(page, "surface:2");
-  await page.keyboard.press("Control+Shift+D"); // split-down -> surface:4 under s2
+  await page.keyboard.press("Alt+Shift+Minus"); // split-down -> surface:4 under s2
   const fourSurfaces = await waitFor(async () => {
     const s = await surfaces(page);
     return s.length === 4 ? s : undefined;
@@ -225,16 +228,16 @@ async function main() {
   const splitsShot = join(shotsDir, "m2-02-splits.png");
   await page.screenshot({ path: splitsShot });
 
-  // --- 6. Ctrl+W closes focused pane, re-focuses sibling -------------------
+  // --- 6. Ctrl+Shift+W closes focused pane, re-focuses sibling -------------------
   await focusPane(page, "surface:4");
-  await page.keyboard.press("Control+w");
+  await page.keyboard.press("Control+Shift+W");
   const closed = await waitFor(async () => {
     const s = await surfaces(page);
     return s.length === 3 && !s.includes("surface:4") ? s : undefined;
   }, 8_000);
-  check("Ctrl+W closed the focused pane", Boolean(closed), (closed ?? []).join(","));
+  check("Ctrl+Shift+W closed the focused pane", Boolean(closed), (closed ?? []).join(","));
   check(
-    "Ctrl+W re-focused a surviving sibling",
+    "Ctrl+Shift+W re-focused a surviving sibling",
     closed ? closed.includes(await focused(page)) : false,
     `focus=${await focused(page)}`,
   );
@@ -268,7 +271,7 @@ async function main() {
 
   // --- 8. new workspace + selection ----------------------------------------
   await focusPane(page, "surface:1");
-  await page.keyboard.press("Control+t"); // new-workspace
+  await page.keyboard.press("Control+n"); // new-workspace (cmux newTab)
   const twoRows = await waitFor(async () => ((await rowCount(page)) === 2 ? true : undefined), 8_000);
   check("new-workspace added a second sidebar row", Boolean(twoRows), `${await rowCount(page)} rows`);
   const afterNew = await layout(page);

@@ -1,0 +1,142 @@
+/**
+ * Renderer side of the control facade bridge.
+ *
+ * Main's DesktopAppFacade forwards control-socket commands here because the
+ * workspace/split state lives in this process's zustand store (the single
+ * mutation path — CLI, keyboard, and palette all converge on the same store
+ * actions). Each request executes synchronously against the store and replies
+ * with a plain-JSON result over `ctl:response`.
+ *
+ * Imported for its side effect from main.tsx (installControlBridge()).
+ */
+import type {
+  BridgeSnapshot,
+  BridgeSurfaceRow,
+  BridgeWorkspaceRow,
+  ControlBridgeRequest,
+} from "../shared/ipc";
+import { useWorkspaceStore, workspaceTitle, type Workspace, type SurfaceMeta } from "./store/workspaceStore";
+import { collectSurfaces } from "./store/tree";
+import { getPane } from "./pane-registry";
+
+function surfaceRows(
+  ws: Workspace,
+  surfaces: Record<string, SurfaceMeta>,
+): BridgeSurfaceRow[] {
+  return collectSurfaces(ws.tree).map((sid, index) => {
+    const meta = surfaces[sid];
+    return {
+      id: sid,
+      index,
+      title: meta?.title ?? null,
+      shell: meta?.shell ?? "auto",
+      cwd: meta?.cwd ?? null,
+      pid: meta?.pid ?? null,
+      focused: sid === ws.focusedSurfaceId,
+    };
+  });
+}
+
+function makeSnapshot(): BridgeSnapshot {
+  const s = useWorkspaceStore.getState();
+  const workspaces: BridgeWorkspaceRow[] = s.workspaces.map((ws, index) => ({
+    id: ws.id,
+    index,
+    title: workspaceTitle(ws, s.surfaces),
+    customTitle: ws.customTitle,
+    selected: ws.id === s.activeWorkspaceId,
+    focusedSurfaceId: ws.focusedSurfaceId,
+    currentDirectory: s.surfaces[ws.focusedSurfaceId]?.cwd ?? null,
+    surfaces: surfaceRows(ws, s.surfaces),
+  }));
+  return { activeWorkspaceId: s.activeWorkspaceId, workspaces };
+}
+
+function findWorkspaceOf(surfaceId: string): Workspace | undefined {
+  return useWorkspaceStore
+    .getState()
+    .workspaces.find((ws) => collectSurfaces(ws.tree).includes(surfaceId));
+}
+
+/** Executes one bridge op. Throws on unknown op (reported as bridge error). */
+function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>): unknown {
+  const store = useWorkspaceStore.getState();
+
+  switch (op) {
+    case "snapshot":
+      return makeSnapshot();
+
+    case "workspace.create": {
+      store.newWorkspace();
+      const after = useWorkspaceStore.getState();
+      const created = after.workspaces[after.workspaces.length - 1];
+      if (!created) throw new Error("Workspace creation failed");
+      const title = typeof args.title === "string" ? args.title.trim() : "";
+      if (title.length > 0) after.setCustomTitle(created.id, title);
+      return { workspaceId: created.id, index: after.workspaces.length - 1 };
+    }
+
+    case "workspace.select": {
+      const id = String(args.workspaceId ?? "");
+      if (!store.workspaces.some((ws) => ws.id === id)) return false;
+      store.selectWorkspace(id);
+      return true;
+    }
+
+    case "workspace.close": {
+      const id = String(args.workspaceId ?? "");
+      if (!store.workspaces.some((ws) => ws.id === id)) return false;
+      store.closeWorkspace(id);
+      return true;
+    }
+
+    case "surface.create": {
+      const wsId = String(args.workspaceId ?? "");
+      const ws = store.workspaces.find((w) => w.id === wsId);
+      if (!ws) return null;
+      store.splitRight(wsId);
+      const after = useWorkspaceStore
+        .getState()
+        .workspaces.find((w) => w.id === wsId);
+      if (!after) return null;
+      return { surfaceId: after.focusedSurfaceId };
+    }
+
+    case "surface.focus": {
+      const id = String(args.surfaceId ?? "");
+      const ws = findWorkspaceOf(id);
+      if (!ws) return null;
+      store.selectWorkspace(ws.id);
+      store.focusSurface(ws.id, id);
+      queueMicrotask(() => getPane(id)?.focus());
+      return { workspaceId: ws.id };
+    }
+
+    case "surface.close": {
+      const id = String(args.surfaceId ?? "");
+      const ws = findWorkspaceOf(id);
+      if (!ws) return null;
+      store.closeSurface(id);
+      return { workspaceId: ws.id };
+    }
+
+    default:
+      throw new Error(`Unknown bridge op: ${String(op)}`);
+  }
+}
+
+/** Subscribes to bridge requests. Returns the unsubscribe (for HMR hygiene). */
+export function installControlBridge(): () => void {
+  return window.cwinmux.onControlRequest((request) => {
+    try {
+      const result = execute(request.op, request.args ?? {});
+      window.cwinmux.controlRespond({ id: request.id, ok: true, result });
+    } catch (error) {
+      window.cwinmux.controlRespond({
+        id: request.id,
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+}

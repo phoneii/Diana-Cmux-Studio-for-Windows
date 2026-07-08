@@ -37,6 +37,10 @@ export const Channels = {
   // M1: theme engine — main resolves appearance, renderer applies it.
   theme: "term:theme",
   getTheme: "term:get-theme",
+  // M2p2: control-plane facade bridge — main invokes renderer store actions
+  // (request/response with correlation ids; see main/control/renderer-bridge).
+  ctlRequest: "ctl:request",
+  ctlResponse: "ctl:response",
 } as const;
 
 /**
@@ -52,6 +56,12 @@ export type ShellRequest = ShellKind | "auto";
  */
 export type RendererSpawnSpec = Pick<SpawnSpec, "surfaceId" | "cols" | "rows" | "cwd" | "distro"> & {
   shell: ShellRequest;
+  /**
+   * Owning workspace (`workspace:<n>`), stamped into the spawn env as
+   * CMUX_WORKSPACE_ID / CWINMUX_WORKSPACE_ID so CLI caller-context works
+   * (the surface id itself is stamped by packages/pty's identity lib).
+   */
+  workspaceId?: string;
 };
 
 export interface SpawnResult {
@@ -98,6 +108,71 @@ export interface TermNotificationEvent {
 /** A stored OSC terminal event with a capture timestamp (test hook). */
 export type StoredOscEvent = OscTerminalEvent & { ts: number };
 
+// ---------------------------------------------------------------------------
+// M2p2: control-plane facade bridge (main <-> renderer store)
+// ---------------------------------------------------------------------------
+
+/**
+ * Renderer-store operations the control facade can invoke. The workspace /
+ * split state lives in the renderer's zustand store, so the main-process
+ * AppFacade bridges each control-socket command to one of these ops and the
+ * renderer answers with plain-JSON snapshots.
+ */
+export type ControlBridgeOp =
+  | "snapshot"
+  | "workspace.create"
+  | "workspace.select"
+  | "workspace.close"
+  | "surface.create"
+  | "surface.focus"
+  | "surface.close";
+
+/** main -> renderer bridge request (correlation by `id`). */
+export interface ControlBridgeRequest {
+  id: number;
+  op: ControlBridgeOp;
+  args: Record<string, unknown>;
+}
+
+/** renderer -> main bridge response. */
+export interface ControlBridgeResponse {
+  id: number;
+  ok: boolean;
+  /** Plain-JSON op result when ok. */
+  result?: unknown;
+  /** Error message when !ok. */
+  error?: string;
+}
+
+/** One surface row in a bridge snapshot (ids are the store's `surface:<n>`). */
+export interface BridgeSurfaceRow {
+  id: string;
+  index: number;
+  title: string | null;
+  shell: string;
+  cwd: string | null;
+  pid: number | null;
+  focused: boolean;
+}
+
+/** One workspace row in a bridge snapshot (ids are the store's `workspace:<n>`). */
+export interface BridgeWorkspaceRow {
+  id: string;
+  index: number;
+  title: string;
+  customTitle: string | null;
+  selected: boolean;
+  focusedSurfaceId: string;
+  currentDirectory: string | null;
+  surfaces: BridgeSurfaceRow[];
+}
+
+/** The renderer store snapshot the facade builds wire payloads from. */
+export interface BridgeSnapshot {
+  activeWorkspaceId: string;
+  workspaces: BridgeWorkspaceRow[];
+}
+
 /**
  * Resolved appearance payload sent to the renderer. Main computes the xterm
  * ITheme and CSS custom properties (the ghostty-theme package touches node:fs,
@@ -131,6 +206,9 @@ export interface CwinmuxApi {
   /** Current resolved theme (also pushed on system-scheme change). */
   getTheme(): Promise<ThemePayload>;
   onTheme(cb: (payload: ThemePayload) => void): () => void;
+  /** M2p2: control facade bridge — main asks, the renderer store answers. */
+  onControlRequest(cb: (request: ControlBridgeRequest) => void): () => void;
+  controlRespond(response: ControlBridgeResponse): void;
 }
 
 declare global {
