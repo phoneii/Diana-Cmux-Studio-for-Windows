@@ -1,0 +1,40 @@
+{
+  "name": "@cmux-win/cli",
+  "version": "0.1.0",
+  "description": "cmux-win CLI — cmux-compatible control CLI for the Windows fork (docs/cli-contract.md conventions).",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "cmux-win": "dist/cmux-win.cjs",
+    "cwinmux": "dist/cmux-win.cjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
+    "typecheck": "tsc --noEmit",
+    "bundle": "node scripts/bundle.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@cmux-win/control-protocol": "file:../control-protocol",
+    "@cmux-win/wsl": "file:../wsl"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

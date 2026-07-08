@@ -1,0 +1,65 @@
+appId: com.cmuxwin.app
+productName: cmux-win
+copyright: cmux-win contributors (GPL-3.0-or-later)
+
+# node-pty prebuilds are fetched/staged by scripts/build-win.mjs, not rebuilt
+# from source at package time.
+npmRebuild: false
+
+directories:
+  # Artifacts land at the repo-root cwinmux/dist so \\wsl$ pickup matches PLAN.
+  output: ../../dist
+  buildResources: build
+
+# Only the built output ships; sources and dev deps are excluded.
+files:
+  - dist/main/**
+  - dist/preload/**
+  - dist/renderer/**
+  - package.json
+
+# node-pty's native .node must stay outside the asar so it can be dlopen'd.
+asarUnpack:
+  - "**/node_modules/node-pty/**"
+
+# M1: bundle the upstream Ghostty theme catalog (450+ themes) so the packaged
+# app resolves themes from process.resourcesPath/ghostty-themes (see
+# src/main/theme.ts findThemeDir). Shell-integration scripts are NOT bundled —
+# they are materialized into userData at runtime from string constants.
+extraResources:
+  - from: ../../../Resources/ghostty/themes
+    to: ghostty-themes
+  # M2p2: the bundled `cmux-win` CLI (single CJS bundle). Shims generated at
+  # runtime in userData/cli-bin exec it via ELECTRON_RUN_AS_NODE.
+  - from: ../../packages/cli/dist/cmux-win.cjs
+    to: cli/cmux-win.cjs
+  # M6: the composited panel viewers (markdown.html built from the upstream
+  # cmux markdown bundle by scripts/build-webviews.mjs; diff.html authored).
+  # PanelService resolves process.resourcesPath/webviews when packaged.
+  - from: resources/webviews
+    to: webviews
+
+win:
+  target:
+    - zip
+    - dir
+    # M8: a real Windows installer alongside the portable zip. NSIS is
+    # electron-builder's cross-platform installer target (its toolchain is
+    # downloaded, not built) — see build-win.mjs for the Linux cross-build note.
+    - nsis
+  # x64 first; arm64 is a later target.
+  # icon is added with app icon/identity work in M0 workstream B.
+
+# M8: per-user NSIS installer. No admin elevation, user-choosable install dir,
+# assisted (not one-click) so the user sees the directory + finish page. Matches
+# PLAN.md "per-user install, no admin".
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: cmux-win
+  # Deterministic filename the WINDOWS-CHECKLIST / release flow points at.
+  artifactName: ${productName}-Setup-${version}.exe
