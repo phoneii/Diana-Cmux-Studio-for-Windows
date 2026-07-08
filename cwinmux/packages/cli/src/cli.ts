@@ -164,6 +164,8 @@ const VERB_TABLE: Record<string, Verb> = {
   notify: runNotify,
   wsl: runWsl,
   hooks: runHooks,
+  "claude-teams": runClaudeTeams,
+  team: runTeam,
   browser: runBrowser,
   markdown: runMarkdown,
   diff: runDiff,
@@ -628,6 +630,75 @@ async function runHooksStatus(args: string[], context: CommandContext): Promise<
     context.io.stdout(`  ${name}: ${installed}${onPath}`);
   }
   context.io.stdout(`  bridge: ${bridgeExists ? "present" : "absent"}`);
+}
+
+/**
+ * `cwinmux claude-teams [claude-args…]` (M8) — launch Claude Code teammate mode
+ * where each teammate lands in a native split of the current workspace.
+ *
+ * Divergence from cmux (which execs claude in the caller surface + relies on
+ * the tmux-compat translation layer): cwinmux asks the app to spawn the LEAD
+ * `claude <args>` as a managed pane via `team.launch`; the lead spawns
+ * teammates with `cwinmux team spawn` (see runTeam), which the app turns into
+ * splits. The behavior — teammates as splits with per-pane agent status —
+ * matches cmux.
+ */
+async function runClaudeTeams(args: string[], context: CommandContext): Promise<void> {
+  const { value: workspaceArg, rest } = parseOption(args, "--workspace");
+  // Everything else (after an optional `--`) is forwarded to claude verbatim.
+  const claudeArgs = (rest[0] === "--" ? rest.slice(1) : rest).filter((t) => t !== "--");
+
+  const params: JsonObject = { agent: "claude", command_args: claudeArgs };
+  const workspaceRaw = workspaceArg ?? context.window ?? context.io.env["CMUX_WORKSPACE_ID"];
+  if (workspaceRaw !== undefined) {
+    const workspaceId = await normalizeWorkspaceHandle(workspaceRaw, context.client, context.window);
+    if (workspaceId !== undefined) params["workspace_id"] = workspaceId;
+    else params["workspace_id"] = workspaceRaw;
+  }
+
+  const payload = await context.client.request("team.launch", params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  const team = typeof payload["team_id"] === "string" ? (payload["team_id"] as string) : "team";
+  const lead = payload["lead_surface_ref"] ?? payload["lead_surface_id"];
+  context.io.stdout(`Started ${team}; Claude lead in ${String(lead)}`);
+}
+
+/**
+ * `cwinmux team spawn --command <cmd> [--title <t>] [--team <id>]` (M8) — the
+ * teammate-spawn contract the Claude team lead invokes. Reads the team id from
+ * `--team` or `CWINMUX_TEAM_ID` (injected into the lead's command env).
+ */
+async function runTeam(args: string[], context: CommandContext): Promise<void> {
+  const sub = args[0];
+  const rest = args.slice(1);
+  if (sub === "list") {
+    const payload = await context.client.request("team.list");
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  if (sub !== "spawn") {
+    throw new CLIError("Usage: cwinmux team <spawn --command <cmd> [--team <id>] [--title <t>]|list>");
+  }
+  const { value: command, rest: rest0 } = parseOption(rest, "--command");
+  const { value: title, rest: rest1 } = parseOption(rest0, "--title");
+  const { value: teamArg } = parseOption(rest1, "--team");
+  if (command === undefined || command.trim().length === 0) {
+    throw new CLIError("team spawn requires --command <cmd>");
+  }
+  const teamId =
+    teamArg ?? context.io.env["CWINMUX_TEAM_ID"] ?? context.io.env["CMUX_TEAM_ID"];
+  const params: JsonObject = { command };
+  if (teamId !== undefined) params["team_id"] = teamId;
+  if (title !== undefined) params["title"] = title;
+  const payload = await context.client.request("team.spawn", params);
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  context.io.stdout(textHandle(payload, context.idFormat, "surface"));
 }
 
 /**

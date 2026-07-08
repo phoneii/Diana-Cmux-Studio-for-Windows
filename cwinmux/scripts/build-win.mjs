@@ -22,6 +22,12 @@ const distDir = join(repoRoot, "dist");
 const fetchScript = join(scriptsDir, "fetch-node-pty-win32.mjs");
 const stagingDir = join(repoRoot, "prebuilt-cache", "node-pty-win32");
 
+// M8: `--zip-only` (or CWINMUX_ZIP_ONLY=1) skips the NSIS target. Used as the
+// documented fallback when electron-builder's NSIS toolchain can't run in this
+// environment (it may need wine to stamp the installer stub; PLAN.md forbids
+// installing wine, so we degrade to the portable zip and report it).
+const zipOnly = process.argv.includes("--zip-only") || process.env.CWINMUX_ZIP_ONLY === "1";
+
 function run(cmd, args, cwd) {
   return new Promise((res, rej) => {
     console.log(`\n> ${cmd} ${args.join(" ")}  (cwd: ${cwd})`);
@@ -48,12 +54,35 @@ async function main() {
     );
   }
 
-  console.log("[build-win] 3/4 running electron-builder --win --x64");
-  await run(
-    "npx",
-    ["--no-install", "electron-builder", "--win", "--x64", "--publish", "never"],
-    desktopDir,
-  );
+  // Targets: zip + dir always; nsis (the real installer) unless zip-only.
+  const targets = zipOnly ? ["zip", "dir"] : ["zip", "dir", "nsis"];
+  const targetArgs = targets.flatMap((t) => ["--win", t]);
+
+  console.log(`[build-win] 3/4 running electron-builder (${targets.join(", ")})`);
+  try {
+    await run(
+      "npx",
+      ["--no-install", "electron-builder", ...targetArgs, "--x64", "--publish", "never"],
+      desktopDir,
+    );
+  } catch (err) {
+    if (zipOnly) throw err;
+    // NSIS most often fails on a non-Windows host because its stub-stamping
+    // step wants wine. Retry zip-only so the pipeline still yields a runnable
+    // portable artifact, and surface the finding loudly.
+    console.error(
+      "\n[build-win] NSIS target FAILED (likely needs wine on this host).\n" +
+        `           Cause: ${err.message}\n` +
+        "           Falling back to zip + dir only. Re-run on Windows (or a\n" +
+        "           wine-capable CI runner) to produce the .exe installer, or\n" +
+        "           pass --zip-only to skip NSIS deliberately.",
+    );
+    await run(
+      "npx",
+      ["--no-install", "electron-builder", "--win", "zip", "--win", "dir", "--x64", "--publish", "never"],
+      desktopDir,
+    );
+  }
 
   console.log("[build-win] 4/4 done. Artifacts expected under:");
   console.log(`           ${distDir}`);

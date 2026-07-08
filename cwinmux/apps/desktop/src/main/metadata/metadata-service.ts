@@ -24,7 +24,7 @@
  * shells out for providers that are due; this service just relays each emitted
  * snapshot to the renderer keyed by workspaceId. No polling loops live here.
  */
-import type { BrowserWindow } from "electron";
+// (window handles removed in M8: MetadataService broadcasts via a callback)
 import {
   MetadataHub,
   GitStatusProvider,
@@ -50,7 +50,7 @@ export class MetadataService {
   /** workspaceId -> latest merged snapshot (served to late-mounting renderers). */
   private readonly latest = new Map<string, MetadataSnapshot>();
 
-  constructor(private readonly win: BrowserWindow) {
+  constructor(private readonly broadcast: (channel: string, payload: unknown) => void) {
     this.hub = new MetadataHub({
       git: new GitStatusProvider(),
       pr: new PRStatusProvider(),
@@ -60,8 +60,9 @@ export class MetadataService {
   }
 
   private send(update: { workspaceId: string; snapshot: MetadataSnapshot }): void {
-    if (this.win.isDestroyed() || this.win.webContents.isDestroyed()) return;
-    this.win.webContents.send(Channels.metadataUpdate, update);
+    // M8 multi-window: broadcast; each renderer keys by its own workspace ids
+    // (disjoint per window) and ignores updates for workspaces it doesn't own.
+    this.broadcast(Channels.metadataUpdate, update);
   }
 
   /** Called when a surface's PTY resolves a pid (spawn success). */

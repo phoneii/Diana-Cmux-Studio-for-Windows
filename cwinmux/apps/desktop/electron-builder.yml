@@ -43,5 +43,23 @@ win:
   target:
     - zip
     - dir
+    # M8: a real Windows installer alongside the portable zip. NSIS is
+    # electron-builder's cross-platform installer target (its toolchain is
+    # downloaded, not built) — see build-win.mjs for the Linux cross-build note.
+    - nsis
   # x64 first; arm64 is a later target.
   # icon is added with app icon/identity work in M0 workstream B.
+
+# M8: per-user NSIS installer. No admin elevation, user-choosable install dir,
+# assisted (not one-click) so the user sees the directory + finish page. Matches
+# PLAN.md "per-user install, no admin".
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: cwinmux
+  # Deterministic filename the WINDOWS-CHECKLIST / release flow points at.
+  artifactName: ${productName}-Setup-${version}.exe

@@ -8,7 +8,7 @@
  * focus). Reads from the workspace store and the pane registry — no component
  * plumbing required.
  */
-import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
+import { useWorkspaceStore, workspaceTitle, windowIndex } from "./store/workspaceStore";
 import type { TreeNode } from "./store/tree";
 import { getPane, paneRect } from "./pane-registry";
 import { usePaletteStore } from "./palette-store";
@@ -65,6 +65,8 @@ export interface CwinmuxTestApi {
   agentState: () => AgentStateView;
   /** M7: the renderer's mirror of the resolved cmux.json config (live-reloaded). */
   config: () => CwinmuxConfig;
+  /** M8: this window's 0-based index (from the `?w=<index>` load query). */
+  windowIndex: () => number;
 }
 
 const api: CwinmuxTestApi = {
@@ -107,6 +109,7 @@ const api: CwinmuxTestApi = {
   flushSession: () => flushSessionNow(),
   agentState: () => useAgentStore.getState().view,
   config: () => useConfigStore.getState().config,
+  windowIndex: () => windowIndex(),
 };
 
 function collect(node: TreeNode, out: string[]): void {

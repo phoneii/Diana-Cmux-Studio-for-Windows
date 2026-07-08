@@ -122,6 +122,22 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       return { workspaceId: ws.id };
     }
 
+    case "layout.split": {
+      // M8: the "new-split" primitive — split a workspace's focused pane into a
+      // fresh terminal surface (claude-teams lands each teammate in one). The
+      // new surface is focused; return it + its workspace so the caller can
+      // spawn the teammate command into it.
+      const wsId =
+        typeof args.workspaceId === "string" && args.workspaceId.length > 0
+          ? args.workspaceId
+          : store.activeWorkspaceId;
+      if (!store.workspaces.some((w) => w.id === wsId)) return null;
+      const orientation = args.orientation === "vertical" ? "vertical" : "horizontal";
+      const surfaceId = store.splitSurface(orientation, undefined, wsId);
+      if (surfaceId === null) return null;
+      return { surfaceId, workspaceId: wsId };
+    }
+
     case "panel.create": {
       // M6: create a browser/markdown/diff surface — either as a new workspace
       // or a caller-relative split in the (optional) target workspace. Returns

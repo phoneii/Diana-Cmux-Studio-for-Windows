@@ -63,7 +63,8 @@ export class ConfigService {
   private themeDir: string | undefined;
 
   constructor(
-    private readonly win: BrowserWindow,
+    /** M8 multi-window: supplies the current set of main windows to push to. */
+    private readonly mainWindows: () => BrowserWindow[],
     options: { themeDir?: string } = {},
   ) {
     this.path = resolveConfigPath();
@@ -228,7 +229,7 @@ export class ConfigService {
     w.on("closed", () => this.extraWindows.delete(w));
   }
   private windows(): BrowserWindow[] {
-    return [this.win, ...this.extraWindows];
+    return [...this.mainWindows(), ...this.extraWindows];
   }
 
   private registerIpc(): void {

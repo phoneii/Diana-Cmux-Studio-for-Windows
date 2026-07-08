@@ -15,8 +15,9 @@
  * The keystroke path is intentionally thin: renderer write -> ipcMain.on ->
  * host.write, with no buffering or state store in between.
  */
-import { ipcMain, shell, type BrowserWindow } from "electron";
+import { ipcMain, shell } from "electron";
 import { homedir } from "node:os";
+import type { WindowManager } from "./window-manager";
 import { delimiter } from "node:path";
 import type { SessionEvents, SpawnSpec, SurfaceId } from "../../../../packages/pty/src/session-host";
 import { Channels, type RendererSpawnSpec, type SpawnResult } from "../shared/ipc";
@@ -70,7 +71,9 @@ export interface TerminalEnvConfig {
 }
 
 export async function registerTerminalIpc(
-  win: BrowserWindow,
+  /** M8 multi-window: broadcast term events to all windows (each renderer keys
+   *  by surface id — disjoint per window — and ignores foreign surfaces). */
+  windows: WindowManager,
   termEnv: TerminalEnvConfig,
   /** M3a: notification state machine — OSC notifications + surface binding. */
   notifications?: NotificationService,
@@ -82,8 +85,7 @@ export async function registerTerminalIpc(
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
 
   const send = (channel: string, payload: unknown): void => {
-    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
-    win.webContents.send(channel, payload);
+    windows.broadcast(channel, payload);
   };
 
   // M1: per-surface OSC event extraction + routing (title/prompt-mark/notification).
@@ -140,6 +142,7 @@ export async function registerTerminalIpc(
       notifications?.unbindSurface(surfaceId);
       metadata?.onExit(surfaceId);
       agents?.detachSurface(surfaceId);
+      windows.unbindSurface(surfaceId);
       send(Channels.exit, { surfaceId, exitCode });
     },
   };
@@ -147,7 +150,10 @@ export async function registerTerminalIpc(
   const loaded = await loadSessionHost(events);
   const { host } = loaded;
 
-  ipcMain.handle(Channels.spawn, async (_e, spec: RendererSpawnSpec): Promise<SpawnResult> => {
+  ipcMain.handle(Channels.spawn, async (event, spec: RendererSpawnSpec): Promise<SpawnResult> => {
+    // M8: remember which window owns this surface (notification/toast routing).
+    const owner = windows.bySender(event.sender);
+    if (owner !== undefined) windows.bindSurface(spec.surfaceId, owner.id);
     const posixCwd = spec.cwd && spec.cwd.startsWith("/") ? spec.cwd : undefined;
     const resolveOpts: { distro?: string; posixCwd?: string } = {};
     if (spec.distro !== undefined) resolveOpts.distro = spec.distro;

@@ -154,6 +154,95 @@ describe("Codex config.toml flag apply", () => {
   });
 });
 
+describe("Cursor flat json-hooks apply", () => {
+  const plan = planInstall("cursor", ctx);
+  const hooksPath = "/home/a/.cursor/hooks.json";
+
+  it("installs flat hooks + version, is idempotent, and removes surgically", () => {
+    const fs = makeFs();
+    const out = applyInstall(plan, fs);
+    expect(out.results[0]!.status).toBe("installed");
+    const parsed = JSON.parse(fs.dump()[hooksPath]!);
+    expect(parsed.version).toBe(1);
+    // Flat: event → [{ command }] (no nested hooks[] / matcher wrapper).
+    expect(parsed.hooks.stop[0].command).toContain("cwinmux-bridge.mjs");
+    expect(parsed.hooks.stop[0].hooks).toBeUndefined();
+
+    const out2 = applyInstall(plan, fs);
+    expect(out2.results[0]!.status).toBe("unchanged");
+
+    const rem = applyRemove(plan, fs);
+    expect(rem.results[0]!.status).toBe("removed");
+    const after = JSON.parse(fs.dump()[hooksPath]!);
+    expect(after.hooks?.stop).toBeUndefined();
+  });
+
+  it("preserves a foreign flat hook on the same event", () => {
+    const fs = makeFs({
+      [hooksPath]: JSON.stringify({ version: 1, hooks: { stop: [{ command: "their-hook" }] } }),
+    });
+    applyInstall(plan, fs);
+    const parsed = JSON.parse(fs.dump()[hooksPath]!);
+    const cmds = parsed.hooks.stop.map((h: { command: string }) => h.command);
+    expect(cmds).toContain("their-hook");
+    expect(cmds.some((c: string) => c.includes("cwinmux-bridge"))).toBe(true);
+    applyRemove(plan, fs);
+    const after = JSON.parse(fs.dump()[hooksPath]!);
+    expect(after.hooks.stop.map((h: { command: string }) => h.command)).toEqual(["their-hook"]);
+  });
+});
+
+describe("Kimi TOML block + Rovo YAML block apply", () => {
+  it("appends a marker-fenced TOML [[hooks]] block, idempotent, surgical remove", () => {
+    const plan = planInstall("kimi", ctx);
+    const p = "/home/a/.kimi-code/config.toml";
+    const fs = makeFs({ [p]: 'model = "kimi-k2"\n' });
+    const out = applyInstall(plan, fs);
+    expect(out.results[0]!.status).toBe("updated");
+    const after = fs.dump()[p]!;
+    expect(after).toContain('model = "kimi-k2"');
+    expect(after).toContain("# cwinmux-agent-hook kimi begin");
+    expect(after).toContain("[[hooks]]");
+    expect(after).toContain("# cwinmux-agent-hook kimi end");
+
+    expect(applyInstall(plan, fs).results[0]!.status).toBe("unchanged");
+
+    applyRemove(plan, fs);
+    const removed = fs.dump()[p]!;
+    expect(removed).toContain('model = "kimi-k2"');
+    expect(removed).not.toContain("[[hooks]]");
+    expect(removed).not.toContain("cwinmux-agent-hook");
+  });
+
+  it("writes a YAML hooks block for Rovo Dev into a fresh config.yml", () => {
+    const plan = planInstall("rovodev", ctx);
+    const p = "/home/a/.rovodev/config.yml";
+    const fs = makeFs();
+    const out = applyInstall(plan, fs);
+    expect(out.results[0]!.status).toBe("installed");
+    const after = fs.dump()[p]!;
+    expect(after).toContain("hooks:");
+    expect(after).toContain("on_complete:");
+    applyRemove(plan, fs);
+    expect(fs.dump()[p]).toBe("");
+  });
+});
+
+describe("OpenCode two-plugin apply", () => {
+  const plan = planInstall("opencode", ctx);
+  it("writes both session + feed plugins and removes both", () => {
+    const fs = makeFs();
+    const out = applyInstall(plan, fs);
+    expect(out.ok).toBe(true);
+    expect(out.results).toHaveLength(2);
+    const dump = fs.dump();
+    expect(dump["/home/a/.config/opencode/plugins/cwinmux-session.js"]).toContain("cwinmux-agent-hook");
+    expect(dump["/home/a/.config/opencode/plugins/cwinmux-feed.js"]).toContain("cwinmux-agent-hook");
+    const rem = applyRemove(plan, fs);
+    expect(rem.results.every((r) => r.status === "removed")).toBe(true);
+  });
+});
+
 describe("Pi extension write-file apply", () => {
   const plan = planInstall("pi", ctx);
   const extPath = "/home/a/.pi/agent/extensions/cmux-session.ts";

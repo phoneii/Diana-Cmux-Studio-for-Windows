@@ -13,6 +13,7 @@ import * as nodeFs from "node:fs";
 import type {
   ApplyOutcome,
   ApplyResult,
+  BlockMutation,
   FileEdit,
   HookFs,
   InstallPlan,
@@ -88,6 +89,10 @@ interface HookGroup {
 
 function isOwnedGroup(group: unknown, marker: string): boolean {
   if (!group || typeof group !== "object") return false;
+  // Flat style (Cursor): the group IS the leaf ({ command }).
+  const flatCmd = (group as HookLeaf).command;
+  if (typeof flatCmd === "string" && flatCmd.includes(marker)) return true;
+  // Nested style: { matcher, hooks: [{ command }] }.
   const hooks = (group as HookGroup).hooks;
   if (!Array.isArray(hooks)) return false;
   return hooks.some((h) => h && typeof h === "object" && typeof h.command === "string" && h.command.includes(marker));
@@ -140,10 +145,22 @@ function applyJsonHooks(fs: HookFs, edit: FileEdit, mutation: JsonHooksMutation,
     existing.hooks && typeof existing.hooks === "object" && !Array.isArray(existing.hooks)
       ? (existing.hooks as Record<string, unknown>)
       : {};
+  const flat = mutation.style === "flat";
+  // Set version before touching hooks so the key order is stable across
+  // re-installs (otherwise idempotency's string compare sees a false diff).
+  if (flat && mutation.version !== undefined && existing.version === undefined) {
+    existing.version = mutation.version;
+  }
   for (const entry of mutation.entries) {
-    const leaf: HookLeaf = { type: "command", command: entry.command };
-    if (entry.timeoutMs !== undefined) leaf.timeout = entry.timeoutMs;
-    const group: HookGroup = { matcher: entry.matcher, hooks: [leaf] };
+    // Flat style (Cursor): each event maps to a list of bare { command } leaves,
+    // no matcher wrapper. Nested style: { matcher, hooks: [{ type, command }] }.
+    const group: unknown = flat
+      ? { command: entry.command }
+      : ((): HookGroup => {
+          const leaf: HookLeaf = { type: "command", command: entry.command };
+          if (entry.timeoutMs !== undefined) leaf.timeout = entry.timeoutMs;
+          return { matcher: entry.matcher, hooks: [leaf] };
+        })();
     const prev = hooksMap[entry.event];
     hooksMap[entry.event] = Array.isArray(prev) ? [...prev, group] : [group];
   }
@@ -219,6 +236,39 @@ function applyWriteFile(fs: HookFs, edit: FileEdit, mutation: WriteFileMutation,
   return { ...base, status: exists ? "updated" : "installed" };
 }
 
+// ----- Block (marker-fenced literal block: TOML array / YAML) ---------------
+
+function applyBlock(fs: HookFs, edit: FileEdit, mutation: BlockMutation, remove: boolean): ApplyResult {
+  const base: Omit<ApplyResult, "status"> = { path: edit.path, role: edit.role };
+  const exists = fs.existsSync(edit.path);
+  const raw = exists ? fs.readFileSync(edit.path) : "";
+  const lines = raw.length ? raw.split("\n") : [];
+  const beginIdx = lines.findIndex((l) => l.trim() === mutation.beginMarker);
+  const endIdx = beginIdx >= 0 ? lines.findIndex((l, i) => i > beginIdx && l.trim() === mutation.endMarker) : -1;
+  const block = [mutation.beginMarker, ...mutation.body.split("\n"), mutation.endMarker];
+
+  if (remove) {
+    if (!exists || beginIdx < 0 || endIdx < 0) return { ...base, status: "absent" };
+    const out = [...lines.slice(0, beginIdx), ...lines.slice(endIdx + 1)];
+    // Drop a single trailing blank line the block install may have left.
+    while (out.length && out[out.length - 1]!.trim() === "") out.pop();
+    writeAtomic(fs, edit.path, out.length ? out.join("\n") + "\n" : "");
+    return { ...base, status: "removed" };
+  }
+
+  if (beginIdx >= 0 && endIdx >= 0) {
+    const current = lines.slice(beginIdx, endIdx + 1).join("\n");
+    if (current === block.join("\n")) return { ...base, status: "unchanged" };
+    const out = [...lines.slice(0, beginIdx), ...block, ...lines.slice(endIdx + 1)];
+    writeAtomic(fs, edit.path, out.join("\n") + (raw.endsWith("\n") ? "\n" : ""));
+    return { ...base, status: "updated" };
+  }
+
+  const prefix = raw.length === 0 ? "" : raw.endsWith("\n") ? raw + "\n" : raw + "\n\n";
+  writeAtomic(fs, edit.path, prefix + block.join("\n") + "\n");
+  return { ...base, status: exists ? "updated" : "installed" };
+}
+
 // ----- Dispatch -------------------------------------------------------------
 
 function applyEdit(fs: HookFs, edit: FileEdit, remove: boolean): ApplyResult {
@@ -229,6 +279,8 @@ function applyEdit(fs: HookFs, edit: FileEdit, remove: boolean): ApplyResult {
       return applyTomlFlag(fs, edit, edit.mutation, remove);
     case "write-file":
       return applyWriteFile(fs, edit, edit.mutation, remove);
+    case "block":
+      return applyBlock(fs, edit, edit.mutation, remove);
   }
 }
 

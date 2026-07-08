@@ -84,4 +84,12 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] Native menu: Edit (copy/paste/select-all) and View (zoom/reload/fullscreen) roles work with their Windows accelerators
 - [ ] Notifications → "Suppress only the focused surface": toggle it and confirm a banner for a non-focused pane in the visible workspace stays vs. auto-clears accordingly
 
+## M8 — full catalog, teams, multi-window, packaging
+
+- [ ] `cwinmux hooks setup --agent all --dry-run` lists plans for your installed agents (claude/codex/pi/gemini/cursor/copilot/kimi/opencode/amp/rovo/hermes); real setup + one real session per agent you use → status/notifications work
+- [ ] Native-Windows agents (no Node installed): hooks fire via the bundled Electron bridge (cwinmux-bridge.cmd) — the M5 known gap is fixed; verify with an agent in a pwsh pane
+- [ ] `cwinmux claude-teams` in a workspace: teammates appear as splits with their own agent status
+- [ ] Ctrl+Shift+N opens a second window with its own workspaces; `cwinmux list-workspaces` follows the focused window; notifications land in the owning window; quit + relaunch restores both windows
+- [ ] Packaging: NSIS installer .exe cannot be cross-built from Linux (wine) — install stays zip/portable for now; a one-shot GitHub Actions windows runner can produce Setup.exe when wanted
+
 Findings → report in chat; fixes land without blocking later milestones.

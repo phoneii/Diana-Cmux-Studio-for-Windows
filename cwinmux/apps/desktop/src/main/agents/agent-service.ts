@@ -23,7 +23,7 @@
  * turn-complete raise notifications (the notification store's ring/badge is the
  * cmux "needs attention" surface).
  */
-import { ipcMain, type BrowserWindow } from "electron";
+import { ipcMain } from "electron";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, delimiter } from "node:path";
@@ -36,12 +36,18 @@ import {
   applyRemove,
   defaultBridgeInstallPath,
   generateBridgeScript,
+  generateBridgeCmdShim,
+  generateBridgeShShim,
+  bridgeCmdPath,
+  bridgeShPath,
   hookCapableAgents,
   installBridge,
   planInstall,
   readAgentSessions,
   resolveHookFiles,
   AGENT_HOOK_METHOD,
+  BRIDGE_MARKER,
+  GENERATED_FILE_MARKER,
   type AgentEvent,
   type CriticalEvent,
   type HookPayloadKind,
@@ -110,7 +116,7 @@ export class AgentService {
   }
 
   constructor(
-    private readonly win: BrowserWindow,
+    private readonly broadcast: (channel: string, payload: unknown) => void,
     private readonly notifications: NotificationService | null,
     private readonly userDataDir: string,
   ) {
@@ -163,6 +169,23 @@ export class AgentService {
     rec.offs.push(detector.onCritical((c) => this.onDetectorCritical(surfaceId, c)));
     this.surfaces.set(surfaceId, rec);
     this.activity.start(surfaceId);
+  }
+
+  /**
+   * M8 (claude-teams): mark a surface as running a known agent (a teammate the
+   * team launcher just spawned), so the sidebar shows its agent + status per
+   * pane immediately, without waiting for the detector to gate on a banner.
+   * Recorded on the runtime signal (a real hook/detector event still overrides).
+   */
+  noteTeammate(surfaceId: string, workspaceId: string | undefined, agentId: string): void {
+    this.attachSurface(surfaceId, workspaceId);
+    const rec = this.surfaces.get(surfaceId);
+    if (!rec) return;
+    const entry = agentById(agentId);
+    rec.runtimeAgentId = entry?.id ?? agentId;
+    rec.runtimeAgentName = entry?.displayName ?? agentId;
+    rec.runtimeStatus = "running";
+    this.recompute(surfaceId);
   }
 
   /** Feed one raw PTY chunk (observe-only; never mutates the stream). */
@@ -498,8 +521,9 @@ export class AgentService {
     if (this.pushTimer !== null) return;
     this.pushTimer = setTimeout(() => {
       this.pushTimer = null;
-      if (this.win.isDestroyed() || this.win.webContents.isDestroyed()) return;
-      this.win.webContents.send(Channels.agentState, this.view());
+      // M8 multi-window: broadcast; each renderer's agent store ignores surfaces
+      // it does not own (surface ids are disjoint per window).
+      this.broadcast(Channels.agentState, this.view());
     }, PUSH_COALESCE_MS);
   }
 
@@ -518,6 +542,25 @@ export class AgentService {
     return process.env.HOME ?? homedir();
   }
 
+  /**
+   * Installs the bridge `.mjs` + the platform shim(s) so a native-Windows hook
+   * needs no system node (M8 bridge fix). The `.cmd`/`.sh` shims run the app's
+   * BUNDLED Electron as node (`ELECTRON_RUN_AS_NODE=1`, same as cli-shims); the
+   * hook command generated for a `win` world points at the `.cmd`.
+   */
+  private installBridgeFiles(ctx: InstallContext): void {
+    const mjs = ctx.bridgePath;
+    installBridge(mjs, generateBridgeScript());
+    const electron = process.execPath;
+    if (ctx.platform === "win") {
+      installBridge(bridgeCmdPath(mjs), generateBridgeCmdShim(electron, mjs));
+    } else {
+      // A POSIX/WSL world usually has node, but ship the node-less fallback too
+      // (a WSL distro without node can point CWINMUX hooks at this shim).
+      installBridge(bridgeShPath(mjs), generateBridgeShShim(electron, mjs));
+    }
+  }
+
   private installCtx(params: JsonObject): InstallContext {
     const platform = this.resolvePlatform(params["platform"]);
     const home = this.resolveHome(params["home"], platform);
@@ -530,16 +573,21 @@ export class AgentService {
     };
   }
 
-  /** Resolve which agents an install/status verb targets. */
-  private targetAgents(params: JsonObject): string[] {
+  /**
+   * Resolve which agents an install/status verb targets. `includeOffPath`
+   * lists every hook-capable agent regardless of PATH — used for `--dry-run`,
+   * which is a preview of what WOULD be installed (matching cmux's
+   * install-time "skip if not on PATH" only for the real install path).
+   */
+  private targetAgents(params: JsonObject, includeOffPath = false): string[] {
     const raw = typeof params["agent"] === "string" ? params["agent"].trim().toLowerCase() : "all";
     if (raw && raw !== "all") {
       const entry = agentById(raw);
       return entry ? [entry.id] : [];
     }
-    // "all": every hook-capable agent whose binary is on PATH.
+    // "all": every hook-capable agent (dry-run) / those on PATH (real install).
     return hookCapableAgents()
-      .filter((e) => this.onPath(e))
+      .filter((e) => includeOffPath || this.onPath(e))
       .map((e) => e.id);
   }
 
@@ -563,13 +611,13 @@ export class AgentService {
   private hooksSetup(params: JsonObject) {
     const ctx = this.installCtx(params);
     const dryRun = params["dry_run"] === true;
-    const ids = this.targetAgents(params);
+    const ids = this.targetAgents(params, dryRun);
     if (ids.length === 0) {
       return ok({ dry_run: dryRun, bridge_path: ctx.bridgePath, results: [] });
     }
     if (!dryRun) {
       try {
-        installBridge(ctx.bridgePath, generateBridgeScript());
+        this.installBridgeFiles(ctx);
       } catch (e) {
         return err("internal_error", `bridge install failed: ${(e as Error).message}`);
       }
@@ -644,8 +692,10 @@ export class AgentService {
         let marked = false;
         try {
           present = existsSync(f.path);
-          if (present) marked = readFileSync(f.path, "utf8").includes("cwinmux-bridge.mjs") ||
-            readFileSync(f.path, "utf8").includes("cwinmux-agent-hook");
+          if (present) {
+            const body = readFileSync(f.path, "utf8");
+            marked = body.includes(BRIDGE_MARKER) || body.includes(GENERATED_FILE_MARKER);
+          }
         } catch {
           /* unreadable */
         }

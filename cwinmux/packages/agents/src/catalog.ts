@@ -122,6 +122,15 @@ export interface HookConfigFile {
   };
 }
 
+/**
+ * How a `json` hook config lays out its `hooks` map:
+ *  - `nested` — Claude/Codex/Gemini/Copilot style: `hooks[event] = [{ matcher,
+ *    hooks: [{ type:"command", command, timeout? }] }]`.
+ *  - `flat`   — Cursor style: `hooks[event] = [{ command }]` with a top-level
+ *    `version` field (cmux `.flat`).
+ */
+export type JsonHookStyle = "nested" | "flat";
+
 export interface HookConfig {
   readonly format: HookConfigFormat;
   readonly files: readonly HookConfigFile[];
@@ -136,6 +145,23 @@ export interface HookConfig {
    * (the file the app writes; the bridge does not).
    */
   readonly sessionStoreSuffix: string;
+  /** JSON layout (`format: "json"` only). Defaults to `nested`. */
+  readonly jsonStyle?: JsonHookStyle;
+  /**
+   * Per-hook timeout (ms) written into nested-JSON hook leaves and the
+   * TOML-array / YAML-block hook entries (cmux's `.nested(timeoutMs:)`). Codex
+   * derives its own per-event timeout (see planner) and ignores this.
+   */
+  readonly hookTimeoutMs?: number;
+  /** Cursor's flat hooks.json carries a top-level `version` integer. */
+  readonly flatVersion?: number;
+  /**
+   * True when this agent's `session-end` event fires once per conversation turn
+   * (grok/antigravity/hermes-agent) rather than at a real teardown — the app
+   * must treat it as a non-destructive turn boundary. Mirrors cmux's
+   * `sessionEndIsTurnBoundary`.
+   */
+  readonly sessionEndIsTurnBoundary?: boolean;
 }
 
 export type SessionIndexKind = "claude-jsonl" | "codex-sqlite" | "none";
@@ -389,22 +415,309 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     detectPatternsKey: "pi",
   },
 
-  // ── Detection-only stubs (M8 fill from docs/agent-hooks.md) ───────────────
-  stub("gemini", "Gemini", ["gemini"], winVariants("gemini"), "gemini", (id) => ["gemini", "--resume", id]),
-  stub("cursor", "Cursor", ["cursor-agent"], winVariants("cursor-agent"), "cursor", (id) => ["cursor-agent", "--resume", id]),
-  stub("amp", "Amp", ["amp"], winVariants("amp"), undefined, (id) => ["amp", "threads", "continue", id]),
-  stub("opencode", "OpenCode", ["opencode"], winVariants("opencode"), "opencode", (id) => ["opencode", "--session", id]),
-  stub("copilot", "Copilot", ["copilot"], winVariants("copilot"), "copilot", (id) => ["copilot", "--resume", id]),
-  stub("aider", "Aider", ["aider"], winVariants("aider"), "aider"),
-  stub("kimi", "Kimi Code", ["kimi"], winVariants("kimi")),
+  // ── M8 catalog fill (hook-capable, from CLI/CMUXCLI+AgentHookCatalog.swift +
+  //    docs/agent-hooks.md). Each mirrors cmux's AgentHookDef: config file
+  //    paths (win+posix via resolveFilePath), events → payloadKinds, disable
+  //    env var, resume argv. Session restore for all of these rides the hook
+  //    session store (~/.cmuxterm/<suffix>-hook-sessions.json), matching cmux's
+  //    feed/plugin model — no native transcript index reader (kind: none).
+
+  // ── Gemini (json settings.json, cmux .nested(10000ms)) ────────────────────
   {
-    ...stub("rovodev", "Rovo Dev", ["acli"], winVariants("acli"), undefined, (id) => ["acli", "rovodev", "run", "--restore", id]),
+    id: "gemini",
+    displayName: "Gemini",
+    executables: { posix: ["gemini"], win: winVariants("gemini") },
+    hookCapable: true,
+    hookConfig: {
+      format: "json",
+      jsonStyle: "nested",
+      hookTimeoutMs: 10_000,
+      disableEnvVar: "CMUX_GEMINI_HOOKS_DISABLED",
+      sessionStoreSuffix: "gemini",
+      files: [{ role: "settings", dir: [".gemini"], file: ["settings.json"] }],
+      events: [
+        { name: "SessionStart", payloadKind: "session-start" },
+        { name: "BeforeAgent", payloadKind: "prompt-submit" },
+        { name: "AfterAgent", payloadKind: "stop" },
+        { name: "SessionEnd", payloadKind: "session-end" },
+        { name: "PreToolUse", payloadKind: "pre-tool-use", longTimeout: true },
+      ],
+    },
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["gemini", "--resume", id],
+    detectPatternsKey: "gemini",
+  },
+
+  // ── Cursor CLI (json hooks.json, cmux .flat + version:1) ──────────────────
+  {
+    id: "cursor",
+    displayName: "Cursor",
+    executables: { posix: ["cursor-agent"], win: winVariants("cursor-agent") },
+    hookCapable: true,
+    hookConfig: {
+      format: "json",
+      jsonStyle: "flat",
+      flatVersion: 1,
+      disableEnvVar: "CMUX_CURSOR_HOOKS_DISABLED",
+      sessionStoreSuffix: "cursor",
+      files: [{ role: "hooks", dir: [".cursor"], file: ["hooks.json"] }],
+      events: [
+        { name: "beforeSubmitPrompt", payloadKind: "prompt-submit" },
+        { name: "stop", payloadKind: "stop" },
+        { name: "afterAgentResponse", payloadKind: "stop" },
+        { name: "beforeShellExecution", payloadKind: "pre-tool-use", longTimeout: true },
+        { name: "afterShellExecution", payloadKind: "post-tool-use" },
+      ],
+    },
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["cursor-agent", "--resume", id],
+    detectPatternsKey: "cursor",
+  },
+
+  // ── Amp (generated TS plugin ~/.config/amp/plugins) ───────────────────────
+  {
+    id: "amp",
+    displayName: "Amp",
+    executables: { posix: ["amp"], win: winVariants("amp") },
+    hookCapable: true,
+    hookConfig: {
+      format: "extension-ts",
+      disableEnvVar: "CMUX_AMP_HOOKS_DISABLED",
+      sessionStoreSuffix: "amp",
+      files: [
+        {
+          role: "plugin",
+          dir: [".config", "amp"],
+          file: ["plugins", "cwinmux-session.ts"],
+        },
+      ],
+      events: [
+        { name: "session_start", payloadKind: "session-start" },
+        { name: "prompt_submit", payloadKind: "prompt-submit" },
+        { name: "tool_execution_start", payloadKind: "pre-tool-use" },
+        { name: "tool_execution_end", payloadKind: "post-tool-use" },
+        { name: "stop", payloadKind: "stop" },
+        { name: "session_end", payloadKind: "session-end" },
+      ],
+    },
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["amp", "threads", "continue", id],
+    detectPatternsKey: undefined,
+  },
+
+  // ── OpenCode (generated JS plugins ~/.config/opencode/plugins) ────────────
+  // cmux installs cmux-session.js (lifecycle) + cmux-feed.js (Feed). cwinmux
+  // names them cwinmux-*.js so they never clash with a co-installed cmux.
+  {
+    id: "opencode",
+    displayName: "OpenCode",
+    executables: { posix: ["opencode"], win: winVariants("opencode") },
+    hookCapable: true,
+    hookConfig: {
+      format: "plugin-js",
+      disableEnvVar: "CMUX_OPENCODE_HOOKS_DISABLED",
+      sessionStoreSuffix: "opencode",
+      files: [
+        {
+          role: "session-plugin",
+          dir: [".config", "opencode"],
+          file: ["plugins", "cwinmux-session.js"],
+          homeEnvOverride: { var: "OPENCODE_CONFIG_DIR" },
+        },
+        {
+          role: "feed-plugin",
+          dir: [".config", "opencode"],
+          file: ["plugins", "cwinmux-feed.js"],
+          homeEnvOverride: { var: "OPENCODE_CONFIG_DIR" },
+        },
+      ],
+      events: [
+        { name: "session.start", payloadKind: "session-start" },
+        { name: "message.updated", payloadKind: "prompt-submit" },
+        { name: "tool.execute.before", payloadKind: "pre-tool-use" },
+        { name: "tool.execute.after", payloadKind: "post-tool-use" },
+        { name: "permission.updated", payloadKind: "approval-request", longTimeout: true },
+        { name: "session.idle", payloadKind: "stop" },
+      ],
+    },
+    // OpenCode keeps its own session store (~/.local/share/opencode); restore
+    // rides the cwinmux hook session store like cmux's plugin path. A native
+    // index reader can be added later behind the same SessionEntry output.
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["opencode", "--session", id],
+    detectPatternsKey: "opencode",
+  },
+
+  // ── Copilot CLI (json ~/.copilot/config.json, cmux .nested(5000ms)) ───────
+  {
+    id: "copilot",
+    displayName: "Copilot",
+    executables: { posix: ["copilot"], win: winVariants("copilot") },
+    hookCapable: true,
+    hookConfig: {
+      format: "json",
+      jsonStyle: "nested",
+      hookTimeoutMs: 5_000,
+      disableEnvVar: "CMUX_COPILOT_HOOKS_DISABLED",
+      sessionStoreSuffix: "copilot",
+      files: [
+        {
+          role: "config",
+          dir: [".copilot"],
+          file: ["config.json"],
+          homeEnvOverride: { var: "COPILOT_HOME" },
+        },
+      ],
+      events: [
+        { name: "SessionStart", payloadKind: "session-start" },
+        { name: "Stop", payloadKind: "stop" },
+        { name: "Notification", payloadKind: "notification" },
+        { name: "SessionEnd", payloadKind: "session-end" },
+        { name: "PreToolUse", payloadKind: "pre-tool-use", longTimeout: true },
+      ],
+    },
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["copilot", "--resume", id],
+    detectPatternsKey: "copilot",
+  },
+
+  // ── Kimi Code (TOML array-of-tables ~/.kimi-code/config.toml) ─────────────
+  {
+    id: "kimi",
+    displayName: "Kimi Code",
+    executables: { posix: ["kimi"], win: winVariants("kimi") },
+    hookCapable: true,
+    hookConfig: {
+      format: "toml",
+      hookTimeoutMs: 5_000,
+      disableEnvVar: "CMUX_KIMI_HOOKS_DISABLED",
+      sessionStoreSuffix: "kimi",
+      files: [
+        {
+          role: "config",
+          dir: [".kimi-code"],
+          file: ["config.toml"],
+          homeEnvOverride: { var: "KIMI_CODE_HOME" },
+        },
+      ],
+      events: [
+        { name: "SessionStart", payloadKind: "session-start" },
+        { name: "UserPromptSubmit", payloadKind: "prompt-submit" },
+        { name: "PermissionRequest", payloadKind: "approval-request", longTimeout: true },
+        { name: "Stop", payloadKind: "stop" },
+        { name: "StopFailure", payloadKind: "notification" },
+        { name: "Interrupt", payloadKind: "stop" },
+        { name: "SessionEnd", payloadKind: "session-end" },
+        { name: "PreToolUse", payloadKind: "pre-tool-use", longTimeout: true },
+        { name: "PostToolUse", payloadKind: "post-tool-use" },
+      ],
+    },
+    // docs/agent-hooks.md: Kimi session restore is "not yet"; the resume argv is
+    // provided for parity but restore rides the hook session store.
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["kimi", "--resume", id],
+    detectPatternsKey: undefined,
+  },
+
+  // ── Rovo Dev (YAML ~/.rovodev/config.yml, binary acli) ────────────────────
+  {
+    id: "rovodev",
+    displayName: "Rovo Dev",
+    executables: { posix: ["acli"], win: winVariants("acli") },
+    hookCapable: true,
+    hookConfig: {
+      format: "yaml",
+      disableEnvVar: "CMUX_ROVODEV_HOOKS_DISABLED",
+      sessionStoreSuffix: "rovodev",
+      files: [{ role: "config", dir: [".rovodev"], file: ["config.yml"] }],
+      events: [
+        { name: "on_complete", payloadKind: "stop" },
+        { name: "on_error", payloadKind: "stop" },
+        { name: "on_tool_permission", payloadKind: "prompt-submit" },
+      ],
+    },
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["acli", "rovodev", "run", "--restore", id],
+    detectPatternsKey: undefined,
     aliases: ["rovo"],
   },
+
+  // ── Hermes Agent (YAML ~/.hermes/config.yaml, binary hermes) ──────────────
   {
-    ...stub("hermes-agent", "Hermes Agent", ["hermes"], winVariants("hermes")),
+    id: "hermes-agent",
+    displayName: "Hermes Agent",
+    executables: { posix: ["hermes"], win: winVariants("hermes") },
+    hookCapable: true,
+    hookConfig: {
+      format: "yaml",
+      disableEnvVar: "CMUX_HERMES_AGENT_HOOKS_DISABLED",
+      sessionStoreSuffix: "hermes-agent",
+      sessionEndIsTurnBoundary: true,
+      files: [
+        {
+          role: "config",
+          dir: [".hermes"],
+          file: ["config.yaml"],
+          homeEnvOverride: { var: "HERMES_HOME" },
+        },
+      ],
+      events: [
+        { name: "on_session_start", payloadKind: "session-start" },
+        { name: "pre_llm_call", payloadKind: "prompt-submit" },
+        { name: "post_llm_call", payloadKind: "stop" },
+        { name: "pre_approval_request", payloadKind: "notification" },
+        { name: "post_approval_response", payloadKind: "approval-response" },
+        { name: "on_session_end", payloadKind: "session-end" },
+        { name: "on_session_finalize", payloadKind: "session-end" },
+      ],
+    },
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["hermes", "--resume", id],
+    detectPatternsKey: undefined,
     aliases: ["hermes"],
   },
+
+  // ── OMP — the oh-my-* wrapper cmux catalogs (generated TS extension) ───────
+  // OMP uses OMP's native extension system; discovery scans
+  // ${PI_CODING_AGENT_DIR:-~/.omp/agent}/extensions/. cmux gives it a distinct
+  // cmux-omp-session.ts so it never reuses Pi's file; cwinmux uses
+  // cwinmux-omp-session.ts. omo/omx/omc siblings share this wrapper family.
+  {
+    id: "omp",
+    displayName: "OMP",
+    executables: { posix: ["omp"], win: winVariants("omp") },
+    hookCapable: true,
+    hookConfig: {
+      format: "extension-ts",
+      disableEnvVar: "CMUX_OMP_HOOKS_DISABLED",
+      sessionStoreSuffix: "omp",
+      files: [
+        {
+          role: "extension",
+          dir: [".omp", "agent"],
+          file: ["extensions", "cwinmux-omp-session.ts"],
+          homeEnvOverride: { var: "PI_CODING_AGENT_DIR" },
+        },
+      ],
+      events: [
+        { name: "session_start", payloadKind: "session-start" },
+        { name: "prompt_submit", payloadKind: "prompt-submit" },
+        { name: "tool_execution_start", payloadKind: "pre-tool-use" },
+        { name: "tool_execution_end", payloadKind: "post-tool-use" },
+        { name: "stop", payloadKind: "stop" },
+        { name: "session_end", payloadKind: "session-end" },
+      ],
+    },
+    sessionIndex: { kind: "none", paths: [] },
+    resumeCommand: (id) => ["omp", "--session", id],
+    detectPatternsKey: undefined,
+    aliases: ["oh-my-pi"],
+  },
+
+  // ── Aider — process/pattern-only (cmux has NO hook support for aider) ──────
+  // Kept detection-only per PLAN.md's "fidelity over invention": aider is not
+  // in cmux's agent-hooks catalog, so cwinmux does not invent hooks for it.
+  stub("aider", "Aider", ["aider"], winVariants("aider"), "aider"),
 ];
 
 const BY_ID = new Map<string, AgentCatalogEntry>();

@@ -121,6 +121,8 @@ export const Channels = {
   // M7: renderer → main event lifecycle emit (single model-lifecycle path so
   // UI, keyboard, palette, and CLI/socket mutations all reach the event bus).
   eventsEmit: "events:emit",
+  // M8: renderer → main "open a new peer window" (Ctrl+Shift+N / palette).
+  windowNew: "window:new",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -389,7 +391,10 @@ export type ControlBridgeOp =
   | "surface.focus"
   | "surface.close"
   // M6: create a browser/markdown/diff panel surface (split or new workspace).
-  | "panel.create";
+  | "panel.create"
+  // M8: split a workspace's focused pane into a new terminal surface in a given
+  // orientation (the "new-split" primitive claude-teams uses for teammates).
+  | "layout.split";
 
 /** main -> renderer bridge request (correlation by `id`). */
 export interface ControlBridgeRequest {
@@ -566,6 +571,8 @@ export interface CwinmuxApi {
   onSettingsSection(cb: (section: string | null) => void): () => void;
   // M7: emit a model-lifecycle event into the control event bus.
   emitEvent(event: LifecycleEventInput): void;
+  // M8: open a new peer app window.
+  newWindow(): void;
 }
 
 declare global {

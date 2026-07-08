@@ -3,12 +3,16 @@
  *
  * The workspace/split state lives in the RENDERER's zustand store (the single
  * mutation path, per the shared-behavior policy), so control-socket commands
- * that read or mutate layout are forwarded to the focused window's renderer:
- * main sends `ctl:request {id, op, args}` over webContents, the renderer
- * executes the store action and replies on `ctl:response` with a plain-JSON
- * result. Correlation is by monotonic id with a per-call timeout so a hung or
- * navigating renderer surfaces as an `unavailable` error instead of a stuck
- * socket connection.
+ * that read or mutate layout are forwarded to a window's renderer: main sends
+ * `ctl:request {id, op, args}` over webContents, the renderer executes the
+ * store action and replies on `ctl:response` with a plain-JSON result.
+ * Correlation is by a GLOBAL monotonic id with a per-call timeout so a hung or
+ * navigating renderer surfaces as an error instead of a stuck socket.
+ *
+ * M8 multi-window: there is one RendererBridge PER window. Response ids are
+ * globally unique (module counter) and one SHARED `ctl:response` listener
+ * dispatches each reply to the owning bridge's pending map — so disposing one
+ * window's bridge never tears down another's routing.
  */
 import { ipcMain, type BrowserWindow } from "electron";
 import {
@@ -27,23 +31,31 @@ interface PendingCall {
   timer: NodeJS.Timeout;
 }
 
+/** Global pending map (id → call), shared across all window bridges. */
+const globalPending = new Map<number, PendingCall>();
+let globalNextId = 1;
+let sharedListenerInstalled = false;
+
+function ensureSharedListener(): void {
+  if (sharedListenerInstalled) return;
+  sharedListenerInstalled = true;
+  ipcMain.on(Channels.ctlResponse, (_e, response: ControlBridgeResponse) => {
+    const call = globalPending.get(response?.id);
+    if (call === undefined) return;
+    globalPending.delete(response.id);
+    clearTimeout(call.timer);
+    if (response.ok) call.resolve(response.result);
+    else call.reject(new Error(response.error ?? "Bridge call failed"));
+  });
+}
+
 export class RendererBridge {
-  private readonly pending = new Map<number, PendingCall>();
-  private nextId = 1;
+  /** Ids this bridge owns (so dispose only rejects its own pending calls). */
+  private readonly owned = new Set<number>();
   private disposed = false;
 
   constructor(private readonly win: BrowserWindow) {
-    ipcMain.on(Channels.ctlResponse, (_e, response: ControlBridgeResponse) => {
-      const call = this.pending.get(response?.id);
-      if (call === undefined) return;
-      this.pending.delete(response.id);
-      clearTimeout(call.timer);
-      if (response.ok) {
-        call.resolve(response.result);
-      } else {
-        call.reject(new Error(response.error ?? "Bridge call failed"));
-      }
-    });
+    ensureSharedListener();
   }
 
   /** Invoke one renderer-store op; rejects on timeout / destroyed window. */
@@ -51,14 +63,26 @@ export class RendererBridge {
     if (this.disposed || this.win.isDestroyed() || this.win.webContents.isDestroyed()) {
       return Promise.reject(new Error("Renderer unavailable"));
     }
-    const id = this.nextId++;
+    const id = globalNextId++;
+    this.owned.add(id);
     const request: ControlBridgeRequest = { id, op, args };
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.pending.delete(id);
+        globalPending.delete(id);
+        this.owned.delete(id);
         reject(new Error(`Renderer bridge timeout (${op})`));
       }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      globalPending.set(id, {
+        resolve: (r) => {
+          this.owned.delete(id);
+          resolve(r);
+        },
+        reject: (e) => {
+          this.owned.delete(id);
+          reject(e);
+        },
+        timer,
+      });
       this.win.webContents.send(Channels.ctlRequest, request);
     });
   }
@@ -70,11 +94,13 @@ export class RendererBridge {
 
   dispose(): void {
     this.disposed = true;
-    for (const [id, call] of this.pending) {
+    for (const id of this.owned) {
+      const call = globalPending.get(id);
+      if (call === undefined) continue;
       clearTimeout(call.timer);
       call.reject(new Error("Bridge disposed"));
-      this.pending.delete(id);
+      globalPending.delete(id);
     }
-    ipcMain.removeAllListeners(Channels.ctlResponse);
+    this.owned.clear();
   }
 }

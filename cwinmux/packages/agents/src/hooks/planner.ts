@@ -4,6 +4,13 @@
  * plan is separate from applying it so it can be previewed, diffed, and tested
  * without any filesystem access (mirrors the split cmux draws between building
  * hook commands and writing config).
+ *
+ * Dispatches on the catalog entry's `hookConfig.format`:
+ *   json         → nested (Claude/Codex/Gemini/Copilot) or flat (Cursor) hooks map
+ *   toml         → Codex `hooks = true` flag, or Kimi `[[hooks]]` array-of-tables
+ *   extension-ts → generated TS extension/plugin (Pi, Amp, OMP)
+ *   plugin-js    → generated JS plugin (OpenCode: session + feed)
+ *   yaml         → marker-fenced YAML `hooks:` block (Rovo Dev, Hermes)
  */
 
 import {
@@ -15,10 +22,18 @@ import {
 import { bridgeCommand, BRIDGE_MARKER } from "./bridge.js";
 import type { FileEdit, InstallContext, InstallPlan } from "./types.js";
 
-/** Marker for generated extension/plugin files (Pi, OpenCode, …). */
+/** Marker for generated extension/plugin files (Pi, OpenCode, Amp, OMP, …). */
 export const GENERATED_FILE_MARKER = "cwinmux-agent-hook";
 /** Marker comment written above a TOML flag cwinmux owns. */
 export const TOML_FLAG_MARKER = "# cwinmux-agent-hook";
+
+/** Begin/end fence markers for a block install (TOML array / YAML). */
+export function blockMarkers(agentId: string): { begin: string; end: string } {
+  return {
+    begin: `# ${GENERATED_FILE_MARKER} ${agentId} begin`,
+    end: `# ${GENERATED_FILE_MARKER} ${agentId} end`,
+  };
+}
 
 function fileByRole(entry: AgentCatalogEntry, role: string): HookConfigFile | undefined {
   return entry.hookConfig?.files.find((f) => f.role === role);
@@ -29,22 +44,36 @@ function codexTimeoutMs(longTimeout: boolean | undefined): number {
   return longTimeout ? 120_000 : 10_000;
 }
 
-function planClaude(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
-  const settings = fileByRole(entry, "settings");
-  if (!settings) return [];
-  const path = resolveFilePath(settings, ctx);
-  const entries = entry.hookConfig!.events.map((ev) => ({
+// ── JSON (nested + flat) ─────────────────────────────────────────────────────
+
+/**
+ * Generic JSON hooks planner. Covers Claude/Gemini/Copilot (nested, optional
+ * per-hook timeout) and Cursor (flat + top-level version). One edit per config
+ * file, all events folded into it.
+ */
+function planJsonHooks(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
+  const cfg = entry.hookConfig!;
+  const style = cfg.jsonStyle ?? "nested";
+  const file = cfg.files[0];
+  if (!file) return [];
+  const entries = cfg.events.map((ev) => ({
     event: ev.name,
     matcher: ev.matcher ?? "",
     command: bridgeCommand(ctx, entry.id, ev.name),
+    ...(style === "nested" && cfg.hookTimeoutMs !== undefined ? { timeoutMs: cfg.hookTimeoutMs } : {}),
   }));
   return [
     {
-      role: "settings",
-      path,
+      role: file.role,
+      path: resolveFilePath(file, ctx),
       format: "json",
       marker: BRIDGE_MARKER,
-      mutation: { kind: "json-hooks", entries },
+      mutation: {
+        kind: "json-hooks",
+        style,
+        ...(cfg.flatVersion !== undefined ? { version: cfg.flatVersion } : {}),
+        entries,
+      },
     },
   ];
 }
@@ -64,7 +93,7 @@ function planCodex(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
       path: resolveFilePath(hooks, ctx),
       format: "json",
       marker: BRIDGE_MARKER,
-      mutation: { kind: "json-hooks", entries },
+      mutation: { kind: "json-hooks", style: "nested", entries },
     });
   }
   const tomlFlag = fileByRole(entry, "toml-flag");
@@ -82,35 +111,36 @@ function planCodex(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
   return edits;
 }
 
-/**
- * Generates a Pi extension file. Pi discovers extensions in
- * `~/.pi/agent/extensions/` (or `$PI_CODING_AGENT_DIR/extensions/`) and loads
- * their default export. This template forwards the documented lifecycle /
- * tool-execution callbacks to the cwinmux bridge (event via argv, payload via
- * stdin). The exact Pi extension signature is finalized in M8; the marker and
- * install mechanics are stable now.
- */
-function generatePiExtension(ctx: InstallContext): string {
-  const node = ctx.nodeCommand ?? "node";
+// ── Generated extensions / plugins (write-file) ──────────────────────────────
+
+/** Shared header + emit() helper for a generated TS/JS bridge extension. */
+function generatedExtensionPreamble(agentId: string, ctx: InstallContext): string {
+  const node = ctx.nodeCommand ?? (ctx.platform === "win" ? "node" : "node");
   const bridge = ctx.bridgePath;
-  return `// ${GENERATED_FILE_MARKER}: cwinmux Pi session/telemetry bridge (GENERATED)
-// Forwards Pi lifecycle + tool-execution events to the cwinmux control socket
-// via the stable bridge at: ${bridge}
+  return `// ${GENERATED_FILE_MARKER}: cwinmux ${agentId} session/telemetry bridge (GENERATED)
+// Forwards ${agentId} lifecycle + tool-execution events to the cwinmux control
+// socket via the stable bridge at: ${bridge}
 import { spawn } from "node:child_process";
 
 const BRIDGE = ${JSON.stringify(bridge)};
 const NODE = ${JSON.stringify(node)};
+const AGENT = ${JSON.stringify(agentId)};
 
 function emit(event, payload) {
   try {
-    const child = spawn(NODE, [BRIDGE, "pi", event], { stdio: ["pipe", "ignore", "ignore"], detached: true });
+    const child = spawn(NODE, [BRIDGE, AGENT, event], { stdio: ["pipe", "ignore", "ignore"], detached: true });
     child.stdin.end(JSON.stringify(payload ?? {}));
     child.unref();
   } catch {}
 }
+`;
+}
 
+/** Pi / Amp / OMP share the same lifecycle-callback extension shape. */
+function generateLifecycleExtension(agentId: string, name: string, ctx: InstallContext): string {
+  return `${generatedExtensionPreamble(agentId, ctx)}
 export default {
-  name: "cwinmux-session",
+  name: ${JSON.stringify(name)},
   onSessionStart(ctx) { emit("session_start", { session_id: ctx?.sessionId, cwd: ctx?.cwd }); },
   onPromptSubmit(ctx) { emit("prompt_submit", { session_id: ctx?.sessionId }); },
   onToolExecutionStart(ctx) { emit("tool_execution_start", { tool: ctx?.tool, session_id: ctx?.sessionId }); },
@@ -121,16 +151,100 @@ export default {
 `;
 }
 
-function planPi(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
-  const extension = fileByRole(entry, "extension");
-  if (!extension) return [];
+/** OpenCode plugin (event-bus). Two files: session (lifecycle) + feed (approvals). */
+function generateOpenCodeSessionPlugin(ctx: InstallContext): string {
+  return `${generatedExtensionPreamble("opencode", ctx)}
+export const CwinmuxSession = async ({ project, client, $ }) => ({
+  event: async ({ event }) => {
+    const t = event?.type;
+    if (t === "session.start") emit("session.start", { session_id: event?.properties?.sessionID });
+    else if (t === "message.updated") emit("message.updated", { session_id: event?.properties?.sessionID });
+    else if (t === "session.idle") emit("session.idle", { session_id: event?.properties?.sessionID });
+  },
+});
+export default CwinmuxSession;
+`;
+}
+
+function generateOpenCodeFeedPlugin(ctx: InstallContext): string {
+  return `${generatedExtensionPreamble("opencode", ctx)}
+export const CwinmuxFeed = async ({ project, client, $ }) => ({
+  "tool.execute.before": async (input) => { emit("tool.execute.before", { tool: input?.tool }); },
+  "tool.execute.after": async (input) => { emit("tool.execute.after", { tool: input?.tool }); },
+  "permission.updated": async (input) => { emit("permission.updated", { id: input?.id }); },
+});
+export default CwinmuxFeed;
+`;
+}
+
+function planExtensionFiles(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
+  const edits: FileEdit[] = [];
+  for (const file of entry.hookConfig!.files) {
+    let content: string;
+    if (entry.id === "opencode") {
+      content = file.role === "feed-plugin" ? generateOpenCodeFeedPlugin(ctx) : generateOpenCodeSessionPlugin(ctx);
+    } else {
+      content = generateLifecycleExtension(entry.id, `cwinmux-${entry.id}-session`, ctx);
+    }
+    edits.push({
+      role: file.role,
+      path: resolveFilePath(file, ctx),
+      format: entry.hookConfig!.format,
+      marker: GENERATED_FILE_MARKER,
+      mutation: { kind: "write-file", content },
+    });
+  }
+  return edits;
+}
+
+// ── TOML array-of-tables (Kimi) ──────────────────────────────────────────────
+
+function planTomlArray(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
+  const cfg = entry.hookConfig!;
+  const file = cfg.files[0];
+  if (!file) return [];
+  const { begin, end } = blockMarkers(entry.id);
+  const timeout = cfg.hookTimeoutMs ?? 5_000;
+  const tables = cfg.events
+    .map((ev) => {
+      const cmd = bridgeCommand(ctx, entry.id, ev.name).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      return `[[hooks]]\nevent = "${ev.name}"\ncommand = "${cmd}"\ntimeout = ${timeout}`;
+    })
+    .join("\n\n");
   return [
     {
-      role: "extension",
-      path: resolveFilePath(extension, ctx),
-      format: "extension-ts",
-      marker: GENERATED_FILE_MARKER,
-      mutation: { kind: "write-file", content: generatePiExtension(ctx) },
+      role: file.role,
+      path: resolveFilePath(file, ctx),
+      format: "toml",
+      marker: begin,
+      mutation: { kind: "block", beginMarker: begin, endMarker: end, body: tables },
+    },
+  ];
+}
+
+// ── YAML block (Rovo Dev, Hermes) ────────────────────────────────────────────
+
+function planYaml(entry: AgentCatalogEntry, ctx: InstallContext): FileEdit[] {
+  const cfg = entry.hookConfig!;
+  const file = cfg.files[0];
+  if (!file) return [];
+  const { begin, end } = blockMarkers(entry.id);
+  // A self-contained `hooks:` mapping (event → list of {command}). Divergence:
+  // cwinmux appends a marked block rather than merging into an existing `hooks:`
+  // key (cmux does a full YAML merge); a fresh config.yml is assumed.
+  const lines: string[] = ["hooks:"];
+  for (const ev of cfg.events) {
+    const cmd = bridgeCommand(ctx, entry.id, ev.name).replace(/"/g, '\\"');
+    lines.push(`  ${ev.name}:`);
+    lines.push(`    - command: "${cmd}"`);
+  }
+  return [
+    {
+      role: file.role,
+      path: resolveFilePath(file, ctx),
+      format: "yaml",
+      marker: begin,
+      mutation: { kind: "block", beginMarker: begin, endMarker: end, body: lines.join("\n") },
     },
   ];
 }
@@ -155,26 +269,41 @@ export function planInstall(agentId: string, ctx: InstallContext): InstallPlan {
   }
 
   let edits: FileEdit[];
-  switch (entry.id) {
-    case "claude":
-      edits = planClaude(entry, ctx);
-      break;
-    case "codex":
-      edits = planCodex(entry, ctx);
-      break;
-    case "pi":
-      edits = planPi(entry, ctx);
-      break;
-    default:
-      // Future JSON-hook agents can reuse the Claude path by convention.
-      edits = planClaude(entry, ctx);
-      break;
+  if (entry.id === "codex") {
+    edits = planCodex(entry, ctx);
+  } else {
+    switch (entry.hookConfig.format) {
+      case "json":
+        edits = planJsonHooks(entry, ctx);
+        break;
+      case "extension-ts":
+      case "plugin-js":
+        edits = planExtensionFiles(entry, ctx);
+        break;
+      case "toml":
+        edits = planTomlArray(entry, ctx);
+        break;
+      case "yaml":
+        edits = planYaml(entry, ctx);
+        break;
+      default:
+        edits = planJsonHooks(entry, ctx);
+        break;
+    }
   }
 
-  const note =
-    entry.id === "codex"
-      ? "Codex loads hooks.json only with `hooks = true` in config.toml (added by cwinmux). Restart the Codex session."
-      : "Restart the agent session for the hooks to take effect.";
-
+  const note = postInstallNote(entry.id);
   return { agentId: entry.id, displayName: entry.displayName, edits, note };
+}
+
+function postInstallNote(id: string): string {
+  switch (id) {
+    case "codex":
+      return "Codex loads hooks.json only with `hooks = true` in config.toml (added by cwinmux). Restart the Codex session.";
+    case "rovodev":
+    case "hermes-agent":
+      return "Added a cwinmux hooks block to the agent's YAML config. If it already defined `hooks:`, merge the block by hand. Restart the agent session.";
+    default:
+      return "Restart the agent session for the hooks to take effect.";
+  }
 }

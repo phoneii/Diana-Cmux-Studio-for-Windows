@@ -32,18 +32,57 @@ const EMPTY_VIEW: NotificationView = {
 };
 
 export interface NotificationUiStore {
+  /** The view filtered to THIS window's workspaces (what the UI renders). */
   view: NotificationView;
+  /** The unfiltered view main pushed (kept so we can re-filter on store change). */
+  rawView: NotificationView;
   panelOpen: boolean;
   setView: (view: NotificationView) => void;
+  /** Re-apply the owned-workspace filter (called when the workspace set changes). */
+  refilter: () => void;
   openPanel: () => void;
   closePanel: () => void;
   togglePanel: () => void;
 }
 
+/**
+ * M8 multi-window: main broadcasts the FULL notification view to every window.
+ * Each window renders only notifications attributed to a workspace it owns (or
+ * global, workspaceId absent) — surface/workspace ids are disjoint per window,
+ * so this cleanly partitions notifications to the window they belong to.
+ */
+function filterToOwnedWorkspaces(view: NotificationView): NotificationView {
+  const s = useWorkspaceStore.getState();
+  const owned = new Set(s.workspaces.map((w) => w.id));
+  const ownedSurfaces = new Set<string>();
+  for (const ws of s.workspaces) for (const sid of collectSurfaces(ws.tree)) ownedSurfaces.add(sid);
+  const keep = (workspaceId: string | null | undefined): boolean =>
+    workspaceId === null || workspaceId === undefined || owned.has(workspaceId);
+
+  const notifications = view.notifications.filter((n) => keep(n.workspaceId));
+  const unreadByWorkspace: Record<string, number> = {};
+  for (const [wid, n] of Object.entries(view.unreadByWorkspace)) {
+    if (owned.has(wid)) unreadByWorkspace[wid] = n;
+  }
+  const workspaceSummaries: NotificationView["workspaceSummaries"] = {};
+  for (const [wid, summary] of Object.entries(view.workspaceSummaries)) {
+    if (owned.has(wid)) workspaceSummaries[wid] = summary;
+  }
+  return {
+    notifications,
+    unreadTotal: Object.values(unreadByWorkspace).reduce((a, b) => a + b, 0),
+    unreadByWorkspace,
+    attentionSurfaces: view.attentionSurfaces.filter((sid) => ownedSurfaces.has(sid)),
+    workspaceSummaries,
+  };
+}
+
 export const useNotificationStore = create<NotificationUiStore>((set, get) => ({
   view: EMPTY_VIEW,
+  rawView: EMPTY_VIEW,
   panelOpen: false,
-  setView: (view) => set({ view }),
+  setView: (raw) => set({ rawView: raw, view: filterToOwnedWorkspaces(raw) }),
+  refilter: () => set({ view: filterToOwnedWorkspaces(get().rawView) }),
   openPanel: () => set({ panelOpen: true }),
   closePanel: () => set({ panelOpen: false }),
   togglePanel: () => set({ panelOpen: !get().panelOpen }),
@@ -101,7 +140,11 @@ export function installNotifications(): () => void {
     window.cwinmux.pushNotifFocus(push);
   };
   pushIfChanged();
-  const offStore = useWorkspaceStore.subscribe(pushIfChanged);
+  const offStore = useWorkspaceStore.subscribe(() => {
+    pushIfChanged();
+    // A new/closed workspace changes which notifications this window owns.
+    useNotificationStore.getState().refilter();
+  });
 
   // The window's own focus/blur is owned by main, but re-push on visibility so
   // a late-arriving renderer resyncs the picture after a focus round-trip.

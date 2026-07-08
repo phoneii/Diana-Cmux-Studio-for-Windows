@@ -27,11 +27,12 @@ import {
 } from "@cwinmux/control-protocol";
 import { removeRelayFiles, writeRelayFiles } from "@cwinmux/wsl";
 import { randomBytes } from "node:crypto";
-import type { BrowserWindow } from "electron";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
+import type { WindowManager } from "../window-manager";
 import { ok } from "@cwinmux/control-protocol";
 import { DesktopAppFacade } from "./app-facade";
 import { RendererBridge } from "./renderer-bridge";
+import { TeamService } from "../agents/team-service";
 import type { NotificationService } from "../notifications/notification-service";
 import type { WslService } from "../wsl/wsl-service";
 import type { AgentService } from "../agents/agent-service";
@@ -43,7 +44,8 @@ import { registerBrowserMethods } from "../panels/browser-methods";
 export interface ControlPlane {
   readonly server: ControlServer;
   readonly facade: DesktopAppFacade;
-  readonly bridge: RendererBridge;
+  /** The FOCUSED window's control bridge (M8 multi-window), or null if none. */
+  readonly focusedBridge: () => RendererBridge | null;
   readonly listener: TransportListener | null;
   /** The socket ref the server bound (what spawned terminals should target). */
   readonly socketRef: string;
@@ -76,7 +78,10 @@ export function resolveServerSocketRef(env: NodeJS.ProcessEnv = process.env): st
  * boot; only remote control is unavailable.
  */
 export async function startControlServer(
-  win: BrowserWindow,
+  /** M8: window registry — the facade/team target the focused window's bridge. */
+  windows: WindowManager,
+  /** Resolves the focused window's control bridge (null when none). */
+  focusedBridge: () => RendererBridge | null,
   host: SessionHost,
   /** Directory to write the WSL relay files into (userData/relay in dev). */
   relayDir: string,
@@ -104,8 +109,7 @@ export async function startControlServer(
   const envPassword = resolveSocketPassword(process.env);
   const password = envPassword ?? randomBytes(24).toString("base64url");
 
-  const bridge = new RendererBridge(win);
-  const facade = new DesktopAppFacade(bridge, host);
+  const facade = new DesktopAppFacade(focusedBridge, host, () => windows.focused()?.id ?? null);
   const server = new ControlServer({
     password,
     // Only gate LOCAL transports when the user explicitly set a password.
@@ -120,7 +124,8 @@ export async function startControlServer(
   // a toast click can navigate to the originating surface.
   if (notifications) {
     notifications.registerSocketMethods(server);
-    notifications.setBridge(bridge);
+    // The per-window bridge resolver is wired by index.ts (it owns the bridge
+    // map); toast-click navigation targets the surface's owning window.
   }
   // M4: wsl.list / wsl.install-cli.
   if (wsl) {
@@ -130,10 +135,14 @@ export async function startControlServer(
   if (agents) {
     agents.registerSocketMethods(server);
   }
-  // M6: browser.* — surface creation via the renderer bridge, view control via
-  // the PanelService (both already in this process).
+  // M8: claude-teams — team.launch / team.spawn / team.list. Teammates land as
+  // native splits of the current workspace (BridgeResolver → focused window).
+  const teams = new TeamService(focusedBridge, host, agents ?? null);
+  teams.registerSocketMethods(server);
+  // M6: browser.* — surface creation via the focused window's renderer bridge,
+  // view control via the PanelService (both already in this process).
   if (panels) {
-    registerBrowserMethods(server, bridge, panels);
+    registerBrowserMethods(server, focusedBridge, panels);
   }
   // M7: config.* (get/set/reload) + settings.open.
   if (config) {
@@ -178,14 +187,15 @@ export async function startControlServer(
   return {
     server,
     facade,
-    bridge,
+    focusedBridge,
     listener,
     socketRef,
     password,
     tcpPort,
     relayPath,
     async close(): Promise<void> {
-      bridge.dispose();
+      // Bridges are owned by the WindowManager wiring in index.ts; they are
+      // disposed when their window closes.
       // Remove the relay files first so a stale relay never points at a dead
       // port after quit (the password never outlives the process).
       removeRelayFiles(relayDir);

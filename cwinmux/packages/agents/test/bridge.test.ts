@@ -7,6 +7,10 @@ import {
   generateBridgeScript,
   bridgeCommand,
   defaultBridgeInstallPath,
+  bridgeCmdPath,
+  bridgeShPath,
+  generateBridgeCmdShim,
+  generateBridgeShShim,
   AGENT_HOOK_METHOD,
   BRIDGE_MARKER,
 } from "../src/hooks/bridge.js";
@@ -41,6 +45,39 @@ describe("bridge", () => {
     expect(bridgeCommand(ctx, "claude", "Stop")).toBe(
       'node "/home/a/.cwinmux/hooks/cwinmux-bridge.mjs" claude Stop',
     );
+  });
+
+  it("Windows hook command invokes the .cmd shim (no system node needed)", () => {
+    const ctx: InstallContext = {
+      platform: "win",
+      home: "C:\\Users\\a",
+      bridgePath: "C:\\Users\\a\\AppData\\Roaming\\cwinmux\\hooks\\cwinmux-bridge.mjs",
+    };
+    const cmd = bridgeCommand(ctx, "codex", "Stop");
+    expect(cmd).toBe(
+      '"C:\\Users\\a\\AppData\\Roaming\\cwinmux\\hooks\\cwinmux-bridge.cmd" codex Stop',
+    );
+    // The whole point of the M8 fix: no `node` in the Windows command.
+    expect(cmd).not.toMatch(/(^|\s)node\s/);
+    // The marker still matches the command for ownership detection.
+    expect(cmd).toContain(BRIDGE_MARKER);
+  });
+
+  it("derives sibling shim paths and generates Electron-as-node shims", () => {
+    const mjs = "C:\\Users\\a\\AppData\\Roaming\\cwinmux\\hooks\\cwinmux-bridge.mjs";
+    expect(bridgeCmdPath(mjs)).toBe(
+      "C:\\Users\\a\\AppData\\Roaming\\cwinmux\\hooks\\cwinmux-bridge.cmd",
+    );
+    expect(bridgeShPath("/home/a/.cwinmux/hooks/cwinmux-bridge.mjs")).toBe(
+      "/home/a/.cwinmux/hooks/cwinmux-bridge.sh",
+    );
+    const cmdShim = generateBridgeCmdShim("C:\\App\\electron.exe", mjs);
+    expect(cmdShim).toContain("ELECTRON_RUN_AS_NODE=1");
+    expect(cmdShim).toContain("C:\\App\\electron.exe");
+    expect(cmdShim).toContain(mjs);
+    const shShim = generateBridgeShShim("/opt/app/electron", "/home/a/.cwinmux/hooks/cwinmux-bridge.mjs");
+    expect(shShim).toContain("ELECTRON_RUN_AS_NODE=1 exec");
+    expect(shShim).toContain("/opt/app/electron");
   });
 
   it("resolves the stable install path per world", () => {

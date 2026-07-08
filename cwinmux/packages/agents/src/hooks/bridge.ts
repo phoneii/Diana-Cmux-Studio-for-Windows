@@ -21,11 +21,22 @@ import type { PlatformCtx } from "../catalog.js";
 /** Control method the app must implement to receive bridged hook events. */
 export const AGENT_HOOK_METHOD = "agent.hook";
 
-/** Substring that marks a cwinmux hook command / generated bridge file. */
-export const BRIDGE_MARKER = "cwinmux-bridge.mjs";
+/**
+ * Substring that marks a cwinmux hook command / generated bridge file. It must
+ * appear in the hook command regardless of platform, because ownership
+ * detection (install idempotency, surgical uninstall) greps the stored command
+ * for it. It is `cwinmux-bridge` (not `…​.mjs`) so it matches BOTH the POSIX
+ * `node "…​/cwinmux-bridge.mjs"` form and the Windows `"…​\cwinmux-bridge.cmd"`
+ * shim form (M8 Windows-native bridge fix).
+ */
+export const BRIDGE_MARKER = "cwinmux-bridge";
 
-/** Basename of the installed bridge file. */
+/** Basename of the installed bridge logic file (the `.mjs`). */
 export const BRIDGE_FILENAME = "cwinmux-bridge.mjs";
+/** Basename of the Windows cmd shim that runs the bridge via bundled Electron. */
+export const BRIDGE_CMD_FILENAME = "cwinmux-bridge.cmd";
+/** Basename of the POSIX sh shim (node-less fallback via bundled Electron). */
+export const BRIDGE_SH_FILENAME = "cwinmux-bridge.sh";
 
 function joinWin(base: string, ...segs: string[]): string {
   return [base.replace(/[\\/]+$/, ""), ...segs].join("\\");
@@ -49,14 +60,64 @@ export function defaultBridgeInstallPath(ctx: PlatformCtx, userDataDir?: string)
   return joinPosix(ctx.home, ".cwinmux", "hooks", BRIDGE_FILENAME);
 }
 
+/** Swap the `.mjs` bridge path's basename for a sibling shim basename. */
+function siblingBridgePath(bridgePath: string, basename: string): string {
+  const idx = Math.max(bridgePath.lastIndexOf("\\"), bridgePath.lastIndexOf("/"));
+  const sep = bridgePath.includes("\\") ? "\\" : "/";
+  const dir = idx >= 0 ? bridgePath.slice(0, idx) : "";
+  return dir ? `${dir}${sep}${basename}` : basename;
+}
+
+/** Path of the Windows cmd shim next to the bridge `.mjs`. */
+export function bridgeCmdPath(bridgePath: string): string {
+  return siblingBridgePath(bridgePath, BRIDGE_CMD_FILENAME);
+}
+/** Path of the POSIX sh shim next to the bridge `.mjs`. */
+export function bridgeShPath(bridgePath: string): string {
+  return siblingBridgePath(bridgePath, BRIDGE_SH_FILENAME);
+}
+
 /**
  * The hook command string an agent config stores: launches the bridge with the
- * agent id and the declared event name; the payload arrives on stdin. The path
- * is double-quoted so spaces in the home dir do not break the command.
+ * agent id + declared event name; the payload arrives on stdin. Paths are
+ * double-quoted so spaces in the home dir don't break the command.
+ *
+ * M8 Windows-native bridge fix: on `win` the command invokes the generated
+ * `cwinmux-bridge.cmd` shim, which runs the app's BUNDLED Electron as node
+ * (`ELECTRON_RUN_AS_NODE=1`) — so a native-Windows install needs NO system
+ * `node` (same mechanic as cli-shims.ts). On POSIX we keep `node "<mjs>"` (WSL
+ * distros ship node), with the generated `cwinmux-bridge.sh` shim as the
+ * node-less fallback a caller can select via `ctx.nodeCommand`.
  */
 export function bridgeCommand(ctx: InstallContext, agentId: string, eventName: string): string {
+  if (ctx.platform === "win") {
+    return `"${bridgeCmdPath(ctx.bridgePath)}" ${agentId} ${eventName}`;
+  }
   const node = ctx.nodeCommand ?? "node";
   return `${node} "${ctx.bridgePath}" ${agentId} ${eventName}`;
+}
+
+/**
+ * The Windows cmd shim source. Sets `ELECTRON_RUN_AS_NODE=1` and execs the
+ * app's own Electron binary against the bridge `.mjs`, forwarding argv. This is
+ * what lets the hook run with no system node on native Windows.
+ */
+export function generateBridgeCmdShim(electronPath: string, bridgeMjsPath: string): string {
+  return (
+    `@echo off\r\n` +
+    `rem cwinmux hook bridge shim (${BRIDGE_MARKER}); generated — do not edit\r\n` +
+    `set ELECTRON_RUN_AS_NODE=1\r\n` +
+    `"${electronPath}" "${bridgeMjsPath}" %*\r\n`
+  );
+}
+
+/** The POSIX sh shim source (node-less fallback via bundled Electron). */
+export function generateBridgeShShim(electronPath: string, bridgeMjsPath: string): string {
+  return (
+    `#!/bin/sh\n` +
+    `# cwinmux hook bridge shim (${BRIDGE_MARKER}); generated — do not edit\n` +
+    `ELECTRON_RUN_AS_NODE=1 exec "${electronPath}" "${bridgeMjsPath}" "$@"\n`
+  );
 }
 
 /**

@@ -1,22 +1,22 @@
 /**
- * SessionManager — the main-process owner of session persistence + restore
- * (@cwinmux/session-store). See packages/session-store/INTEGRATION.md for the
- * wiring contract.
+ * SessionManager — session persistence + restore (@cwinmux/session-store),
+ * M8 window-aware.
  *
- * Ownership split (INTEGRATION.md "Building a SessionSnapshot"): the renderer
- * owns the layout store, so it serializes the store slice + captures scrollback
- * and pushes a full `SessionSnapshot` over IPC (`session:save`); this manager
- * holds the latest and drives the crash-safe `SessionStore` (atomic, debounced,
- * scrollback sidecars). Save cadence, the 400K scrollback tail cap, and the
- * before-quit flush all live on the renderer/main lifecycle wired here.
+ * Each window's renderer pushes its OWN per-window `SessionSnapshot`
+ * (`session:save`); this manager keys them by the window's creation index
+ * (resolved from the IPC sender via the WindowManager) and persists ONE
+ * aggregate snapshot with a `windows[]` wrapper:
  *
- * Restore (INTEGRATION.md "Restore flow on LAUNCH"): at construction we
- * `loadLatest()` then `beginSession()`, exposing the loaded snapshot to the
- * renderer over `session:get-restore`. The renderer rebuilds its store, writes
- * scrollback into each fresh xterm before PTY attach, and respawns PTYs at the
- * saved shell/cwd. We overlay the *metadata* cwd (post-cd, more current than the
- * spawn cwd) onto each workspace's focused surface before persisting so a
- * restore lands in the directory the user was actually working in.
+ *   - top-level `workspaces` / `activeWorkspaceId` / seqs = window 0's (so an
+ *     OLD single-window reader still restores window 0),
+ *   - top-level `surfaces` = the UNION of every window's surfaces (surface ids
+ *     are globally unique, so scrollback sidecars stage correctly and each
+ *     window's restore payload can carry the full map — extras are ignored),
+ *   - `windows[]` carries each window's own workspaces/activeWorkspaceId/seqs.
+ *
+ * On launch we `loadLatest()`, split it back into per-index restore payloads,
+ * and expose `windowCount` so the bootstrap recreates every window. A snapshot
+ * with no `windows[]` (pre-M8) restores as a single window at index 0.
  */
 import { app, ipcMain } from "electron";
 import { homedir } from "node:os";
@@ -25,8 +25,22 @@ import { SessionStore } from "@cwinmux/session-store";
 import { Channels, type RestorePayload, type SessionSnapshot } from "../../shared/ipc";
 import { readSessionConfig } from "../config";
 import type { MetadataService } from "../metadata/metadata-service";
+import type { WindowManager } from "../window-manager";
 
-/** Expand a home-collapsed cwd label (`~/x`) back to an absolute path. */
+/** One window's slice inside the persisted `windows[]` wrapper. */
+interface PersistedWindow {
+  index: number;
+  workspaces: SessionSnapshot["workspaces"];
+  activeWorkspaceId: string;
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  wsSeq: number;
+  surfaceSeq: number;
+  nodeSeq: number;
+}
+
+type MultiSnapshot = SessionSnapshot & { windows?: PersistedWindow[] };
+
 function expandHome(p: string | null): string | null {
   if (p === null) return null;
   if (p === "~") return homedir();
@@ -36,44 +50,88 @@ function expandHome(p: string | null): string | null {
 
 export class SessionManager {
   private readonly store: SessionStore;
-  private readonly restorePayload: RestorePayload | null;
+  /** index → restore payload built from the loaded snapshot. */
+  private readonly restoreByIndex = new Map<number, RestorePayload>();
+  /** Number of windows to recreate on launch (≥1). */
+  readonly windowCount: number;
+  /** index → the latest per-window snapshot the renderer pushed. */
+  private readonly latestByIndex = new Map<number, SessionSnapshot>();
   private cleanShutdownDone = false;
 
   constructor(
     private readonly metadata: MetadataService,
+    private readonly windows: WindowManager,
     sessionDir: string = join(app.getPath("userData"), "state", "session"),
   ) {
     this.store = new SessionStore(sessionDir);
 
     const restoreEnabled = readSessionConfig().restoreOnLaunch;
     const loaded = this.store.loadLatest();
-    // Write THIS run's crash marker after reading the previous run's.
     this.store.beginSession();
 
     if (loaded && restoreEnabled) {
-      this.restorePayload = { snapshot: loaded.snapshot, unclean: loaded.unclean };
+      const persisted = this.splitLoaded(loaded.snapshot as MultiSnapshot);
+      let n = 0;
+      for (const { index, snapshot } of persisted) {
+        this.restoreByIndex.set(index, { snapshot, unclean: loaded.unclean });
+        n = Math.max(n, index + 1);
+      }
+      this.windowCount = Math.max(1, n);
       console.log(
-        `[cwinmux] session: restoring ${loaded.snapshot.workspaces.length} workspace(s)` +
+        `[cwinmux] session: restoring ${this.windowCount} window(s)` +
           `${loaded.unclean ? " (recovered from unclean shutdown)" : ""}`,
       );
     } else {
-      this.restorePayload = null;
+      this.windowCount = 1;
       console.log(
         `[cwinmux] session: fresh start (${loaded ? "restore disabled" : "no snapshot"})`,
       );
     }
 
-    ipcMain.handle(Channels.sessionGetRestore, () => this.restorePayload);
-    ipcMain.on(Channels.sessionSave, (_e, snapshot: SessionSnapshot) => {
-      this.onSave(snapshot);
+    ipcMain.handle(Channels.sessionGetRestore, (event) => this.restoreFor(event.sender));
+    ipcMain.on(Channels.sessionSave, (event, snapshot: SessionSnapshot) => {
+      this.onSave(event.sender, snapshot);
     });
   }
 
-  /** Overlay real cwds + debounced persist. Cheap; safe to call liberally. */
-  private onSave(snapshot: SessionSnapshot): void {
-    // Expand collapsed cwd labels and overlay the metadata cwd (post-cd) on
-    // each workspace's focused surface, so a restored shell respawns where the
-    // user was actually working rather than at the original spawn dir.
+  /** Split a loaded aggregate snapshot into per-window restore snapshots. */
+  private splitLoaded(loaded: MultiSnapshot): { index: number; snapshot: SessionSnapshot }[] {
+    const unionSurfaces = loaded.surfaces;
+    const base = {
+      surfaces: unionSurfaces,
+      appVersion: loaded.appVersion,
+      platform: loaded.platform,
+    };
+    if (Array.isArray(loaded.windows) && loaded.windows.length > 0) {
+      return loaded.windows
+        .filter((w) => Array.isArray(w.workspaces) && w.workspaces.length > 0)
+        .map((w) => ({
+          index: w.index,
+          snapshot: {
+            ...base,
+            workspaces: w.workspaces,
+            activeWorkspaceId: w.activeWorkspaceId,
+            sidebarCollapsed: w.sidebarCollapsed,
+            sidebarWidth: w.sidebarWidth,
+            wsSeq: w.wsSeq,
+            surfaceSeq: w.surfaceSeq,
+            nodeSeq: w.nodeSeq,
+          },
+        }));
+    }
+    // Pre-M8 single-window snapshot: restore as window 0.
+    if (loaded.workspaces.length === 0) return [];
+    return [{ index: 0, snapshot: loaded }];
+  }
+
+  /** Restore payload for the window that owns this IPC sender (or null). */
+  private restoreFor(sender: Electron.WebContents): RestorePayload | null {
+    const index = this.windows.bySender(sender)?.index ?? 0;
+    return this.restoreByIndex.get(index) ?? null;
+  }
+
+  private onSave(sender: Electron.WebContents, snapshot: SessionSnapshot): void {
+    const index = this.windows.bySender(sender)?.index ?? 0;
     for (const surface of Object.values(snapshot.surfaces)) {
       surface.cwd = expandHome(surface.cwd);
     }
@@ -82,25 +140,54 @@ export class SessionManager {
       const focused = snapshot.surfaces[ws.focusedSurfaceId];
       if (real && focused) focused.cwd = real;
     }
-    // Stamp the authoritative app/OS metadata (the renderer only has placeholders).
-    snapshot.appVersion = app.getVersion();
-    snapshot.platform = process.platform;
-    const hasScrollback = Object.values(snapshot.surfaces).some(
+    this.latestByIndex.set(index, snapshot);
+
+    const merged = this.aggregate();
+    merged.appVersion = app.getVersion();
+    merged.platform = process.platform;
+    const hasScrollback = Object.values(merged.surfaces).some(
       (s) => typeof s.scrollback === "string" && s.scrollback.length > 0,
     );
-    this.store.saveSnapshot(snapshot);
-    // A scrollback-bearing save (interval / flush / quit cadence) is flushed
-    // synchronously: the store stages scrollback per-save and each subsequent
-    // saveSnapshot REPLACES the pending stage, so a debounced layout-only save
-    // arriving before the trailing write would otherwise clear the not-yet-
-    // written scrollback. Flushing now writes the sidecars immediately; later
-    // layout saves then keep them (scrollback undefined → existing sidecar
-    // preserved). This is off the keystroke path (scrollback capture is a
-    // modest cadence), so a synchronous write here is acceptable.
+    this.store.saveSnapshot(merged);
     if (hasScrollback) this.store.flushSync();
   }
 
-  /** Clean shutdown on before-quit: flush pending state + drop the crash lock. */
+  /** Fold every window's latest snapshot into one aggregate with `windows[]`. */
+  private aggregate(): MultiSnapshot {
+    const indices = [...this.latestByIndex.keys()].sort((a, b) => a - b);
+    const base = this.latestByIndex.get(indices[0] ?? 0)!;
+    const surfaces: SessionSnapshot["surfaces"] = {};
+    const windows: PersistedWindow[] = [];
+    for (const i of indices) {
+      const snap = this.latestByIndex.get(i)!;
+      Object.assign(surfaces, snap.surfaces);
+      windows.push({
+        index: i,
+        workspaces: snap.workspaces,
+        activeWorkspaceId: snap.activeWorkspaceId,
+        sidebarCollapsed: snap.sidebarCollapsed,
+        sidebarWidth: snap.sidebarWidth,
+        wsSeq: snap.wsSeq,
+        surfaceSeq: snap.surfaceSeq,
+        nodeSeq: snap.nodeSeq,
+      });
+    }
+    return {
+      // Top-level = window 0 (backward-compatible single-window read).
+      workspaces: base.workspaces,
+      activeWorkspaceId: base.activeWorkspaceId,
+      surfaces,
+      sidebarCollapsed: base.sidebarCollapsed,
+      sidebarWidth: base.sidebarWidth,
+      wsSeq: base.wsSeq,
+      surfaceSeq: base.surfaceSeq,
+      nodeSeq: base.nodeSeq,
+      appVersion: base.appVersion,
+      platform: base.platform,
+      windows,
+    };
+  }
+
   markCleanShutdown(): void {
     if (this.cleanShutdownDone) return;
     this.cleanShutdownDone = true;

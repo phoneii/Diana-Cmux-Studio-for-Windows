@@ -37,9 +37,15 @@ function normalizeSurfaceRef(raw: string | undefined): string | undefined {
 
 export function registerBrowserMethods(
   server: ControlServer,
-  bridge: RendererBridge,
+  resolveBridge: () => RendererBridge | null,
   panels: PanelService,
 ): void {
+  /** The focused window's bridge (browser panes open in the focused window). */
+  const b = (): RendererBridge => {
+    const r = resolveBridge();
+    if (r === null) throw new Error("No focused window");
+    return r;
+  };
   /** Resolve a `surface_id` param → a browser surface id, else the sole one. */
   async function resolveBrowserSurface(params: JsonObject): Promise<string | null> {
     const explicit = normalizeSurfaceRef(stringParam(params, "surface_id"));
@@ -57,7 +63,7 @@ export function registerBrowserMethods(
     const newWorkspace =
       params["new_workspace"] === true || stringParam(params, "target") === "workspace";
     const workspaceId = stringParam(params, "workspace_id");
-    const created = (await bridge.call("panel.create", {
+    const created = (await b().call("panel.create", {
       kind: "browser",
       url,
       newWorkspace,
@@ -139,7 +145,7 @@ export function registerBrowserMethods(
     const surfaceId = await resolveBrowserSurface(params);
     if (surfaceId === null) return err("not_found", "Browser surface not found");
     // Bring the owning workspace/surface to the foreground, then focus the view.
-    await bridge.call("surface.focus", { surfaceId }).catch(() => {});
+    await b().call("surface.focus", { surfaceId }).catch(() => {});
     panels.navigate({ surfaceId, action: "focus" });
     return ok({ surface_id: surfaceId, surface_ref: surfaceId });
   });
@@ -149,7 +155,7 @@ export function registerBrowserMethods(
     kind: "markdown" | "diff",
     filePath: string,
   ): Promise<{ surfaceId: string; workspaceId: string } | null> {
-    return (await bridge.call("panel.create", { kind, filePath })) as {
+    return (await b().call("panel.create", { kind, filePath })) as {
       surfaceId: string;
       workspaceId: string;
     } | null;

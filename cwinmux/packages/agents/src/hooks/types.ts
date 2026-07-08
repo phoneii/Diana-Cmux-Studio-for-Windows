@@ -25,14 +25,20 @@ export interface InstallContext extends PlatformCtx {
   readonly nodeCommand?: string;
 }
 
-/** JSON `hooks` map merge (Claude settings.json, Codex hooks.json). */
+/** JSON `hooks` map merge (Claude settings.json, Codex hooks.json, Gemini,
+ *  Copilot nested; Cursor flat). */
 export interface JsonHooksMutation {
   readonly kind: "json-hooks";
+  /** `nested` = Claude/Codex `{matcher, hooks:[{command}]}`; `flat` = Cursor
+   *  `{command}` directly. Defaults to `nested`. */
+  readonly style?: "nested" | "flat";
+  /** Cursor's flat hooks.json carries a top-level `version` integer. */
+  readonly version?: number;
   readonly entries: readonly {
     readonly event: string;
     readonly matcher: string;
     readonly command: string;
-    /** Codex nested format carries a per-hook timeout; Claude omits it. */
+    /** Nested format carries a per-hook timeout; Claude/flat omit it. */
     readonly timeoutMs?: number;
   }[];
 }
@@ -50,7 +56,26 @@ export interface WriteFileMutation {
   readonly content: string;
 }
 
-export type Mutation = JsonHooksMutation | TomlFlagMutation | WriteFileMutation;
+/**
+ * A marker-delimited literal block appended to a text file, removed surgically
+ * on uninstall. Powers TOML array-of-tables (Kimi `[[hooks]]`) and YAML
+ * (Rovo Dev / Hermes) installs without a full parser: the block is fenced by
+ * `<beginMarker>` / `<endMarker>` lines so re-install replaces it and uninstall
+ * deletes exactly it, leaving foreign config untouched.
+ */
+export interface BlockMutation {
+  readonly kind: "block";
+  readonly beginMarker: string;
+  readonly endMarker: string;
+  /** The block body (between the markers), newline-joined by apply. */
+  readonly body: string;
+}
+
+export type Mutation =
+  | JsonHooksMutation
+  | TomlFlagMutation
+  | WriteFileMutation
+  | BlockMutation;
 
 /** One file the installer will edit or write. */
 export interface FileEdit {

@@ -48,21 +48,37 @@ function stringParam(params: JsonObject, key: string): string | undefined {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class DesktopAppFacade implements AppFacade {
-  /** Stable window identity for this (single-window) app run. */
-  readonly windowId: string = randomUUID().toUpperCase();
   private readonly handles = new HandleRegistry();
+  private readonly fallbackWindowId: string = randomUUID().toUpperCase();
 
+  /**
+   * M8 multi-window: the facade targets the FOCUSED window. `resolveBridge`
+   * returns that window's control bridge (snapshot/ops), and `resolveWindowId`
+   * its stable id (for `window_id` in responses / `system.identify`). Both fall
+   * back gracefully when no window is focused yet.
+   */
   constructor(
-    private readonly bridge: RendererBridge,
+    private readonly resolveBridge: () => RendererBridge | null,
     private readonly host: SessionHost,
-  ) {
-    this.handles.ensureRef("window", this.windowId);
+    private readonly resolveWindowId: () => string | null = () => null,
+  ) {}
+
+  /** The focused window's bridge (throws only when there is truly none). */
+  private get bridge(): RendererBridge {
+    const b = this.resolveBridge();
+    if (b === null) throw new Error("No focused window");
+    return b;
+  }
+
+  private get windowId(): string {
+    return this.resolveWindowId() ?? this.fallbackWindowId;
   }
 
   private windowRefs(): { window_id: JsonValue; window_ref: JsonValue } {
+    const id = this.windowId;
     return {
-      window_id: this.windowId,
-      window_ref: this.handles.ensureRef("window", this.windowId),
+      window_id: id,
+      window_ref: this.handles.ensureRef("window", id),
     };
   }
 

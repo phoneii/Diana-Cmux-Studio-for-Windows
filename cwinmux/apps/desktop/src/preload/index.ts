@@ -152,6 +152,10 @@ const api: CwinmuxApi = {
   emitEvent: (event: LifecycleEventInput): void => {
     ipcRenderer.send(Channels.eventsEmit, event);
   },
+  // M8: open a new peer app window (Ctrl+Shift+N / palette "New Window").
+  newWindow: (): void => {
+    ipcRenderer.send(Channels.windowNew);
+  },
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

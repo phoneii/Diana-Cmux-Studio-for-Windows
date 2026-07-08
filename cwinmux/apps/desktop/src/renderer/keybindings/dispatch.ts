@@ -38,6 +38,7 @@ import {
 export const IMPLEMENTED_ACTIONS: ReadonlySet<string> = new Set([
   "toggleSidebar",
   "newTab",
+  "newWindow",
   "newBrowserWorkspace",
   "closeTab",
   "closeWorkspace",
@@ -136,6 +137,10 @@ export function executeAction(actionId: string, digit?: number): boolean {
     case "newBrowserWorkspace": // cmux "New Browser Workspace"
       store.newWorkspace({ kind: "browser", url: "about:blank" });
       refocusActive();
+      return true;
+
+    case "newWindow": // cmux "New Window" (Ctrl+Shift+N) — a new peer window.
+      window.cwinmux.newWindow();
       return true;
 
     case "closeWorkspace": {

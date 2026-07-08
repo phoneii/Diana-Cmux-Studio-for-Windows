@@ -59,6 +59,64 @@ describe("AgentDetector", () => {
     });
   });
 
+  // ── M8: detector fixtures for Gemini / OpenCode / Aider TUI prompts ────────
+  describe("M8 agent TUI fixtures", () => {
+    it("Gemini CLI banner gates, and a boxed approval → awaiting_input", () => {
+      const det = new AgentDetector();
+      const cb = vi.fn();
+      det.onEvent(cb);
+      det.feed("\x1b[2m Gemini CLI \x1b[0m\n");
+      expect(cb).toHaveBeenCalledWith(expect.objectContaining({ agent: "Gemini CLI", status: "running" }));
+      cb.mockClear();
+      det.feed("│ Apply this change? │\n");
+      expect(cb).toHaveBeenCalledWith(
+        expect.objectContaining({ agent: "Gemini CLI", status: "awaiting_input" }),
+      );
+    });
+
+    it("Gemini composer hint → waiting", () => {
+      const det = new AgentDetector();
+      const cb = vi.fn();
+      det.onEvent(cb);
+      det.feed("Gemini CLI\n");
+      cb.mockClear();
+      det.feed("  Type your message or @path/to/file\n");
+      expect(cb).toHaveBeenCalledWith(expect.objectContaining({ agent: "Gemini CLI", status: "waiting" }));
+    });
+
+    it("OpenCode banner gates, and a boxed tool prompt → awaiting_input", () => {
+      const det = new AgentDetector();
+      const cb = vi.fn();
+      det.onEvent(cb);
+      det.feed("opencode v0.3.1\n");
+      expect(cb).toHaveBeenCalledWith(expect.objectContaining({ agent: "OpenCode", status: "running" }));
+      cb.mockClear();
+      det.feed("│ Allow this tool to run? │\n");
+      expect(cb).toHaveBeenCalledWith(
+        expect.objectContaining({ agent: "OpenCode", status: "awaiting_input" }),
+      );
+    });
+
+    it("Aider file-add confirmation → awaiting_input", () => {
+      const det = new AgentDetector();
+      const cb = vi.fn();
+      det.onEvent(cb);
+      det.feed("aider v0.60.0\n");
+      cb.mockClear();
+      det.feed("Add src/foo.ts to the chat? (Y)es/(N)o [Yes]:\n");
+      expect(cb).toHaveBeenCalledWith(expect.objectContaining({ agent: "Aider", status: "awaiting_input" }));
+    });
+
+    it("does NOT gate OpenCode on the bare word in prose", () => {
+      const det = new AgentDetector();
+      const cb = vi.fn();
+      det.onEvent(cb);
+      // No version / banner / box → must not gate (false positives are worse).
+      det.feed("I recommend trying opencode for this task\n");
+      expect(cb).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Claude approval prompts (box-drawing anchored)", () => {
     it('matches a boxed "Do you want to proceed?" as awaiting_input', () => {
       const det = new AgentDetector();

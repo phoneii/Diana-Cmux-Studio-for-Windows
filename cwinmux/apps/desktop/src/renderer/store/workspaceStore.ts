@@ -198,6 +198,22 @@ export function workspaceTitle(ws: Workspace, surfaces: Record<string, SurfaceMe
   return "Terminal";
 }
 
+/** Stride between windows' id ranges. Large enough that no session outgrows it. */
+const WINDOW_ID_STRIDE = 1_000_000;
+
+/** This window's index (0-based) from the `?w=<index>` load query. */
+export function windowIndex(): number {
+  if (typeof location === "undefined") return 0;
+  const raw = new URLSearchParams(location.search).get("w");
+  const n = raw !== null ? Number.parseInt(raw, 10) : 0;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Id-sequence base for this window (index * stride). */
+function windowIdSeedBase(): number {
+  return windowIndex() * WINDOW_ID_STRIDE;
+}
+
 export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
   /** Allocate a fresh surface id + register empty metadata. Mutates draft maps. */
   function makeSurface(
@@ -281,8 +297,19 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     return newSurfaceId;
   }
 
-  // Initial: one workspace, one surface.
-  const seed = makeWorkspace({ surfaces: {}, surfaceSeq: 1, wsSeq: 1, nodeSeq: 1 });
+  // M8 multi-window: each window's renderer is its own store, but all windows
+  // share ONE main-process SessionHost keyed by surface id. Seed this window's
+  // id counters from a per-window base (windowIndex * stride, read from the
+  // `?w=<index>` query the WindowManager loads the renderer with) so ids stay
+  // globally unique across windows and never collide in the PTY host. Window 0
+  // keeps base 0 → ids start at 1 (backward compatible / single-window).
+  const base = windowIdSeedBase();
+  const seed = makeWorkspace({
+    surfaces: {},
+    surfaceSeq: base + 1,
+    wsSeq: base + 1,
+    nodeSeq: base + 1,
+  });
 
   return {
     workspaces: [seed.workspace],

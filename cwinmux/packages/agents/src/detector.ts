@@ -182,27 +182,53 @@ const AGENT_PATTERNS: readonly AgentPattern[] = [
   {
     agent: "Aider",
     slug: "aider",
-    gate: /aider v|aider --/,
+    gate: /aider v\d|aider --|Aider v\d/,
     patterns: [
       { regex: /^aider>\s*$/, status: "waiting", message: "Waiting for input" },
       { regex: /Applied edit to/, status: "complete", message: "Edit applied" },
+      // Aider's file-add / command-run confirmations end the turn awaiting y/n.
+      {
+        regex: /(?:Add .+ to the chat\?|Run shell command\?|Allow .+\?)\s*\(Y\)es\/\(N\)o/i,
+        status: "awaiting_input",
+        message: "Confirmation requested",
+      },
     ],
   },
 
   // ── Gemini CLI ──────────────────────────────────────────────────────────
+  // gemini-cli draws a boxed composer; the banner reads "Gemini CLI". Approval
+  // prompts read "Apply this change?" / "Allow execution of…".
   {
     agent: "Gemini CLI",
     slug: "gemini",
-    gate: /gemini |Gemini CLI/,
-    patterns: [{ regex: /^gemini>\s*$/, status: "waiting", message: "Waiting for input" }],
+    gate: /Gemini CLI|gemini-cli|╭.*Gemini/,
+    patterns: [
+      { regex: /Type your message or @path\/to\/file/i, status: "waiting", message: "Ready for input" },
+      { regex: /^gemini>\s*$/, status: "waiting", message: "Waiting for input" },
+      {
+        regex: new RegExp(`^[${BOX}]*(?:Apply this change|Allow execution of .+)\\?[${BOX}]*$`),
+        status: "awaiting_input",
+        message: "Approval requested",
+      },
+    ],
   },
 
   // ── OpenCode ────────────────────────────────────────────────────────────
+  // OpenCode's TUI shows an "opencode" banner + a boxed prompt; permission
+  // prompts read "Allow this tool to run?" inside the frame.
   {
     agent: "OpenCode",
     slug: "opencode",
-    gate: /opencode/,
-    patterns: [{ regex: /^opencode>\s*$/, status: "waiting", message: "Waiting for input" }],
+    gate: /opencode\b.*v\d|OpenCode|╭.*opencode/,
+    patterns: [
+      { regex: /^opencode>\s*$/, status: "waiting", message: "Waiting for input" },
+      { regex: /\/help for commands/i, status: "waiting", message: "Ready for input" },
+      {
+        regex: new RegExp(`^[${BOX}]*Allow this tool to run\\?[${BOX}]*$`),
+        status: "awaiting_input",
+        message: "Tool approval requested",
+      },
+    ],
   },
 
   // ── GitHub Copilot CLI ────────────────────────────────────────────────────

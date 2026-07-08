@@ -19,7 +19,7 @@
  *   - Register the `notification.*` control-socket methods (unblocks the CLI's
  *     `notification.create`, and adds list/dismiss/mark_read).
  */
-import { Notification as ElectronNotification, ipcMain, type BrowserWindow } from "electron";
+import { Notification as ElectronNotification, ipcMain } from "electron";
 import {
   NotificationStore,
   type FocusContext,
@@ -30,6 +30,7 @@ import type { JsonObject } from "@cwinmux/control-protocol";
 import { Channels, type NotifAction, type NotifActionResult, type NotifFocusPush } from "../../shared/ipc";
 import type { RendererBridge } from "../control/renderer-bridge";
 import type { EventService } from "../events/event-service";
+import type { WindowManager } from "../window-manager";
 
 const BROADCAST_COALESCE_MS = 16;
 
@@ -48,16 +49,16 @@ export class NotificationService {
     activeWorkspaceId: null,
     focusedSurfaceByWorkspace: {},
   };
-  private bridge: RendererBridge | null = null;
+  /** Resolves a window's control bridge for toast-click navigation. */
+  private bridgeFor: (windowId: string) => RendererBridge | null = () => null;
   private broadcastTimer: NodeJS.Timeout | null = null;
   private events: EventService | null = null;
 
-  constructor(private readonly win: BrowserWindow) {
+  constructor(private readonly windows: WindowManager) {
     this.store = new NotificationStore();
 
-    // Window focus is part of the suppression gate; re-sync on every flip.
-    win.on("focus", () => this.syncFocus());
-    win.on("blur", () => this.syncFocus());
+    // Window focus (any window) is part of the suppression gate.
+    this.windows.onFocusChange(() => this.syncFocus());
 
     // Any store mutation (add / withdraw / mark-read) → push the fresh view.
     this.store.subscribe(() => this.scheduleBroadcast());
@@ -73,9 +74,9 @@ export class NotificationService {
     });
   }
 
-  /** Wire the control-bridge (for toast-click navigation) after it exists. */
-  setBridge(bridge: RendererBridge): void {
-    this.bridge = bridge;
+  /** Wire the per-window bridge resolver (for toast-click navigation). */
+  setBridgeResolver(resolver: (windowId: string) => RendererBridge | null): void {
+    this.bridgeFor = resolver;
   }
 
   /** Wire the event bus so store mutations publish notification.* events. */
@@ -352,24 +353,31 @@ export class NotificationService {
     }
   }
 
-  /** Toast click: raise the window, navigate to the surface, mark it read. */
+  /** Toast click: raise the OWNING window, navigate to the surface, mark read. */
   private async focusNotification(
     id: string,
     workspaceId: string,
     surfaceId: string | null,
   ): Promise<void> {
-    if (!this.win.isDestroyed()) {
-      if (this.win.isMinimized()) this.win.restore();
-      this.win.show();
-      this.win.focus();
+    // Route to the window that owns the surface (M8 multi-window); fall back to
+    // the focused/primary window when the surface isn't tracked (socket notify).
+    const owner =
+      (surfaceId !== null ? this.windows.windowForSurface(surfaceId) : undefined) ??
+      this.windows.focused() ??
+      this.windows.primary();
+    if (owner !== undefined && !owner.win.isDestroyed()) {
+      if (owner.win.isMinimized()) owner.win.restore();
+      owner.win.show();
+      owner.win.focus();
     }
     this.store.markRead(id);
-    if (this.bridge === null) return;
+    const bridge = owner !== undefined ? this.bridgeFor(owner.id) : null;
+    if (bridge === null) return;
     try {
       if (surfaceId !== null) {
-        await this.bridge.call("surface.focus", { surfaceId });
+        await bridge.call("surface.focus", { surfaceId });
       } else {
-        await this.bridge.call("workspace.select", { workspaceId });
+        await bridge.call("workspace.select", { workspaceId });
       }
     } catch {
       /* renderer unavailable — the mark-read + window focus still apply */
@@ -379,7 +387,7 @@ export class NotificationService {
   // ── broadcast ────────────────────────────────────────────────────────
 
   private syncFocus(): void {
-    const windowFocused = !this.win.isDestroyed() && this.win.isFocused();
+    const windowFocused = this.windows.anyFocused();
     const ctx: FocusContext = {
       windowFocused,
       activeWorkspaceId: this.rendererFocus.activeWorkspaceId,
@@ -397,8 +405,9 @@ export class NotificationService {
   }
 
   private broadcast(): void {
-    if (this.win.isDestroyed() || this.win.webContents.isDestroyed()) return;
-    this.win.webContents.send(Channels.notifState, this.store.view());
+    // M8: push to every window; each renderer filters the view to notifications
+    // for workspaces it owns (surface/workspace ids are disjoint per window).
+    this.windows.broadcast(Channels.notifState, this.store.view());
   }
 
   dispose(): void {
