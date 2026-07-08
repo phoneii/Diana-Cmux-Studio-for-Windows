@@ -34,6 +34,7 @@ Commands:
   list-surfaces              List surfaces in a workspace
   send                       Send text to a terminal surface
   notify                     Send a notification to a workspace/surface
+  wsl                        WSL2: list-distros | install-cli (Windows)
   welcome                    Print the welcome screen
   help                       Print this help
   version                    Print version summary`;
@@ -74,6 +75,8 @@ export const USAGE: Record<string, string> = {
   send: "Usage: cwinmux send [--workspace <id|ref|index>] [--surface <id|ref|index>] [--] <text>...",
   notify:
     "Usage: cwinmux notify [--title <text>] [--subtitle <text>] [--body <text>] [--workspace <id|ref|index>] [--surface <id|ref|index>]",
+  wsl:
+    "Usage: cwinmux wsl list-distros [--json]\n       cwinmux wsl install-cli --distro <name> [--dry-run] [--json]",
   welcome: "Usage: cwinmux welcome",
   help: "Usage: cwinmux help",
   version: "Usage: cwinmux version",

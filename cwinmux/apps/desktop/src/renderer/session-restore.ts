@@ -59,6 +59,9 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
       shell: meta.shell,
       cwd: meta.cwd,
       title: meta.title,
+      // M4: preserve the WSL distro so a restored WSL surface respawns in the
+      // same distro (and the sidebar keeps its "(WSL)" label).
+      distro: meta.distro,
     };
     if (captureScrollback) {
       const raw = getPane(id)?.serialize();

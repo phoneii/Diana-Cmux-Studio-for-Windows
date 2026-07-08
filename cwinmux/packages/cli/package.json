@@ -27,7 +27,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@cwinmux/control-protocol": "file:../control-protocol"
+    "@cwinmux/control-protocol": "file:../control-protocol",
+    "@cwinmux/wsl": "file:../wsl"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

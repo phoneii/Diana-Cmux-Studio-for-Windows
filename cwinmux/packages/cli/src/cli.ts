@@ -160,6 +160,7 @@ const VERB_TABLE: Record<string, Verb> = {
   "list-surfaces": runListSurfaces,
   send: runSend,
   notify: runNotify,
+  wsl: runWsl,
 };
 
 async function dispatch(command: string, args: string[], context: CommandContext): Promise<void> {
@@ -452,4 +453,71 @@ async function runNotify(args: string[], context: CommandContext): Promise<void>
     return;
   }
   context.io.stdout("OK");
+}
+
+/**
+ * `cwinmux wsl <list-distros | install-cli>` (M4). Both round-trip through the
+ * app socket: the main process runs the real `wsl.exe` enumeration / install.
+ */
+async function runWsl(args: string[], context: CommandContext): Promise<void> {
+  const sub = args[0];
+  const rest = args.slice(1);
+  if (sub === "list-distros") {
+    await runWslListDistros(rest, context);
+    return;
+  }
+  if (sub === "install-cli") {
+    await runWslInstallCli(rest, context);
+    return;
+  }
+  throw new CLIError(
+    `Usage: cwinmux wsl <list-distros|install-cli>. Run 'cwinmux wsl --help' for details.`,
+  );
+}
+
+async function runWslListDistros(_args: string[], context: CommandContext): Promise<void> {
+  const payload = await context.client.request("wsl.list");
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  const distros = Array.isArray(payload["distros"]) ? (payload["distros"] as JsonObject[]) : [];
+  if (distros.length === 0) {
+    context.io.stdout("No WSL distros");
+    return;
+  }
+  for (const distro of distros) {
+    const name = typeof distro["name"] === "string" ? (distro["name"] as string) : "";
+    const state = typeof distro["state"] === "string" ? (distro["state"] as string) : "";
+    const version = typeof distro["version"] === "number" ? (distro["version"] as number) : "";
+    const isDefault = distro["default"] === true;
+    const prefix = isDefault ? "* " : "  ";
+    const defTag = isDefault ? "  [default]" : "";
+    context.io.stdout(`${prefix}${name}  ${state}  v${version}${defTag}`);
+  }
+}
+
+async function runWslInstallCli(args: string[], context: CommandContext): Promise<void> {
+  const { value: distro, rest } = parseOption(args, "--distro");
+  const { present: dryRun } = parseFlag(rest, "--dry-run");
+  if (distro === undefined) {
+    throw new CLIError("install-cli requires --distro <name>");
+  }
+  const params: JsonObject = { distro };
+  if (dryRun) params["dry_run"] = true;
+  const payload = await context.client.request("wsl.install-cli", params);
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  if (payload["dry_run"] === true) {
+    const commands = Array.isArray(payload["commands"]) ? (payload["commands"] as unknown[]) : [];
+    context.io.stdout(`Install plan for '${distro}' (dry run):`);
+    for (const command of commands) {
+      if (typeof command === "string") context.io.stdout(`  ${command}`);
+    }
+    return;
+  }
+  const output = typeof payload["output"] === "string" ? (payload["output"] as string) : "";
+  context.io.stdout(output.trim().length > 0 ? output.trim() : "OK");
 }

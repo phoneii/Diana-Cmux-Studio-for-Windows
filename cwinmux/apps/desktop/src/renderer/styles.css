@@ -88,6 +88,64 @@ body.resizing-sidebar {
 .tb-btn.on {
   color: var(--cmux-terminal-fg, #fff);
 }
+/* M4: new-workspace shell picker (popover under the "+"). */
+.tb-new-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.tb-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  -webkit-app-region: no-drag;
+}
+.tb-menu {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  z-index: 41;
+  min-width: 210px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--cmux-terminal-fg, #888) 18%, transparent);
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #1e1e1e) 98%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+  -webkit-app-region: no-drag;
+}
+.tb-menu-header {
+  padding: 5px 8px 6px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #888) 55%, transparent);
+}
+.tb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--cmux-terminal-fg, #d4d4d4);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.tb-menu-item:hover {
+  background: color-mix(in srgb, var(--cmux-accent) 14%, transparent);
+}
+.tb-menu-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 45%, transparent);
+  flex: none;
+}
+.tb-menu-dot.wsl {
+  background: var(--cmux-accent, #3b82f6);
+}
+
 .tb-btn:disabled {
   opacity: 0.45;
   cursor: default;

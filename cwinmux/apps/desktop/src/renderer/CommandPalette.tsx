@@ -24,6 +24,7 @@ import {
 import { usePaletteStore } from "./palette-store";
 import { executeAction, IMPLEMENTED_ACTIONS } from "./keybindings/dispatch";
 import { useWorkspaceStore } from "./store/workspaceStore";
+import { useShellCatalogStore } from "./store/shellCatalogStore";
 import { getPane } from "./pane-registry";
 import { fuzzyMatch } from "./fuzzy";
 
@@ -45,12 +46,16 @@ const GROUP_LABELS: Record<ActionDefinition["group"], string> = {
   panels: "Panels",
 };
 
-interface PaletteItem {
-  def: ActionDefinition;
+/** A runnable palette command: catalog actions + M4 dynamic shell entries. */
+interface Command {
+  id: string;
+  label: string;
+  group: ActionDefinition["group"];
   hint: string | null;
+  run: () => void;
 }
 
-interface FilteredRow extends PaletteItem {
+interface FilteredRow extends Command {
   indices: number[];
   score: number;
 }
@@ -73,9 +78,15 @@ function prettyChord(actionId: string): string | null {
 }
 
 /** The static catalog subset the palette lists (implemented actions only). */
-const PALETTE_ITEMS: PaletteItem[] = ACTIONS.filter(
+const ACTION_COMMANDS: Command[] = ACTIONS.filter(
   (def) => IMPLEMENTED_ACTIONS.has(def.id) && !PALETTE_EXCLUDED.has(def.id),
-).map((def) => ({ def, hint: prettyChord(def.id) }));
+).map((def) => ({
+  id: def.id,
+  label: def.label,
+  group: def.group,
+  hint: prettyChord(def.id),
+  run: () => executeAction(def.id),
+}));
 
 function refocusTerminal(): void {
   const s = useWorkspaceStore.getState();
@@ -94,19 +105,34 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<HTMLDivElement>(null);
 
+  // M4: dynamic "New Workspace with <shell>" commands from the shell catalog,
+  // listed first so they surface prominently in the (empty-query) palette.
+  const catalog = useShellCatalogStore((s) => s.entries);
+  const newWorkspace = useWorkspaceStore((s) => s.newWorkspace);
+  const commands: Command[] = useMemo(() => {
+    const shellCommands: Command[] = catalog.map((entry) => ({
+      id: `new-workspace:${entry.id}`,
+      label: `New Workspace with ${entry.label}`,
+      group: "ui",
+      hint: null,
+      run: () => newWorkspace(entry.distro !== undefined ? { shell: entry.shell, distro: entry.distro } : { shell: entry.shell }),
+    }));
+    return [...shellCommands, ...ACTION_COMMANDS];
+  }, [catalog, newWorkspace]);
+
   const rows: FilteredRow[] = useMemo(() => {
     const trimmed = query.trim();
     const matched: FilteredRow[] = [];
-    for (const item of PALETTE_ITEMS) {
-      const match = fuzzyMatch(trimmed, item.def.label);
+    for (const cmd of commands) {
+      const match = fuzzyMatch(trimmed, cmd.label);
       if (match === null) continue;
-      matched.push({ ...item, indices: match.indices, score: match.score });
+      matched.push({ ...cmd, indices: match.indices, score: match.score });
     }
     if (trimmed.length > 0) {
       matched.sort((a, b) => b.score - a.score);
     }
     return matched;
-  }, [query]);
+  }, [query, commands]);
 
   const clampedIndex = rows.length === 0 ? 0 : Math.min(selectedIndex, rows.length - 1);
 
@@ -122,7 +148,7 @@ export function CommandPalette() {
 
   const run = (row: FilteredRow): void => {
     closePalette();
-    executeAction(row.def.id);
+    row.run();
     refocusTerminal();
   };
 
@@ -191,27 +217,27 @@ export function CommandPalette() {
           {rows.length === 0 && <div className="cp-empty">No matching commands</div>}
           {rows.map((row, index) => {
             const header =
-              showGroups && row.def.group !== lastGroup ? (
-                <div className="cp-group" key={`group:${row.def.group}`}>
-                  {GROUP_LABELS[row.def.group]}
+              showGroups && row.group !== lastGroup ? (
+                <div className="cp-group" key={`group:${row.group}`}>
+                  {GROUP_LABELS[row.group]}
                 </div>
               ) : null;
-            lastGroup = row.def.group;
+            lastGroup = row.group;
             const selected = index === clampedIndex;
             return (
-              <div key={row.def.id}>
+              <div key={row.id}>
                 {header}
                 <div
                   ref={selected ? selectedRef : null}
                   className={selected ? "cp-row selected" : "cp-row"}
-                  data-action-id={row.def.id}
+                  data-action-id={row.id}
                   onMouseMove={() => {
                     if (!selected) setSelectedIndex(index);
                   }}
                   onClick={() => run(row)}
                 >
                   <span className="cp-title">
-                    {row.def.label.split("").map((ch, i) =>
+                    {row.label.split("").map((ch, i) =>
                       row.indices.includes(i) ? (
                         <span key={i} className="cp-hl">
                           {ch}

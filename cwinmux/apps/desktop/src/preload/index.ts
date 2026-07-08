@@ -18,6 +18,7 @@ import {
   type RendererSpawnSpec,
   type RestorePayload,
   type SessionSnapshot,
+  type ShellCatalogEntry,
   type SpawnResult,
   type StoredOscEvent,
   type SurfaceId,
@@ -101,6 +102,9 @@ const api: CwinmuxApi = {
     ipcRenderer.send(Channels.sessionSave, snapshot);
   },
   getRestore: (): Promise<RestorePayload | null> => ipcRenderer.invoke(Channels.sessionGetRestore),
+
+  // M4: WSL2 shell catalog.
+  getShellCatalog: (): Promise<ShellCatalogEntry[]> => ipcRenderer.invoke(Channels.shellCatalogGet),
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

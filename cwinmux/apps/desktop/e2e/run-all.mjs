@@ -13,6 +13,7 @@ const suites = [
   "m2p2.e2e.mjs",
   "m3a.e2e.mjs",
   "m3b.e2e.mjs",
+  "m4.e2e.mjs",
 ];
 
 let failed = 0;

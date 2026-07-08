@@ -212,18 +212,23 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
   function spawn(): void {
     // M3b restore: respawn at the saved shell/cwd/distro when this surface was
     // restored (metadata cwd was overlaid at save time — more current than the
-    // original spawn dir). A fresh surface uses the platform default ("auto").
+    // original spawn dir). M4: a fresh surface picks up the shell/distro the
+    // shell picker recorded on the store's SurfaceMeta ("auto" for a plain new
+    // surface, or e.g. "wsl" + distro for an "Ubuntu (WSL)" workspace).
     const restore = restoreData.get(surfaceId);
     restoreData.delete(surfaceId); // consume once
+    const meta = useWorkspaceStore.getState().surfaces[surfaceId];
+    const requestedShell = restore?.shell ?? meta?.shell ?? "auto";
+    const requestedDistro = restore?.distro ?? meta?.distro ?? undefined;
     const spec: Parameters<typeof window.cwinmux.spawn>[0] = {
-      shell: (restore?.shell as typeof spec.shell) ?? "auto",
+      shell: requestedShell as typeof spec.shell,
       surfaceId,
       workspaceId,
       cols: term.cols,
       rows: term.rows,
     };
     if (restore?.cwd) spec.cwd = restore.cwd;
-    if (restore?.distro) spec.distro = restore.distro;
+    if (requestedDistro) spec.distro = requestedDistro;
     void window.cwinmux
       .spawn(spec)
       .then(({ pid, shell, cwd }) => {

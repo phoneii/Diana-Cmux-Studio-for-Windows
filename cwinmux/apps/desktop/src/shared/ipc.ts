@@ -73,7 +73,31 @@ export const Channels = {
   //   sessionGetRestore — renderer pulls the restore payload at boot (or null).
   sessionSave: "session:save",
   sessionGetRestore: "session:get-restore",
+  // M4: WSL2 — shell catalog for the "+"/palette picker, distro enumeration.
+  shellCatalogGet: "shell:catalog-get",
+  wslListDistros: "wsl:list-distros",
 } as const;
+
+// ---------------------------------------------------------------------------
+// M4: WSL2 — the shell catalog powering the new-workspace shell picker.
+// ---------------------------------------------------------------------------
+
+/**
+ * One shell the "+" button / command palette can create a workspace with:
+ * a resolved native shell (win32) or a WSL distro. On Linux dev only the
+ * "auto" native entry plus fake distros (CWINMUX_FAKE_WSL_DISTROS) appear.
+ */
+export interface ShellCatalogEntry {
+  /** Stable id for menu/palette keys (e.g. "native:pwsh", "wsl:Ubuntu"). */
+  id: string;
+  /** Human label ("PowerShell 7", "Ubuntu (WSL)"). */
+  label: string;
+  /** The shell request the spawn should carry. */
+  shell: ShellRequest;
+  /** Distro name when `shell === "wsl"`. */
+  distro?: string;
+  kind: "native" | "wsl";
+}
 
 // ---------------------------------------------------------------------------
 // M3b: sidebar metadata (from @cwinmux/metadata's MetadataHub, owned by main)
@@ -311,6 +335,9 @@ export interface CwinmuxApi {
   saveSession(snapshot: SessionSnapshot): void;
   /** Restore payload for this launch (null on first launch / disabled). */
   getRestore(): Promise<RestorePayload | null>;
+  // M4: WSL2 shell catalog for the new-workspace shell picker.
+  /** Available shells (native + WSL distros) for the "+"/palette picker. */
+  getShellCatalog(): Promise<ShellCatalogEntry[]>;
 }
 
 declare global {

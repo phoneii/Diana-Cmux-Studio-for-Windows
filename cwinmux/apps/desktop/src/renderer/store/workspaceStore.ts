@@ -31,12 +31,29 @@ import type { SessionSnapshot } from "../../shared/ipc";
 
 export interface SurfaceMeta {
   id: string;
-  /** Renderer's shell request until spawn resolves the concrete kind. */
+  /**
+   * The shell this surface runs. Starts as the renderer's request ("auto" for a
+   * plain new surface, or an explicit kind like "wsl"/"pwsh" from the shell
+   * picker). For an "auto" surface the resolved concrete kind is written back on
+   * spawn; an explicit request (notably "wsl") is preserved so the sidebar label
+   * and session restore keep the distro identity even when the Linux dev loop
+   * falls the spawn back to posix bash.
+   */
   shell: string;
+  /** WSL distro name when this is a WSL surface; null otherwise. */
+  distro: string | null;
   cwd: string | null;
   pid: number | null;
   /** OSC 0/2 title, null until the shell/agent sets one. */
   title: string | null;
+}
+
+/** Options for creating a new workspace/surface with a specific shell. */
+export interface NewWorkspaceOptions {
+  /** Shell request ("auto" default, or a native kind / "wsl"). */
+  shell?: string;
+  /** WSL distro name (when shell === "wsl"). */
+  distro?: string;
 }
 
 export interface Workspace {
@@ -83,7 +100,7 @@ export interface WorkspaceStore {
   nodeSeq: number;
 
   // --- workspace lifecycle ---
-  newWorkspace: () => void;
+  newWorkspace: (opts?: NewWorkspaceOptions) => void;
   closeWorkspace: (workspaceId: string) => void;
   selectWorkspace: (workspaceId: string) => void;
   selectWorkspaceByIndex: (index: number) => void;
@@ -133,15 +150,26 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
   function makeSurface(
     surfaces: Record<string, SurfaceMeta>,
     seq: number,
+    opts?: NewWorkspaceOptions,
   ): { id: string; nextSeq: number } {
     const id = `surface:${seq}`;
-    surfaces[id] = { id, shell: "auto", cwd: null, pid: null, title: null };
+    surfaces[id] = {
+      id,
+      shell: opts?.shell ?? "auto",
+      distro: opts?.distro ?? null,
+      cwd: null,
+      pid: null,
+      title: null,
+    };
     return { id, nextSeq: seq + 1 };
   }
 
   type SeqState = Pick<WorkspaceStore, "surfaces" | "surfaceSeq" | "wsSeq" | "nodeSeq">;
 
-  function makeWorkspace(state: SeqState): {
+  function makeWorkspace(
+    state: SeqState,
+    opts?: NewWorkspaceOptions,
+  ): {
     workspace: Workspace;
     surfaces: Record<string, SurfaceMeta>;
     wsSeq: number;
@@ -149,7 +177,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     nodeSeq: number;
   } {
     const surfaces = { ...state.surfaces };
-    const { id: surfaceId, nextSeq } = makeSurface(surfaces, state.surfaceSeq);
+    const { id: surfaceId, nextSeq } = makeSurface(surfaces, state.surfaceSeq, opts);
     const wsId = `workspace:${state.wsSeq}`;
     const workspace: Workspace = {
       id: wsId,
@@ -198,9 +226,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     surfaceSeq: seed.surfaceSeq,
     nodeSeq: seed.nodeSeq,
 
-    newWorkspace: () => {
+    newWorkspace: (opts) => {
       const state = get();
-      const made = makeWorkspace(state);
+      const made = makeWorkspace(state, opts);
       set({
         workspaces: [...state.workspaces, made.workspace],
         activeWorkspaceId: made.workspace.id,
@@ -339,10 +367,14 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       const state = get();
       const meta = state.surfaces[surfaceId];
       if (!meta) return;
+      // Only adopt the resolved shell kind for an "auto" surface. An explicit
+      // request (e.g. "wsl") is preserved so the sidebar/session keep the
+      // distro identity even though a Linux-dev spawn falls back to posix bash.
+      const shell = meta.shell === "auto" ? runtime.shell : meta.shell;
       set({
         surfaces: {
           ...state.surfaces,
-          [surfaceId]: { ...meta, pid: runtime.pid, shell: runtime.shell, cwd: runtime.cwd },
+          [surfaceId]: { ...meta, pid: runtime.pid, shell, cwd: runtime.cwd },
         },
       });
     },
@@ -368,6 +400,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         surfaces[id] = {
           id,
           shell: s.shell,
+          distro: s.distro ?? null,
           cwd: s.cwd,
           pid: null, // fresh PTYs get new pids on respawn
           title: s.title,

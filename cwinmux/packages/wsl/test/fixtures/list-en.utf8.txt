@@ -1,0 +1,4 @@
+  NAME            STATE           VERSION
+* Ubuntu          Running         2
+  Debian          Stopped         2
+  kali-linux      Stopped         1

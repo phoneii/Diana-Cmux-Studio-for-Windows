@@ -88,7 +88,14 @@ export class ControlClient {
     socket.setNoDelay?.(true);
     const client = new ControlClient(ref, socket, options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
     if (options.password !== undefined) {
-      await client.request("auth.login", { password: options.password });
+      try {
+        await client.request("auth.login", { password: options.password });
+      } catch (error) {
+        // Auth failed (or timed out): close the socket so it can't keep the
+        // process alive, then surface the error to the caller.
+        client.close();
+        throw error;
+      }
     }
     return client;
   }

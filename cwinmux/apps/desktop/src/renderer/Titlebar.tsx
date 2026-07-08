@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
 import { useNotificationStore } from "./store/notificationStore";
+import { useShellCatalogStore } from "./store/shellCatalogStore";
+import type { ShellCatalogEntry } from "../shared/ipc";
 
 /**
  * Custom titlebar strip (drag region). Left cluster: sidebar toggle, a
@@ -14,7 +17,6 @@ export function Titlebar() {
   const activeId = useWorkspaceStore((s) => s.activeWorkspaceId);
   const collapsed = useWorkspaceStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
-  const newWorkspace = useWorkspaceStore((s) => s.newWorkspace);
 
   const unreadTotal = useNotificationStore((s) => s.view.unreadTotal);
   const panelOpen = useNotificationStore((s) => s.panelOpen);
@@ -51,15 +53,7 @@ export function Titlebar() {
             </span>
           )}
         </button>
-        <button
-          type="button"
-          className="tb-btn"
-          title="New workspace (Ctrl+T)"
-          aria-label="New workspace"
-          onClick={newWorkspace}
-        >
-          <PlusIcon />
-        </button>
+        <NewWorkspaceButton />
       </div>
 
       <div className="titlebar-title">
@@ -70,6 +64,73 @@ export function Titlebar() {
       </div>
 
       <div className="titlebar-drag" />
+    </div>
+  );
+}
+
+/**
+ * New-workspace "+" with a shell picker (M4). A plain click opens a menu of the
+ * available shells (native + WSL distros, from the main-side catalog); choosing
+ * one creates a workspace whose first surface runs that shell. The top entry is
+ * always the platform default, so a fast click-through still gets a shell.
+ */
+function NewWorkspaceButton() {
+  const newWorkspace = useWorkspaceStore((s) => s.newWorkspace);
+  const entries = useShellCatalogStore((s) => s.entries);
+  const [open, setOpen] = useState(false);
+
+  const create = (entry: ShellCatalogEntry): void => {
+    setOpen(false);
+    const opts: { shell?: string; distro?: string } = { shell: entry.shell };
+    if (entry.distro !== undefined) opts.distro = entry.distro;
+    newWorkspace(opts);
+  };
+
+  return (
+    <div className="tb-new-wrap">
+      <button
+        type="button"
+        className={open ? "tb-btn on" : "tb-btn"}
+        title="New workspace (Ctrl+T)"
+        aria-label="New workspace"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid="titlebar-new-menu"
+        onClick={() => {
+          // No catalog yet (should not happen post-boot): fall back to a
+          // default workspace rather than opening an empty menu.
+          if (entries.length === 0) {
+            newWorkspace();
+            return;
+          }
+          setOpen((v) => !v);
+        }}
+      >
+        <PlusIcon />
+      </button>
+      {open && (
+        <>
+          <div className="tb-menu-backdrop" onMouseDown={() => setOpen(false)} />
+          <div className="tb-menu" role="menu" data-testid="shell-picker">
+            <div className="tb-menu-header">New Workspace with Shell…</div>
+            {entries.map((entry) => (
+              <button
+                type="button"
+                key={entry.id}
+                role="menuitem"
+                className="tb-menu-item"
+                data-testid="shell-picker-entry"
+                data-shell-id={entry.id}
+                data-shell-kind={entry.kind}
+                onClick={() => create(entry)}
+              >
+                <span className={entry.kind === "wsl" ? "tb-menu-dot wsl" : "tb-menu-dot"} aria-hidden />
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

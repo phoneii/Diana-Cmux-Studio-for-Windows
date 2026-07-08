@@ -7,6 +7,7 @@ import { NotificationPanel } from "./NotificationPanel";
 import { useWorkspaceStore } from "./store/workspaceStore";
 import { installNotifications } from "./store/notificationStore";
 import { installMetadata } from "./store/metadataStore";
+import { installShellCatalog } from "./store/shellCatalogStore";
 import { installSessionAutosave } from "./session-restore";
 import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
@@ -41,6 +42,9 @@ export function App() {
 
   // M3b: sidebar metadata bridge — mirror main's per-workspace git/PR/ports.
   useEffect(() => installMetadata(), []);
+
+  // M4: WSL2 shell catalog — populate the "+"/palette shell picker at boot.
+  useEffect(() => installShellCatalog(), []);
 
   // M3b: session autosave — debounced layout snapshots + a slower scrollback
   // capture cadence + a pagehide flush (restore hydration happens pre-render

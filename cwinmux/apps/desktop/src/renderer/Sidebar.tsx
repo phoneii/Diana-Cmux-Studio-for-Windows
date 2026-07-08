@@ -54,7 +54,14 @@ export function Sidebar() {
     () =>
       workspaces.map((ws, index) => {
         const focused = surfaces[ws.focusedSurfaceId];
-        const shell = focused?.shell && focused.shell !== "auto" ? focused.shell : "shell";
+        // M4: a WSL surface shows its distro ("Ubuntu (WSL)") instead of the
+        // resolved shell kind, so the sidebar keeps the distro identity even
+        // when a Linux-dev spawn fell back to posix bash.
+        const shell = focused?.distro
+          ? `${focused.distro} (WSL)`
+          : focused?.shell && focused.shell !== "auto"
+            ? focused.shell
+            : "shell";
         const cwd = focused?.cwd ?? "~";
         const summary = summaries[ws.id];
         const latest = summary?.latest;

@@ -8,6 +8,7 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { unlinkSync } from "node:fs";
 import { resolveSocketPassword } from "@cwinmux/control-protocol";
+import { windowsRelayDir } from "@cwinmux/wsl";
 import { createMainWindow } from "./window";
 import { registerTerminalIpc } from "./ipc";
 import { initShellIntegration } from "./shell-integration";
@@ -16,6 +17,7 @@ import { startControlServer, resolveServerSocketRef, type ControlPlane } from ".
 import { NotificationService } from "./notifications/notification-service";
 import { MetadataService } from "./metadata/metadata-service";
 import { SessionManager } from "./session/session-manager";
+import { WslService } from "./wsl/wsl-service";
 import { Channels } from "../shared/ipc";
 
 // Single window for M0; multi-window arrives in M8.
@@ -24,6 +26,22 @@ let controlPlane: ControlPlane | null = null;
 let notifications: NotificationService | null = null;
 let metadata: MetadataService | null = null;
 let session: SessionManager | null = null;
+let wsl: WslService | null = null;
+
+/**
+ * Where the WSL relay files live (relay.json + relay.pw). Contract:
+ *   win32:  %LOCALAPPDATA%\cwinmux\relay
+ *   dev:    userData/relay  (sandbox userData-equivalent)
+ * CWINMUX_RELAY_DIR overrides both (used by the e2e so it can read the file).
+ */
+function resolveRelayDir(): string {
+  const override = process.env.CWINMUX_RELAY_DIR?.trim();
+  if (override) return override;
+  if (process.platform === "win32" && process.env.LOCALAPPDATA) {
+    return windowsRelayDir(process.env.LOCALAPPDATA);
+  }
+  return join(app.getPath("userData"), "relay");
+}
 
 // M3a: identify the app to Windows so notification toasts group under cwinmux
 // in the Action Center (not "electron.app.*"). Must run before any toast.
@@ -55,12 +73,21 @@ async function start(): Promise<void> {
   // so `session:get-restore` is answerable the moment the renderer boots.
   session = new SessionManager(metadata);
 
+  // M4: WSL2 — distro enumeration (cached), shell catalog, wsl.* control
+  // methods. Registers its renderer IPC before the renderer boots so the
+  // shell picker can populate on first paint.
+  wsl = new WslService();
+  wsl.registerIpc();
+
   const registered = await registerTerminalIpc(
     mainWindow,
     {
       shimsDir: shims.shimsDir,
       socketRef,
       password,
+      // Resolves lazily: the control server (which writes relay.json) starts
+      // after terminal IPC registers, but always before the first spawn.
+      getRelayPath: () => controlPlane?.relayPath ?? null,
     },
     notifications,
     metadata,
@@ -70,7 +97,13 @@ async function start(): Promise<void> {
   // renderer store over the facade bridge. Starts before the renderer loads
   // so the socket exists by the time the first shell can type `cwinmux`.
   // M3a: also registers the notification.* methods + hands over the bridge.
-  controlPlane = await startControlServer(mainWindow, registered.host, notifications);
+  controlPlane = await startControlServer(
+    mainWindow,
+    registered.host,
+    resolveRelayDir(),
+    notifications,
+    wsl,
+  );
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -107,6 +140,8 @@ app.on("will-quit", () => {
   metadata = null;
   notifications?.dispose();
   notifications = null;
+  wsl?.dispose();
+  wsl = null;
   const closing = controlPlane;
   controlPlane = null;
   if (closing !== null) {

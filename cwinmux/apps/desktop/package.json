@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@cwinmux/pty": "0.1.0",
+    "@cwinmux/wsl": "0.1.0",
     "@cwinmux/control-protocol": "0.1.0",
     "@cwinmux/keybindings": "0.1.0",
     "@cwinmux/notifications": "0.1.0",

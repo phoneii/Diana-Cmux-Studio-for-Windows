@@ -31,10 +31,18 @@ export const DEFAULT_WSL_ENV_VARS: WslEnvVar[] = [
   { name: "CWINMUX", flag: "u" },
   { name: "CWINMUX_SURFACE_ID", flag: "u" },
   { name: "CMUX_SURFACE_ID", flag: "u" },
+  { name: "CWINMUX_WORKSPACE_ID", flag: "u" },
+  { name: "CMUX_WORKSPACE_ID", flag: "u" },
   { name: "CWINMUX_CLI", flag: "up" },
   { name: "CWINMUX_PIPE", flag: "u" },
   { name: "CWINMUX_PIPE_TOKEN", flag: "u" },
   { name: "CWINMUX_INTEGRATION", flag: "u" },
+  // Relay discovery: for WSL spawns the app points these at the Windows-side
+  // relay.json; /up makes WSL translate C:\...\relay.json -> /mnt/c/.../relay.json
+  // so the in-WSL `cwinmux` CLI (and agent hook bridges) find the TCP endpoint
+  // with zero setup. Password stays in relay.pw, never in env.
+  { name: "CWINMUX_SOCKET_PATH", flag: "up" },
+  { name: "CMUX_SOCKET_PATH", flag: "up" },
 ];
 
 /** Format one var as its `NAME/flag` WSLENV entry. */

@@ -5,8 +5,14 @@ describe("wslenv", () => {
   it("builds the default identity recipe as NAME/flag entries joined by ':'", () => {
     const out = buildWslEnv(undefined);
     expect(out).toBe(
-      "CWINMUX/u:CWINMUX_SURFACE_ID/u:CMUX_SURFACE_ID/u:CWINMUX_CLI/up:CWINMUX_PIPE/u:CWINMUX_PIPE_TOKEN/u:CWINMUX_INTEGRATION/u",
+      "CWINMUX/u:CWINMUX_SURFACE_ID/u:CMUX_SURFACE_ID/u:CWINMUX_WORKSPACE_ID/u:CMUX_WORKSPACE_ID/u:CWINMUX_CLI/up:CWINMUX_PIPE/u:CWINMUX_PIPE_TOKEN/u:CWINMUX_INTEGRATION/u:CWINMUX_SOCKET_PATH/up:CMUX_SOCKET_PATH/up",
     );
+  });
+
+  it("path-translates the relay socket path vars into WSL (/up)", () => {
+    const out = buildWslEnv(undefined);
+    expect(out).toContain("CMUX_SOCKET_PATH/up");
+    expect(out).toContain("CWINMUX_SOCKET_PATH/up");
   });
 
   it("forwards both CWINMUX and CMUX surface-id identity vars", () => {

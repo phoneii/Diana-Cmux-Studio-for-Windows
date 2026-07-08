@@ -57,6 +57,15 @@ export interface TerminalEnvConfig {
   socketRef: string;
   /** Socket password when auth is enabled (propagated to CMUX_* vars). */
   password: string | undefined;
+  /**
+   * Late-binding relay.json path (the control server starts after terminal
+   * IPC registers, so this resolves at spawn time). WSL spawns get their
+   * CMUX_SOCKET_PATH pointed here instead of the local socket ref — WSLENV's
+   * /up flag translates the Windows path to /mnt/... inside the distro, so
+   * the in-WSL CLI and agent hook bridges discover the TCP endpoint with
+   * zero setup (password stays in relay.pw, never in env).
+   */
+  getRelayPath?: () => string | null;
 }
 
 export async function registerTerminalIpc(
@@ -166,6 +175,15 @@ export async function registerTerminalIpc(
     if (spec.workspaceId !== undefined) {
       controlEnv.CMUX_WORKSPACE_ID = spec.workspaceId;
       controlEnv.CWINMUX_WORKSPACE_ID = spec.workspaceId;
+    }
+    // WSL spawns can't use the local socket/pipe ref — point them at the
+    // relay file instead (see TerminalEnvConfig.getRelayPath).
+    if (resolved.kind === "wsl") {
+      const relayPath = termEnv.getRelayPath?.() ?? null;
+      if (relayPath !== null) {
+        controlEnv.CMUX_SOCKET_PATH = relayPath;
+        controlEnv.CWINMUX_SOCKET_PATH = relayPath;
+      }
     }
 
     const full: SpawnSpec = {

@@ -72,8 +72,19 @@ export async function listen(
     }
   }
 
+  // For TCP, resolve the ACTUAL bound port. An ephemeral bind (`:0`, used by
+  // the WSL relay so it never collides) only learns its port after listen();
+  // callers (the relay-file writer) need the real value, so surface it here.
+  let effectiveRef = ref;
+  if (ref.kind === "tcp") {
+    const address = server.address();
+    if (address !== null && typeof address === "object") {
+      effectiveRef = { kind: "tcp", host: ref.host, port: address.port };
+    }
+  }
+
   return {
-    ref,
+    ref: effectiveRef,
     close(): Promise<void> {
       return new Promise((resolve) => {
         server.close(() => {

@@ -5,6 +5,7 @@
  * Electron RUN_AS_NODE packaging happens in app wiring).
  */
 import { ControlClient } from "@cwinmux/control-protocol";
+import { resolveRelayConnection } from "@cwinmux/wsl";
 import { runCli } from "./cli.js";
 import type { ClientFactory, CliIO } from "./io.js";
 
@@ -15,8 +16,22 @@ const io: CliIO = {
   platform: process.platform,
 };
 
-const clientFactory: ClientFactory = async (socketRef, options) =>
-  ControlClient.connect(socketRef, options);
+/**
+ * Connect, transparently following a WSL RELAY FILE. When CMUX_SOCKET_PATH
+ * points at a regular file that parses as relay JSON (the case inside a WSL
+ * distro, where the app exports the /mnt/c relay path), resolve it to the
+ * loopback-TCP endpoint + password from the sibling relay.pw and connect there.
+ * The SAME binary therefore works on Windows (named pipe / unix) and inside WSL
+ * (relay → TCP). Any other socket ref connects unchanged.
+ */
+const clientFactory: ClientFactory = async (socketRef, options) => {
+  const relay = resolveRelayConnection(socketRef);
+  if (relay !== null) {
+    const password = relay.password ?? options.password;
+    return ControlClient.connect(relay.socketRef, password !== undefined ? { password } : {});
+  }
+  return ControlClient.connect(socketRef, options);
+};
 
 runCli(process.argv.slice(2), io, clientFactory)
   .then((code) => {
