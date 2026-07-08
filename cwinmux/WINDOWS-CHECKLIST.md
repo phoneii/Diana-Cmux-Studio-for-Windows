@@ -53,4 +53,12 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] `cwinmux notify --title T --body B` from inside WSL → Windows toast attributed to that pane; click focuses it
 - [ ] Security: relay binds 127.0.0.1 only; wrong password rejected; relay.pw not readable by other users
 
+## M5 — agent integration (Claude Code, Codex, Pi)
+
+- [ ] In WSL (where your agents live): `cwinmux hooks setup --agent claude` edits the WSL-side ~/.claude/settings.json; run a real Claude Code session → on Stop, a "finished" notification + ring; on a permission prompt, sidebar shows "Claude Code needs input" + ring; toast when window unfocused
+- [ ] `cwinmux hooks status` reports installed; `uninstall` removes cleanly (your other hook entries untouched)
+- [ ] Palette → "Resume agent session…" lists your recent real Claude sessions for the workspace directory; Enter resumes it in a new workspace
+- [ ] KNOWN GAP (native-Windows agents only): the hook bridge invokes `node` — if you run agents in native Windows shells without Node installed, hooks won't fire (WSL unaffected). Fix queued (Electron-as-node). Report if this hits you.
+- [ ] No doubled notifications: an agent with hooks installed shouldn't also produce raw OSC duplicates
+
 Findings → report in chat; fixes land without blocking later milestones.
