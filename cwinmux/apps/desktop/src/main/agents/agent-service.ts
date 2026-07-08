@@ -102,6 +102,12 @@ export class AgentService {
   private readonly activity = new ActivityMonitor();
   private pushTimer: NodeJS.Timeout | null = null;
   private sessionsCache: { key: string; at: number; entries: AgentSessionEntry[] } | null = null;
+  private events: import("../events/event-service").EventService | null = null;
+
+  /** Wire the control event bus so agent status transitions publish events. */
+  setEventService(events: import("../events/event-service").EventService): void {
+    this.events = events;
+  }
 
   constructor(
     private readonly win: BrowserWindow,
@@ -429,6 +435,20 @@ export class AgentService {
     if (status === "awaiting-input" && rec.publishedStatus !== "awaiting-input") {
       const name = rec.hookAgentName ?? rec.runtimeAgentName ?? "Agent";
       this.notify(surfaceId, rec.workspaceId, `${name} needs input`, "Waiting for your response");
+    }
+    if (status !== rec.publishedStatus) {
+      this.events?.emit({
+        name: "agent.status.changed",
+        category: "agent",
+        source: rec.hookAgentId ?? rec.runtimeAgentId ?? "agent",
+        workspaceId: rec.workspaceId,
+        surfaceId,
+        payload: {
+          status,
+          previous_status: rec.publishedStatus,
+          agent_id: rec.hookAgentId ?? rec.runtimeAgentId ?? null,
+        },
+      });
     }
     rec.publishedStatus = status;
     this.schedulePush();

@@ -11,6 +11,7 @@ import { installShellCatalog } from "./store/shellCatalogStore";
 import { installAgentState } from "./store/agentStore";
 import { installSessionAutosave } from "./session-restore";
 import { installPanelCompositor } from "./panel-compositor";
+import { installConfig } from "./store/configStore";
 import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
 import "./test-hook";
@@ -33,6 +34,11 @@ export function App() {
   const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
   const setSidebarWidth = useWorkspaceStore((s) => s.setSidebarWidth);
   const setSurfaceTitle = useWorkspaceStore((s) => s.setSurfaceTitle);
+
+  // M7: config mirror — pane border CSS vars + rebuild the keyboard resolver
+  // from cmux.json shortcuts on every reload. Installed before keybindings so
+  // the first resolver rebuild sees the user's bindings.
+  useEffect(() => installConfig(), []);
 
   // Single keyboard dispatch layer for non-terminal focus (terminals route
   // through the same matchChord/dispatch from their custom key handler).

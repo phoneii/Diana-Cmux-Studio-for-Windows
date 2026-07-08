@@ -12,10 +12,18 @@ export interface CliIO {
   readonly platform?: NodeJS.Platform;
 }
 
+/** A live event-stream handle (matches the control client's shape). */
+export interface CliEventStream {
+  stop(): void;
+  readonly done: Promise<void>;
+}
+
 /** The subset of the control-protocol client the CLI needs. */
 export interface CliClient {
   request(method: string, params?: JsonObject): Promise<JsonObject>;
   sendV1(command: string): Promise<string>;
+  /** Subscribe to the `events.stream` NDJSON stream (used by `cwinmux events`). */
+  streamEvents?(params: JsonObject, onFrame: (frame: JsonObject) => void): CliEventStream;
   close(): void;
 }
 

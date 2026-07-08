@@ -12,6 +12,7 @@ import {
   resolveSocketPassword,
   resolveSocketRefFromEnv,
   type JsonObject,
+  type JsonValue,
 } from "@cwinmux/control-protocol";
 import {
   parseFlag,
@@ -166,6 +167,10 @@ const VERB_TABLE: Record<string, Verb> = {
   browser: runBrowser,
   markdown: runMarkdown,
   diff: runDiff,
+  config: runConfig,
+  settings: runSettings,
+  events: runEvents,
+  "reload-config": runReloadConfig,
 };
 
 async function dispatch(command: string, args: string[], context: CommandContext): Promise<void> {
@@ -703,6 +708,158 @@ async function runMarkdown(args: string[], context: CommandContext): Promise<voi
     return;
   }
   context.io.stdout(textHandle(payload, context.idFormat, "surface"));
+}
+
+/**
+ * `cwinmux config <get|set|remove|reload|path> [<path>] [<value>]` (M7).
+ *
+ * cwinmux extends upstream's `config get/set` (macOS scopes it to two ghostty
+ * font keys) to a generic cmux.json path get/set that round-trips through the
+ * app's ConfigService (the comment-preserving JSONC editor + live reload).
+ */
+async function runConfig(args: string[], context: CommandContext): Promise<void> {
+  const sub = args[0];
+  const rest = args.slice(1);
+  switch (sub) {
+    case "get": {
+      const path = rest.find((t) => !t.startsWith("--"));
+      const params: JsonObject = {};
+      if (path !== undefined) params["path"] = path;
+      const payload = await context.client.request("config.get", params);
+      if (context.json) {
+        context.io.stdout(jsonString(payload));
+        return;
+      }
+      if (path === undefined) {
+        context.io.stdout(jsonString(payload["config"] ?? {}));
+        return;
+      }
+      const value = payload["value"];
+      context.io.stdout(typeof value === "string" ? value : jsonString(value ?? null));
+      return;
+    }
+    case "set": {
+      const positional = rest.filter((t) => !t.startsWith("--"));
+      const path = positional[0];
+      const rawValue = positional.slice(1).join(" ");
+      if (path === undefined || rawValue.length === 0) {
+        throw new CLIError("Usage: cwinmux config set <path> <value>");
+      }
+      const payload = await context.client.request("config.set", {
+        path,
+        value: coerceConfigValue(rawValue),
+      });
+      if (context.json) {
+        context.io.stdout(jsonString(payload));
+        return;
+      }
+      context.io.stdout("OK");
+      return;
+    }
+    case "remove":
+    case "unset": {
+      const path = rest.find((t) => !t.startsWith("--"));
+      if (path === undefined) throw new CLIError("Usage: cwinmux config remove <path>");
+      await context.client.request("config.remove", { path });
+      context.io.stdout("OK");
+      return;
+    }
+    case "reload": {
+      const payload = await context.client.request("config.reload");
+      if (context.json) {
+        context.io.stdout(jsonString(payload));
+        return;
+      }
+      context.io.stdout("OK");
+      return;
+    }
+    case "path":
+    case "paths": {
+      const payload = await context.client.request("config.get");
+      const p = typeof payload["config_path"] === "string" ? (payload["config_path"] as string) : "";
+      context.io.stdout(context.json ? jsonString({ config_path: p }) : p);
+      return;
+    }
+    default:
+      throw new CLIError(
+        "Usage: cwinmux config <get <path> | set <path> <value> | remove <path> | reload | path>",
+      );
+  }
+}
+
+/** Coerce a CLI string value to JSON when it parses, else keep it as a string. */
+function coerceConfigValue(raw: string): JsonValue {
+  const trimmed = raw.trim();
+  if (trimmed === "true") return true;
+  if (trimmed === "false") return false;
+  if (trimmed === "null") return null;
+  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  if (trimmed.startsWith("[") || trimmed.startsWith("{") || trimmed.startsWith('"')) {
+    try {
+      return JSON.parse(trimmed) as JsonValue;
+    } catch {
+      /* fall through to string */
+    }
+  }
+  return raw;
+}
+
+/** `cwinmux reload-config` — compatibility alias for `config reload`. */
+async function runReloadConfig(_args: string[], context: CommandContext): Promise<void> {
+  await context.client.request("config.reload");
+  context.io.stdout("OK");
+}
+
+/** `cwinmux settings [open] [<section>]` (M7) — open/focus the Settings window. */
+async function runSettings(args: string[], context: CommandContext): Promise<void> {
+  const tokens = args.filter((t) => !t.startsWith("--"));
+  let section = tokens[0];
+  if (section === "open") section = tokens[1];
+  const params: JsonObject = {};
+  if (section !== undefined) params["section"] = section;
+  await context.client.request("settings.open", params);
+  context.io.stdout("OK");
+}
+
+/**
+ * `cwinmux events [--json]` (M7) — stream the reconnectable cmux event bus as
+ * newline-delimited JSON until Ctrl+C, per docs/events.md. Filters: `--after`,
+ * `--category` (repeatable), `--name` (repeatable). `--limit <n>` exits after n
+ * event frames; `--no-ack` / `--no-heartbeat` hide those frames.
+ */
+async function runEvents(args: string[], context: CommandContext): Promise<void> {
+  if (context.client.streamEvents === undefined) {
+    throw new CLIError("events streaming is unavailable on this client");
+  }
+  const { value: after, rest: r0 } = parseOption(args, "--after");
+  const { value: afterSeq, rest: r1 } = parseOption(r0, "--after-seq");
+  const { values: categories, rest: r2 } = parseRepeatedOption(r1, "--category");
+  const { values: names, rest: r3 } = parseRepeatedOption(r2, "--name");
+  const { value: limitRaw, rest: r4 } = parseOption(r3, "--limit");
+  const { present: noAck } = parseFlag(r4, "--no-ack");
+  const { present: noHeartbeat } = parseFlag(r4, "--no-heartbeat");
+
+  const params: JsonObject = {};
+  const afterVal = after ?? afterSeq;
+  if (afterVal !== undefined && /^\d+$/.test(afterVal)) params["after_seq"] = Number(afterVal);
+  if (categories.length > 0) params["categories"] = categories;
+  if (names.length > 0) params["names"] = names;
+  if (noHeartbeat) params["include_heartbeats"] = false;
+  const limit = limitRaw !== undefined && /^\d+$/.test(limitRaw) ? Number(limitRaw) : undefined;
+
+  let eventCount = 0;
+  let stream: { stop(): void; readonly done: Promise<void> } | undefined;
+  stream = context.client.streamEvents(params, (frame) => {
+    const type = frame["type"];
+    if (type === "ack" && noAck) return;
+    if (type === "heartbeat" && noHeartbeat) return;
+    context.io.stdout(jsonString(frame));
+    if (type === "event") {
+      eventCount += 1;
+      if (limit !== undefined && eventCount >= limit) stream?.stop();
+    }
+  });
+  await stream.done;
 }
 
 /** `cwinmux diff [--cwd <dir>]` (M6) — open a diff viewer pane for a repo's `git diff`. */

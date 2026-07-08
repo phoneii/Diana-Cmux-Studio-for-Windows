@@ -13,6 +13,11 @@ import {
   type ControlBridgeRequest,
   type ControlBridgeResponse,
   type CwinmuxApi,
+  type ConfigStatePayload,
+  type ConfigWriteResult,
+  type JsonValue,
+  type LifecycleEventInput,
+  type ThemeCatalogEntry,
   type PanelSyncItem,
   type MetadataSnapshot,
   type MetadataUpdate,
@@ -131,6 +136,22 @@ const api: CwinmuxApi = {
   getBrowserState: (surfaceId: SurfaceId): Promise<BrowserSurfaceState | null> =>
     ipcRenderer.invoke(Channels.browserGet, surfaceId),
   pickMarkdownFile: (): Promise<string | null> => ipcRenderer.invoke(Channels.markdownPick),
+
+  // M7: config system.
+  getConfig: (): Promise<ConfigStatePayload> => ipcRenderer.invoke(Channels.configGet),
+  onConfig: (cb: (payload: ConfigStatePayload) => void) => on(Channels.configChanged, cb),
+  setConfig: (path: string[], value: JsonValue): Promise<ConfigWriteResult> =>
+    ipcRenderer.invoke(Channels.configSet, path, value),
+  removeConfig: (path: string[]): Promise<ConfigWriteResult> =>
+    ipcRenderer.invoke(Channels.configRemove, path),
+  listThemes: (): Promise<ThemeCatalogEntry[]> => ipcRenderer.invoke(Channels.configListThemes),
+  openSettings: (section?: string): void => {
+    ipcRenderer.send(Channels.settingsOpen, section ?? null);
+  },
+  onSettingsSection: (cb: (section: string | null) => void) => on(Channels.settingsSection, cb),
+  emitEvent: (event: LifecycleEventInput): void => {
+    ipcRenderer.send(Channels.eventsEmit, event);
+  },
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

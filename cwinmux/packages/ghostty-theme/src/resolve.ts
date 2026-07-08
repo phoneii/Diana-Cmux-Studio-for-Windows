@@ -32,6 +32,15 @@ export interface ResolveOptions {
   themeDir?: string;
   /** Whether the OS reports a dark color scheme. */
   systemDark: boolean;
+  /**
+   * Explicit theme name from cmux.json `app.theme`. When set (and resolvable in
+   * `themeDir`) it takes precedence over the ghostty config `theme` directive.
+   */
+  themeName?: string;
+  /** cmux.json `terminal.fontFamily` override (highest precedence). */
+  fontFamilyOverride?: string | null;
+  /** cmux.json `terminal.fontSize` override (highest precedence). */
+  fontSizeOverride?: number | null;
 }
 
 /** Fill any empty palette slots from a base palette (then hard defaults). */
@@ -82,15 +91,20 @@ export function resolveAppearance(options: ResolveOptions): Appearance {
     }
   }
 
-  // 2. Named theme from config, resolved for the active scheme.
+  // 2. Named theme: cmux.json app.theme override wins over the ghostty config
+  //    `theme` directive; both resolve for the active scheme against themeDir.
   let named: Theme | null = null;
-  if (config?.theme && themeDir) {
-    const themeName = resolveThemeName(config.theme, systemDark);
-    if (themeName) {
-      try {
-        named = loadThemeByName(themeDir, themeName);
-      } catch {
-        named = null;
+  if (themeDir) {
+    const override = options.themeName?.trim();
+    const rawName = override && override.length > 0 ? override : config?.theme;
+    if (rawName) {
+      const themeName = resolveThemeName(rawName, systemDark);
+      if (themeName) {
+        try {
+          named = loadThemeByName(themeDir, themeName);
+        } catch {
+          named = null;
+        }
       }
     }
   }
@@ -139,8 +153,14 @@ export function resolveAppearance(options: ResolveOptions): Appearance {
     selectionBackground,
     selectionForeground,
     palette: mergePalette(palette, palette),
-    fontFamily: config?.fontFamily ?? CWINMUX_DEFAULT_FONT_FAMILY,
-    fontSize: config?.fontSize ?? CWINMUX_DEFAULT_FONT_SIZE,
+    fontFamily:
+      options.fontFamilyOverride && options.fontFamilyOverride.trim() !== ""
+        ? options.fontFamilyOverride
+        : config?.fontFamily ?? CWINMUX_DEFAULT_FONT_FAMILY,
+    fontSize:
+      typeof options.fontSizeOverride === "number" && options.fontSizeOverride > 0
+        ? options.fontSizeOverride
+        : config?.fontSize ?? CWINMUX_DEFAULT_FONT_SIZE,
     backgroundOpacity: config?.backgroundOpacity ?? 1,
   };
   if (cursorText) {

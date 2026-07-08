@@ -28,6 +28,7 @@ import {
   surfaceCount,
 } from "./tree";
 import type { SessionSnapshot } from "../../shared/ipc";
+import { emitLifecycle } from "../events-emitter";
 
 /**
  * M6: a surface is no longer terminal-only. Terminal surfaces run a PTY;
@@ -271,6 +272,12 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         w.id === wsId ? { ...w, tree, focusedSurfaceId: newSurfaceId } : w,
       ),
     });
+    emitLifecycle("surface.created", "surface", {
+      workspaceId: wsId,
+      surfaceId: newSurfaceId,
+      payload: { kind: opts?.kind ?? "terminal" },
+    });
+    emitLifecycle("surface.focused", "surface", { workspaceId: wsId, surfaceId: newSurfaceId });
     return newSurfaceId;
   }
 
@@ -297,6 +304,18 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         wsSeq: made.wsSeq,
         surfaceSeq: made.surfaceSeq,
         nodeSeq: made.nodeSeq,
+      });
+      emitLifecycle("workspace.created", "workspace", {
+        workspaceId: made.workspace.id,
+        payload: {
+          index: state.workspaces.length,
+          kind: opts?.kind ?? "terminal",
+          workspace_count: state.workspaces.length + 1,
+        },
+      });
+      emitLifecycle("workspace.selected", "workspace", {
+        workspaceId: made.workspace.id,
+        payload: { previous_workspace_id: state.activeWorkspaceId },
       });
     },
 
@@ -334,17 +353,39 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         if (neighbor) active = neighbor.id;
       }
       set({ workspaces: remaining, activeWorkspaceId: active, surfaces });
+      emitLifecycle("workspace.closed", "workspace", {
+        workspaceId,
+        payload: { workspace_count: remaining.length },
+      });
+      if (active !== state.activeWorkspaceId) {
+        emitLifecycle("workspace.selected", "workspace", {
+          workspaceId: active,
+          payload: { previous_workspace_id: state.activeWorkspaceId },
+        });
+      }
     },
 
     selectWorkspace: (workspaceId) => {
-      if (get().workspaces.some((w) => w.id === workspaceId)) {
+      const prev = get().activeWorkspaceId;
+      if (prev !== workspaceId && get().workspaces.some((w) => w.id === workspaceId)) {
         set({ activeWorkspaceId: workspaceId });
+        emitLifecycle("workspace.selected", "workspace", {
+          workspaceId,
+          payload: { previous_workspace_id: prev },
+        });
       }
     },
 
     selectWorkspaceByIndex: (index) => {
+      const prev = get().activeWorkspaceId;
       const ws = get().workspaces[index];
-      if (ws) set({ activeWorkspaceId: ws.id });
+      if (ws && ws.id !== prev) {
+        set({ activeWorkspaceId: ws.id });
+        emitLifecycle("workspace.selected", "workspace", {
+          workspaceId: ws.id,
+          payload: { previous_workspace_id: prev, index },
+        });
+      }
     },
 
     reorderWorkspace: (fromIndex, toIndex) => {
@@ -398,14 +439,18 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
             : w,
         ),
       });
+      emitLifecycle("surface.closed", "surface", { workspaceId: ws.id, surfaceId });
     },
 
     focusSurface: (workspaceId, surfaceId) => {
+      const ws = get().workspaces.find((w) => w.id === workspaceId);
+      if (ws && ws.focusedSurfaceId === surfaceId) return;
       set({
         workspaces: get().workspaces.map((w) =>
           w.id === workspaceId ? { ...w, focusedSurfaceId: surfaceId } : w,
         ),
       });
+      emitLifecycle("surface.focused", "surface", { workspaceId, surfaceId });
     },
 
     setRatio: (workspaceId, nodeId, ratio) => {

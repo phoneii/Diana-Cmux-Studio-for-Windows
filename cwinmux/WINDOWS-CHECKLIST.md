@@ -70,4 +70,18 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] Session restore brings browser panes back at their URL
 - [ ] (Optional) set CWINMUX_CDP_PROXY=1 → Claude's chrome-devtools-mcp can list/drive the browser pane at 127.0.0.1:9222
 
+## M7 — settings, config, events, tray/hotkey/menus
+
+- [ ] Config lives at `%USERPROFILE%\.config\cmux\cmux.json`; hand-edit it (add a `//` comment + a `"paneBorderColor": "#6B7280"`), save → the app live-reloads (pane dividers recolor) within ~150ms, and your comment survives a later in-app edit
+- [ ] Settings window: Ctrl+, opens it as a SEPARATE window (also via palette "Settings…" and `cwinmux settings open`); left nav has General/Terminal/Notifications/Keyboard Shortcuts/WSL/About; dark themed
+- [ ] Theme picker (General): swatches show light/dark preview; picking one recolors the terminal live and writes `app.theme` to cmux.json; "Use default" clears it
+- [ ] Keyboard Shortcuts: click a chord, press a new combo → it rebinds live and the entry appears in cmux.json in cmux syntax; a conflicting binding shows the red conflict badge; Reset restores the default
+- [ ] Custom shortcut round-trip: set `shortcuts.bindings.newTab` to `ctrl+alt+t` (file or Settings) → Ctrl+N no longer makes a workspace, Ctrl+Alt+T does
+- [ ] `cwinmux config get paneBorderColor` / `cwinmux config set app.theme <name>` / `cwinmux config reload` work over the named pipe
+- [ ] `cwinmux events` streams NDJSON; make a workspace/split/notification and watch the matching event frames; Ctrl+C exits; `--category`, `--limit`, `--no-heartbeat` filter as documented
+- [ ] Tray: a cwinmux tray icon appears; its menu Show/Hide, New Workspace, Quit all work; enable **Settings → General → Keep running in the tray**, close the window → app stays resident in the tray, tray "Show" restores it
+- [ ] Global hotkey: Ctrl+Alt+. toggles the window show/hide even when another app is focused (rebindable via `showHideAllWindows`)
+- [ ] Native menu: Edit (copy/paste/select-all) and View (zoom/reload/fullscreen) roles work with their Windows accelerators
+- [ ] Notifications → "Suppress only the focused surface": toggle it and confirm a banner for a non-focused pane in the visible workspace stays vs. auto-clears accordingly
+
 Findings → report in chat; fixes land without blocking later milestones.

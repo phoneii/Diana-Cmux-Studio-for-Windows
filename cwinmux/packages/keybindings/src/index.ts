@@ -55,3 +55,10 @@ export {
 } from "./windows-defaults.js";
 
 export { renderKeybindingsDoc } from "./doc.js";
+
+export type {
+  BindingConflict,
+  ResolvedBindingSet,
+  ShortcutCatalogEntry,
+} from "./resolve.js";
+export { resolveBindings, defaultChordFor, shortcutCatalog } from "./resolve.js";

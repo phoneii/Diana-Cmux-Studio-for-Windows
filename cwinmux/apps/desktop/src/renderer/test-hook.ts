@@ -15,8 +15,9 @@ import { usePaletteStore } from "./palette-store";
 import { useNotificationStore } from "./store/notificationStore";
 import { useMetadataStore } from "./store/metadataStore";
 import { useAgentStore } from "./store/agentStore";
+import { useConfigStore } from "./store/configStore";
 import { flushSessionNow } from "./session-restore";
-import type { AgentStateView, MetadataSnapshot, NotificationView } from "../shared/ipc";
+import type { AgentStateView, CwinmuxConfig, MetadataSnapshot, NotificationView } from "../shared/ipc";
 
 export interface LayoutSnapshot {
   activeWorkspaceId: string;
@@ -62,6 +63,8 @@ export interface CwinmuxTestApi {
   flushSession: () => void;
   /** M5: current agent-state view (per-surface + per-workspace status). */
   agentState: () => AgentStateView;
+  /** M7: the renderer's mirror of the resolved cmux.json config (live-reloaded). */
+  config: () => CwinmuxConfig;
 }
 
 const api: CwinmuxTestApi = {
@@ -103,6 +106,7 @@ const api: CwinmuxTestApi = {
   metadata: (workspaceId) => useMetadataStore.getState().byWorkspace[workspaceId] ?? null,
   flushSession: () => flushSessionNow(),
   agentState: () => useAgentStore.getState().view,
+  config: () => useConfigStore.getState().config,
 };
 
 function collect(node: TreeNode, out: string[]): void {

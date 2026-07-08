@@ -15,6 +15,7 @@
  */
 import {
   KeybindingResolver,
+  resolveBindings,
   windowsResolverBindings,
   type KeyEventLike,
   type MatchContext,
@@ -57,13 +58,47 @@ export const IMPLEMENTED_ACTIONS: ReadonlySet<string> = new Set([
   "showNotifications",
   "jumpToUnread",
   "markOldestUnreadAndJumpNext",
+  // M7: settings.
+  "openSettings",
 ]);
 
+/** Build a resolver from the given user overrides, filtered to implemented actions. */
+function buildResolver(userBindings: Record<string, unknown> = {}): KeybindingResolver {
+  const resolved = resolveBindings(userBindings);
+  if (resolved.conflicts.length > 0) {
+    console.warn(
+      `[cwinmux] ${resolved.conflicts.length} shortcut conflict(s):`,
+      resolved.conflicts.map((c) => `${c.chord} → ${c.actionIds.join(", ")}`).join("; "),
+    );
+  }
+  return new KeybindingResolver(
+    resolved.bindings.filter((binding) => IMPLEMENTED_ACTIONS.has(binding.actionId)),
+  );
+}
+
 // One resolver for the whole window; bindings restricted to implemented
-// actions so unimplemented chords keep their terminal meaning.
-const resolver = new KeybindingResolver(
+// actions so unimplemented chords keep their terminal meaning. Rebuilt on
+// every cmux.json reload via onConfigChanged (O(bindings)).
+let resolver = new KeybindingResolver(
   windowsResolverBindings().filter((binding) => IMPLEMENTED_ACTIONS.has(binding.actionId)),
 );
+
+let lastBindingsKey = "";
+
+/**
+ * Rebuild the resolver from user `shortcuts.bindings` on config reload. A no-op
+ * when the bindings are byte-identical to the last applied set (perf: no churn
+ * when an unrelated config section changed).
+ */
+export function onConfigChanged(
+  shortcutBindings: Record<string, unknown> = {},
+): void {
+  const key = JSON.stringify(shortcutBindings);
+  if (key === lastBindingsKey) return;
+  lastBindingsKey = key;
+  resolver = buildResolver(shortcutBindings);
+  resolver.reset();
+}
 
 function matchContext(): MatchContext {
   return { commandPaletteVisible: usePaletteStore.getState().open };
@@ -201,6 +236,11 @@ export function executeAction(actionId: string, digit?: number): boolean {
       getPane(ws.focusedSurfaceId)?.setFindBarOpen(false);
       return true;
     }
+
+    case "openSettings":
+      // cmux Cmd+, / Windows Ctrl+, — open the Settings window.
+      window.cwinmux.openSettings();
+      return true;
 
     case "showNotifications":
       // cmux Cmd+I / Windows Ctrl+I — toggle the notification panel.

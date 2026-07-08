@@ -3,6 +3,10 @@
  * starts the cmux-compatible control server (M2p2), materializes the CLI
  * shims, and loads the renderer (Vite dev server when VITE_DEV_SERVER_URL is
  * set, otherwise the built bundle).
+ *
+ * M7 adds: the ConfigService (owner of cmux.json with live reload), the control
+ * event bus (events.stream), the Settings window, and the platform integration
+ * (tray, global show/hide hotkey, native app menu).
  */
 import { app, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
@@ -21,7 +25,15 @@ import { WslService } from "./wsl/wsl-service";
 import { AgentService } from "./agents/agent-service";
 import { PanelService } from "./panels/panel-service";
 import { CDPProxy } from "./panels/cdp-proxy";
+import { ConfigService } from "./config/config-service";
+import { EventService } from "./events/event-service";
+import { SettingsWindow } from "./settings-window";
+import { TrayManager } from "./platform/tray";
+import { GlobalHotkey } from "./platform/global-hotkey";
+import { installAppMenu } from "./platform/app-menu";
+import { findThemeDir } from "./theme";
 import { Channels } from "../shared/ipc";
+import type { CwinmuxConfig } from "@cwinmux/config";
 
 // Single window for M0; multi-window arrives in M8.
 let mainWindow: BrowserWindow | null = null;
@@ -33,6 +45,13 @@ let wsl: WslService | null = null;
 let agents: AgentService | null = null;
 let panels: PanelService | null = null;
 let cdpProxy: CDPProxy | null = null;
+let config: ConfigService | null = null;
+let events: EventService | null = null;
+let settings: SettingsWindow | null = null;
+let tray: TrayManager | null = null;
+let globalHotkey: GlobalHotkey | null = null;
+/** Set once the user explicitly quits, so close-to-tray does not intercept. */
+let quitting = false;
 
 /**
  * Where the WSL relay files live (relay.json + relay.pw). Contract:
@@ -53,45 +72,81 @@ function resolveRelayDir(): string {
 // in the Action Center (not "electron.app.*"). Must run before any toast.
 app.setAppUserModelId("com.cwinmux.app");
 
+/** Show the window if hidden, otherwise hide it (tray / global-hotkey toggle). */
+function toggleWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isVisible() && !mainWindow.isMinimized()) {
+    mainWindow.hide();
+  } else {
+    mainWindow.show();
+    mainWindow.focus();
+  }
+  tray?.refresh();
+}
+
+/** New workspace through the single store mutation path (also fires events). */
+function newWorkspaceFromPlatform(): void {
+  void controlPlane?.bridge.call("workspace.create", {}).catch(() => {});
+}
+
+function openSettings(section?: string): void {
+  settings?.open(section ?? null);
+}
+
+function doQuit(): void {
+  quitting = true;
+  app.quit();
+}
+
+/** Re-apply the resolved config to the live subsystems (theme/notif/hotkey). */
+function applyConfigSideEffects(cfg: CwinmuxConfig, themeApply: (o: {
+  theme?: string | null;
+  fontFamily?: string | null;
+  fontSize?: number | null;
+}) => void): void {
+  themeApply({
+    theme: cfg.app.theme,
+    fontFamily: cfg.terminal.fontFamily,
+    fontSize: cfg.terminal.fontSize,
+  });
+  notifications?.applyConfig(cfg.notifications.suppressOnlyFocusedSurface);
+  globalHotkey?.apply(cfg.shortcutBindings);
+  tray?.refresh();
+}
+
 async function start(): Promise<void> {
-  // M1: materialize the OSC 133 shell-integration scripts once per app run
-  // (userData/shell-integration, versioned; no-op when already current).
+  // M1: materialize the OSC 133 shell-integration scripts once per app run.
   initShellIntegration();
 
   // M2p2: bundled CLI shims (userData/cli-bin) + control-plane env config.
-  // Resolved BEFORE terminal IPC registers so every spawn gets the env.
   const shims = ensureCliShims();
   const socketRef = resolveServerSocketRef();
   const password = resolveSocketPassword(process.env);
 
+  // M7: the control event bus (owned before the server binds so the renderer's
+  // lifecycle-emit IPC is answerable from the first paint).
+  events = new EventService();
+
   mainWindow = createMainWindow();
 
-  // M3a: notification state machine. Created before the terminal IPC so OSC
-  // notifications and surface bindings route into it from the first spawn.
+  // M3a: notification state machine. Feeds the event bus (notification.*).
   notifications = new NotificationService(mainWindow);
+  notifications.setEventService(events);
 
-  // M3b: sidebar metadata (git/PR/ports/cwd) — one hub for the app, subscribed
-  // per workspace, fed by the PTY output tap in the terminal IPC.
+  // M3b: sidebar metadata (git/PR/ports/cwd).
   metadata = new MetadataService(mainWindow);
   ipcMain.handle(Channels.metadataGet, () => metadata?.all() ?? {});
 
-  // M3b: session persistence + restore. Constructed BEFORE the renderer loads
-  // so `session:get-restore` is answerable the moment the renderer boots.
+  // M3b: session persistence + restore.
   session = new SessionManager(metadata);
 
-  // M4: WSL2 — distro enumeration (cached), shell catalog, wsl.* control
-  // methods. Registers its renderer IPC before the renderer boots so the
-  // shell picker can populate on first paint.
+  // M4: WSL2 — distro enumeration, shell catalog, wsl.* methods.
   wsl = new WslService();
   wsl.registerIpc();
 
-  // M5: agent framework — per-surface detector + shared activity monitor fed
-  // from the PTY tap, hook intake + install verbs (registered on the control
-  // server below), and the resume-session index. Created before terminal IPC
-  // so the detector taps from the first spawn.
-  // defaultBridgeInstallPath appends `hooks/cwinmux-bridge.mjs` under this dir
-  // (win) — pass the raw userData root, not a hooks subdir, to avoid doubling.
+  // M5: agent framework. Feeds the event bus (agent.status.changed).
   agents = new AgentService(mainWindow, notifications, app.getPath("userData"));
+  agents.setEventService(events);
 
   const registered = await registerTerminalIpc(
     mainWindow,
@@ -99,8 +154,6 @@ async function start(): Promise<void> {
       shimsDir: shims.shimsDir,
       socketRef,
       password,
-      // Resolves lazily: the control server (which writes relay.json) starts
-      // after terminal IPC registers, but always before the first spawn.
       getRelayPath: () => controlPlane?.relayPath ?? null,
     },
     notifications,
@@ -108,18 +161,29 @@ async function start(): Promise<void> {
     agents,
   );
 
-  // M6: composited WebContentsView panels (browser + reused markdown/diff
-  // viewers). Created after terminal IPC so it can read the resolved theme;
-  // its renderer IPC registers before the renderer boots so a restored panel
-  // surface composites on first paint.
+  // M7: config system. Owns cmux.json; live-reloads theme/notifications/
+  // shortcuts/pane-borders. Created after the terminal IPC so registered.theme
+  // exists to receive theme overrides.
+  const themeDir = findThemeDir();
+  config = new ConfigService(mainWindow, themeDir !== undefined ? { themeDir } : {});
+  const themeApply = (o: { theme?: string | null; fontFamily?: string | null; fontSize?: number | null }) =>
+    registered.theme.applyConfig(o);
+
+  // M7: Settings window (lazy). Register each created window with ConfigService
+  // so config pushes reach it.
+  settings = new SettingsWindow((win) => config?.registerWindow(win));
+
+  // Live-reload → subsystem side effects (theme/notifications/hotkey/tray).
+  config.onChange((cfg) => applyConfigSideEffects(cfg, themeApply));
+
+  // M6: composited WebContentsView panels.
   panels = new PanelService(mainWindow, {
     resourcesPath: process.resourcesPath,
     getTheme: () => registered.theme.current(),
   });
   panels.registerIpc();
 
-  // M6: opt-in passive CDP proxy (default OFF) so chrome-devtools-mcp can drive
-  // the browser panes. Loopback-only + guarded (see cdp-proxy.ts security note).
+  // M6: opt-in passive CDP proxy (default OFF).
   if (process.env.CWINMUX_CDP_PROXY === "1") {
     cdpProxy = new CDPProxy({
       resolveTarget: () => panels?.currentBrowserWebContentsId() ?? null,
@@ -129,10 +193,7 @@ async function start(): Promise<void> {
     });
   }
 
-  // M2p2: control server (unix socket / named pipe), dispatching into the
-  // renderer store over the facade bridge. Starts before the renderer loads
-  // so the socket exists by the time the first shell can type `cwinmux`.
-  // M3a: also registers the notification.* methods + hands over the bridge.
+  // M2p2/M3a/M7: control server (shares the event bus + config methods).
   controlPlane = await startControlServer(
     mainWindow,
     registered.host,
@@ -141,14 +202,50 @@ async function start(): Promise<void> {
     wsl,
     agents,
     panels,
+    events,
+    config,
+    openSettings,
   );
+
+  // M7: settings-open IPC (palette action / Ctrl+, / native menu route here).
+  ipcMain.on(Channels.settingsOpen, (_e, section: string | null) => openSettings(section ?? undefined));
+
+  // M7: platform integration (tray + global hotkey + native menu). All guarded
+  // for headless/xvfb; the outcome is logged for the e2e test hook.
+  tray = new TrayManager(mainWindow, {
+    toggleWindow,
+    newWorkspace: newWorkspaceFromPlatform,
+    quit: doQuit,
+  });
+  tray.start();
+
+  globalHotkey = new GlobalHotkey(toggleWindow);
+  globalHotkey.apply(config.current().shortcutBindings);
+
+  installAppMenu(mainWindow, {
+    openSettings: () => openSettings(),
+    newWorkspace: newWorkspaceFromPlatform,
+    quit: doQuit,
+  });
+
+  // Close-to-tray: intercept the main window close when enabled.
+  mainWindow.on("close", (e) => {
+    if (quitting) return;
+    if (config?.current().app.closeToTray && tray?.isRegistered()) {
+      e.preventDefault();
+      mainWindow?.hide();
+      tray?.refresh();
+    }
+  });
+
+  // Apply the initial config once (after all subsystems + hotkey exist).
+  applyConfigSideEffects(config.current(), themeApply);
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
     await mainWindow.loadURL(devUrl);
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
-    // Built renderer sits next to the main bundle: dist/renderer/index.html.
     await mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
   }
 }
@@ -159,19 +256,23 @@ app.whenReady().then(start).catch((err) => {
 });
 
 app.on("before-quit", () => {
-  // M3b: flush the latest session snapshot synchronously and drop the crash
-  // marker so the next launch is not treated as unclean. The renderer has
-  // already pushed its latest full snapshot (with scrollback) on the save
-  // cadence + on pagehide, so flushSync here just persists what's pending.
+  quitting = true;
+  // M3b: flush the latest session snapshot + drop the crash marker.
   session?.markCleanShutdown();
 });
 
 app.on("will-quit", () => {
-  // Best-effort, SYNCHRONOUS cleanup only: deferring quit with
-  // preventDefault + async close + re-quit() stalls Electron's shutdown
-  // (the re-issued quit never completes — observed under the e2e harness).
-  // The unix socket file is unlinked synchronously here; a crash leftover is
-  // handled anyway by the stale-socket unlink on next bind.
+  // Best-effort SYNCHRONOUS cleanup only.
+  globalHotkey?.dispose();
+  globalHotkey = null;
+  tray?.dispose();
+  tray = null;
+  settings?.dispose();
+  settings = null;
+  config?.dispose();
+  config = null;
+  events?.dispose();
+  events = null;
   session?.dispose();
   session = null;
   metadata?.dispose();
@@ -201,6 +302,8 @@ app.on("will-quit", () => {
 });
 
 app.on("window-all-closed", () => {
+  // M7: close-to-tray keeps the app resident (tray owns show/hide + quit).
+  if (config?.current().app.closeToTray && tray?.isRegistered() && !quitting) return;
   if (process.platform !== "darwin") app.quit();
 });
 

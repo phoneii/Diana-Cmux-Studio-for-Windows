@@ -439,7 +439,8 @@ body.resizing-sidebar .sidebar-resizer {
 
 .split-divider {
   flex: 0 0 auto;
-  background: var(--divider);
+  /* M7: cmux.json `paneBorderColor` overrides the divider color when set. */
+  background: var(--cmux-pane-border, var(--divider));
   z-index: 5;
 }
 .split-divider.horizontal {
@@ -468,7 +469,8 @@ body.resizing-sidebar .sidebar-resizer {
 /* Focused pane: thin accent ring (cmux active-pane border). Unfocused panes
    are subtly dimmed when more than one pane is visible. */
 .terminal-pane.focused {
-  border-color: color-mix(in srgb, var(--cmux-accent) 85%, transparent);
+  /* M7: cmux.json `activePaneBorderColor` overrides the focused-pane ring. */
+  border-color: var(--cmux-active-pane-border, color-mix(in srgb, var(--cmux-accent) 85%, transparent));
 }
 
 /* ---------- M6: composited panels (browser / markdown / diff) ---------- */
@@ -487,7 +489,7 @@ body.resizing-sidebar .sidebar-resizer {
   border: 1.5px solid transparent;
 }
 .panel-pane.focused {
-  border-color: color-mix(in srgb, var(--cmux-accent) 85%, transparent);
+  border-color: var(--cmux-active-pane-border, color-mix(in srgb, var(--cmux-accent) 85%, transparent));
 }
 .panel-content {
   flex: 1 1 auto;

@@ -39,6 +39,9 @@ Commands:
   browser                    In-app browser: open | navigate | back | forward | reload | get-url | focus
   markdown                   Open a markdown viewer pane for a file
   diff                       Open a diff viewer pane for a repo's git diff
+  config                     Get/set cmux.json config by path, or reload
+  settings                   Open the Settings window (optional section)
+  events                     Stream reconnectable cmux events as NDJSON
   welcome                    Print the welcome screen
   help                       Print this help
   version                    Print version summary`;
@@ -91,6 +94,17 @@ export const USAGE: Record<string, string> = {
     "       cwinmux browser <back|forward|reload|focus|get-url> [--surface <id|ref>]",
   markdown: "Usage: cwinmux markdown <file>",
   diff: "Usage: cwinmux diff [--cwd <dir>]",
+  config:
+    "Usage: cwinmux config get <path> [--json]\n" +
+    "       cwinmux config set <path> <value>\n" +
+    "       cwinmux config remove <path>\n" +
+    "       cwinmux config reload\n" +
+    "       cwinmux config path",
+  settings: "Usage: cwinmux settings [open] [<section>]",
+  events:
+    "Usage: cwinmux events [--after <seq>] [--category <name> ...] [--name <event> ...]\n" +
+    "                      [--limit <n>] [--no-ack] [--no-heartbeat]",
+  "reload-config": "Usage: cwinmux reload-config",
   welcome: "Usage: cwinmux welcome",
   help: "Usage: cwinmux help",
   version: "Usage: cwinmux version",

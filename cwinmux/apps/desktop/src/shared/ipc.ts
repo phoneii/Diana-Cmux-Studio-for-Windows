@@ -13,14 +13,18 @@ import type {
   OscNotificationSource,
   PromptMark,
 } from "@cwinmux/osc";
-import type { Appearance, XtermTheme } from "@cwinmux/ghostty-theme";
+import type { Appearance, ThemeCatalogEntry, XtermTheme } from "@cwinmux/ghostty-theme";
 import type { JumpTarget, NotificationView } from "@cwinmux/notifications";
 import type { MetadataSnapshot } from "@cwinmux/metadata";
 import type { SessionSnapshot } from "@cwinmux/session-store";
+import type { CwinmuxConfig, JsonValue } from "@cwinmux/config";
+import type { BindingConflict } from "@cwinmux/keybindings";
 
 export type { SurfaceId, ShellKind };
 export type { OscTerminalEvent, OscNotificationSource, PromptMark };
-export type { Appearance, XtermTheme };
+export type { Appearance, XtermTheme, ThemeCatalogEntry };
+export type { CwinmuxConfig, JsonValue } from "@cwinmux/config";
+export type { BindingConflict } from "@cwinmux/keybindings";
 export type { JumpTarget, NotificationView } from "@cwinmux/notifications";
 export type {
   MetadataSnapshot,
@@ -99,7 +103,55 @@ export const Channels = {
   browserState: "browser:state",
   browserGet: "browser:get",
   markdownPick: "markdown:pick",
+  // M7: config system (ConfigService owns ~/.config/cmux/cmux.json).
+  //   configGet     — renderer pulls the current resolved config + path.
+  //   configChanged — main pushes the resolved config on every reload.
+  //   configSet     — renderer settings UI writes value by path (JSONC editor).
+  //   configRemove  — renderer settings UI removes a key by path.
+  //   configListThemes — settings theme picker pulls the ghostty catalog.
+  //   settingsOpen  — open/focus the Settings window (palette / Ctrl+, / CLI).
+  configGet: "config:get",
+  configChanged: "config:changed",
+  configSet: "config:set",
+  configRemove: "config:remove",
+  configListThemes: "config:list-themes",
+  settingsOpen: "settings:open",
+  /** main → settings window: navigate to a section (re-open with a target). */
+  settingsSection: "settings:section",
+  // M7: renderer → main event lifecycle emit (single model-lifecycle path so
+  // UI, keyboard, palette, and CLI/socket mutations all reach the event bus).
+  eventsEmit: "events:emit",
 } as const;
+
+// ---------------------------------------------------------------------------
+// M7: config system + settings + events
+// ---------------------------------------------------------------------------
+
+/** The resolved config + provenance the renderer mirrors. */
+export interface ConfigStatePayload {
+  /** Absolute path to the cmux.json the app owns. */
+  configPath: string;
+  /** Resolved config (defaults applied). */
+  config: CwinmuxConfig;
+  /** Effective shortcut conflicts detected in the current bindings. */
+  shortcutConflicts: BindingConflict[];
+}
+
+/** Result of a config write (set/remove) requested by the settings UI. */
+export interface ConfigWriteResult {
+  ok: boolean;
+  error?: string;
+}
+
+/** A renderer-emitted model-lifecycle event routed into the control event bus. */
+export interface LifecycleEventInput {
+  name: string;
+  category: string;
+  workspaceId?: string | null;
+  surfaceId?: string | null;
+  paneId?: string | null;
+  payload?: Record<string, JsonValue>;
+}
 
 // ---------------------------------------------------------------------------
 // M6: composited panels (WebContentsView, owned by main's PanelService)
@@ -497,6 +549,23 @@ export interface CwinmuxApi {
   getBrowserState(surfaceId: SurfaceId): Promise<BrowserSurfaceState | null>;
   /** Open a native file picker for the "Open Markdown File…" palette action. */
   pickMarkdownFile(): Promise<string | null>;
+  // M7: config system.
+  /** Current resolved config + path (late-mounting renderer / settings window). */
+  getConfig(): Promise<ConfigStatePayload>;
+  /** Subscribe to resolved-config pushes (fired on every reload). */
+  onConfig(cb: (payload: ConfigStatePayload) => void): () => void;
+  /** Write a value by config path through the JSONC editor (single mutation path). */
+  setConfig(path: string[], value: JsonValue): Promise<ConfigWriteResult>;
+  /** Remove a key by config path through the JSONC editor. */
+  removeConfig(path: string[]): Promise<ConfigWriteResult>;
+  /** The bundled ghostty theme catalog for the settings theme picker. */
+  listThemes(): Promise<ThemeCatalogEntry[]>;
+  /** Open (or focus) the Settings window at an optional section. */
+  openSettings(section?: string): void;
+  /** Settings window only: subscribe to section-navigation requests from main. */
+  onSettingsSection(cb: (section: string | null) => void): () => void;
+  // M7: emit a model-lifecycle event into the control event bus.
+  emitEvent(event: LifecycleEventInput): void;
 }
 
 declare global {

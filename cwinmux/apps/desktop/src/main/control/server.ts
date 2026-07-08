@@ -29,12 +29,15 @@ import { removeRelayFiles, writeRelayFiles } from "@cwinmux/wsl";
 import { randomBytes } from "node:crypto";
 import type { BrowserWindow } from "electron";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
+import { ok } from "@cwinmux/control-protocol";
 import { DesktopAppFacade } from "./app-facade";
 import { RendererBridge } from "./renderer-bridge";
 import type { NotificationService } from "../notifications/notification-service";
 import type { WslService } from "../wsl/wsl-service";
 import type { AgentService } from "../agents/agent-service";
 import type { PanelService } from "../panels/panel-service";
+import type { ConfigService } from "../config/config-service";
+import type { EventService } from "../events/event-service";
 import { registerBrowserMethods } from "../panels/browser-methods";
 
 export interface ControlPlane {
@@ -85,6 +88,12 @@ export async function startControlServer(
   agents?: AgentService,
   /** M6: registers `browser.*` (open/navigate/back/forward/reload/get-url/focus). */
   panels?: PanelService,
+  /** M7: shared event bus (from EventService) so events.stream sees real events. */
+  events?: EventService,
+  /** M7: registers `config.get`/`config.set`/`config.reload`. */
+  config?: ConfigService,
+  /** M7: `settings.open` — opens/focuses the Settings window. */
+  onOpenSettings?: (section?: string) => void,
 ): Promise<ControlPlane> {
   const socketRef = resolveServerSocketRef();
   // Local (unix/pipe) transports keep the upstream policy: filesystem trust
@@ -101,6 +110,8 @@ export async function startControlServer(
     password,
     // Only gate LOCAL transports when the user explicitly set a password.
     ...(envPassword !== undefined ? { requireAuthForLocalTransports: true } : {}),
+    // M7: share the EventService's bus so events.stream delivers real events.
+    ...(events !== undefined ? { eventBus: events.bus } : {}),
   });
   attachFacade(server, facade);
   // M3a: the notification.* methods are registered on the server via its
@@ -123,6 +134,17 @@ export async function startControlServer(
   // the PanelService (both already in this process).
   if (panels) {
     registerBrowserMethods(server, bridge, panels);
+  }
+  // M7: config.* (get/set/reload) + settings.open.
+  if (config) {
+    config.registerSocketMethods(server);
+  }
+  if (onOpenSettings) {
+    server.register("settings.open", (params) => {
+      const target = typeof params["section"] === "string" ? (params["section"] as string) : undefined;
+      onOpenSettings(target);
+      return ok({ opened: true, section: target ?? null });
+    });
   }
 
   let listener: TransportListener | null = null;

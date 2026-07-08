@@ -78,9 +78,20 @@ export function findThemeDir(): string | undefined {
 
 export type ThemeListener = (payload: ThemePayload) => void;
 
+/** cmux.json overrides that steer theme resolution (M7). */
+export interface ThemeConfigOverrides {
+  /** app.theme — a bundled theme name (overrides the ghostty config directive). */
+  theme?: string | null;
+  /** terminal.fontFamily override. */
+  fontFamily?: string | null;
+  /** terminal.fontSize override. */
+  fontSize?: number | null;
+}
+
 export class ThemeService {
   private payload: ThemePayload;
   private readonly themeDir: string | undefined;
+  private overrides: ThemeConfigOverrides = {};
 
   constructor(private readonly onChange: ThemeListener) {
     // CWINMUX_THEME=dark|light pins the scheme regardless of the OS setting
@@ -120,6 +131,27 @@ export class ThemeService {
     return this.payload;
   }
 
+  /**
+   * M7: apply cmux.json theme/font overrides and re-push if the appearance
+   * actually changed (diffed, so an unrelated config reload causes no churn).
+   */
+  applyConfig(overrides: ThemeConfigOverrides): void {
+    this.overrides = overrides;
+    const next = this.resolve();
+    if (
+      next.appearance.name === this.payload.appearance.name &&
+      next.appearance.background === this.payload.appearance.background &&
+      next.appearance.type === this.payload.appearance.type &&
+      next.appearance.fontFamily === this.payload.appearance.fontFamily &&
+      next.appearance.fontSize === this.payload.appearance.fontSize
+    ) {
+      return;
+    }
+    this.payload = next;
+    console.log(`[cwinmux] theme applied from config: ${next.appearance.name}`);
+    this.onChange(next);
+  }
+
   private resolve(): ThemePayload {
     const opts: Parameters<typeof resolveAppearance>[0] = {
       systemDark: nativeTheme.shouldUseDarkColors,
@@ -127,6 +159,11 @@ export class ThemeService {
     const configText = readGhosttyConfig();
     if (configText !== undefined) opts.configText = configText;
     if (this.themeDir !== undefined) opts.themeDir = this.themeDir;
+    if (this.overrides.theme != null && this.overrides.theme !== "") {
+      opts.themeName = this.overrides.theme;
+    }
+    if (this.overrides.fontFamily != null) opts.fontFamilyOverride = this.overrides.fontFamily;
+    if (this.overrides.fontSize != null) opts.fontSizeOverride = this.overrides.fontSize;
     const appearance = resolveAppearance(opts);
     return {
       appearance,

@@ -29,6 +29,7 @@ import { ok, err, type ControlServer } from "@cwinmux/control-protocol";
 import type { JsonObject } from "@cwinmux/control-protocol";
 import { Channels, type NotifAction, type NotifActionResult, type NotifFocusPush } from "../../shared/ipc";
 import type { RendererBridge } from "../control/renderer-bridge";
+import type { EventService } from "../events/event-service";
 
 const BROADCAST_COALESCE_MS = 16;
 
@@ -49,6 +50,7 @@ export class NotificationService {
   };
   private bridge: RendererBridge | null = null;
   private broadcastTimer: NodeJS.Timeout | null = null;
+  private events: EventService | null = null;
 
   constructor(private readonly win: BrowserWindow) {
     this.store = new NotificationStore();
@@ -74,6 +76,29 @@ export class NotificationService {
   /** Wire the control-bridge (for toast-click navigation) after it exists. */
   setBridge(bridge: RendererBridge): void {
     this.bridge = bridge;
+  }
+
+  /** Wire the event bus so store mutations publish notification.* events. */
+  setEventService(events: EventService): void {
+    this.events = events;
+  }
+
+  /** M7: apply the notifications section of cmux.json (live-reloadable). */
+  applyConfig(suppressOnlyFocusedSurface: boolean): void {
+    this.store.setConfig({ suppressOnlyFocusedSurface });
+    // Re-run the focus withdraw with the new policy so a flip takes effect now.
+    this.syncFocus();
+  }
+
+  private emitCreated(created: { id: string; workspaceId: string; surfaceId: string | null }): void {
+    this.events?.emit({
+      name: "notification.created",
+      category: "notification",
+      source: "notification.store",
+      workspaceId: created.workspaceId,
+      surfaceId: created.surfaceId,
+      payload: { notification_id: created.id },
+    });
   }
 
   // ── surface binding (called from the terminal IPC on spawn/exit) ─────────
@@ -105,6 +130,7 @@ export class NotificationService {
       source,
     });
     this.maybeToast(outcome.notification.id, outcome.shouldToast);
+    this.emitCreated({ id: outcome.notification.id, workspaceId, surfaceId });
   }
 
   /** Control-socket `cwinmux notify` (notification.create). */
@@ -135,6 +161,7 @@ export class NotificationService {
       source: "socket",
     });
     this.maybeToast(outcome.notification.id, outcome.shouldToast);
+    this.emitCreated({ id: outcome.notification.id, workspaceId, surfaceId });
     return {
       id: outcome.notification.id,
       workspaceId,
@@ -171,6 +198,7 @@ export class NotificationService {
       source: "agent-hook",
     });
     this.maybeToast(outcome.notification.id, outcome.shouldToast);
+    this.emitCreated({ id: outcome.notification.id, workspaceId, surfaceId });
     return { id: outcome.notification.id, workspaceId, surfaceId };
   }
 
