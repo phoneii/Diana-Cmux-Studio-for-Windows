@@ -1,7 +1,30 @@
 import { useCallback, useMemo, useRef } from "react";
 import { useWorkspaceStore, workspaceSurfaceCount, workspaceTitle } from "./store/workspaceStore";
 import { useNotificationStore } from "./store/notificationStore";
-import { SidebarRow, type SidebarRowActions, type SidebarRowVM } from "./SidebarRow";
+import { useMetadataStore } from "./store/metadataStore";
+import {
+  SidebarRow,
+  type SidebarRowActions,
+  type SidebarRowMeta,
+  type SidebarRowVM,
+} from "./SidebarRow";
+import type { MetadataSnapshot } from "../shared/ipc";
+
+/** Project a hub MetadataSnapshot into the sidebar row's value snapshot. */
+function toRowMeta(snap: MetadataSnapshot | undefined): SidebarRowMeta | null {
+  if (!snap) return null;
+  const git = snap.git ?? null;
+  const pr = snap.pr ?? null;
+  return {
+    branch: git ? git.branch : null,
+    detached: git ? git.detached : false,
+    dirty: git ? git.dirty : false,
+    ahead: git ? git.ahead : null,
+    behind: git ? git.behind : null,
+    pr: pr ? { number: pr.number, state: pr.state, checks: pr.checks } : null,
+    ports: snap.ports ?? [],
+  };
+}
 
 /**
  * Vertical workspace sidebar (cmux vertical tabs). Subscribes to the store
@@ -21,6 +44,8 @@ export function Sidebar() {
 
   // M3a: notification roll-up per workspace (unread badge + latest text).
   const summaries = useNotificationStore((s) => s.view.workspaceSummaries);
+  // M3b: per-workspace git/PR/ports metadata (mirror of main's hub).
+  const metadata = useMetadataStore((s) => s.byWorkspace);
 
   const dragFrom = useRef<number | null>(null);
   const dragTo = useRef<number | null>(null);
@@ -45,9 +70,10 @@ export function Sidebar() {
           active: ws.id === activeId,
           unreadCount: summary?.unread ?? 0,
           latestText,
+          meta: toRowMeta(metadata[ws.id]),
         };
       }),
-    [workspaces, surfaces, activeId, summaries],
+    [workspaces, surfaces, activeId, summaries, metadata],
   );
 
   const actions: SidebarRowActions = useMemo(

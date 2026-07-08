@@ -37,6 +37,29 @@ const FALLBACK_THEME = {
   cursor: "#d4d4d4",
 } as const;
 
+/** Dim divider between restored history and live output (M3b). */
+const RESTORE_DIVIDER = "\r\n\x1b[2m── session restored ──\x1b[0m\r\n";
+
+/**
+ * Per-surface restore payload, primed at boot (before render) from the session
+ * snapshot. Consumed once when the surface's terminal first opens: scrollback +
+ * divider are written into the fresh xterm BEFORE the PTY attaches, and the PTY
+ * respawns at the saved shell/cwd/distro (INTEGRATION.md restore flow).
+ */
+export interface RestoreSurface {
+  scrollback: string | null;
+  cwd: string | null;
+  shell: string;
+  distro?: string | null;
+}
+
+const restoreData = new Map<string, RestoreSurface>();
+
+/** Prime restore payloads keyed by surfaceId (call once, pre-render). */
+export function primeRestore(map: Record<string, RestoreSurface>): void {
+  for (const [id, data] of Object.entries(map)) restoreData.set(id, data);
+}
+
 export interface TerminalInstance {
   readonly surfaceId: string;
   readonly term: Terminal;
@@ -132,6 +155,14 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
           console.warn("[cwinmux] WebGL addon unavailable, using default renderer:", err);
         }
         inst.fit();
+        // M3b restore: write saved scrollback + the divider into the FRESH
+        // xterm BEFORE the PTY attaches, so restored history sits above the
+        // respawned shell's first prompt (INTEGRATION.md steps 2–3).
+        const restore = restoreData.get(surfaceId);
+        if (restore) {
+          if (restore.scrollback) term.write(restore.scrollback);
+          term.write(RESTORE_DIVIDER);
+        }
         spawn();
       } else {
         // Reparented (split restructure): re-measure in the new box.
@@ -179,8 +210,22 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
   );
 
   function spawn(): void {
+    // M3b restore: respawn at the saved shell/cwd/distro when this surface was
+    // restored (metadata cwd was overlaid at save time — more current than the
+    // original spawn dir). A fresh surface uses the platform default ("auto").
+    const restore = restoreData.get(surfaceId);
+    restoreData.delete(surfaceId); // consume once
+    const spec: Parameters<typeof window.cwinmux.spawn>[0] = {
+      shell: (restore?.shell as typeof spec.shell) ?? "auto",
+      surfaceId,
+      workspaceId,
+      cols: term.cols,
+      rows: term.rows,
+    };
+    if (restore?.cwd) spec.cwd = restore.cwd;
+    if (restore?.distro) spec.distro = restore.distro;
     void window.cwinmux
-      .spawn({ shell: "auto", surfaceId, workspaceId, cols: term.cols, rows: term.rows })
+      .spawn(spec)
       .then(({ pid, shell, cwd }) => {
         if (inst.disposed) {
           window.cwinmux.kill(surfaceId);

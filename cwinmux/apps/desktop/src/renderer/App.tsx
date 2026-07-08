@@ -6,6 +6,8 @@ import { CommandPalette } from "./CommandPalette";
 import { NotificationPanel } from "./NotificationPanel";
 import { useWorkspaceStore } from "./store/workspaceStore";
 import { installNotifications } from "./store/notificationStore";
+import { installMetadata } from "./store/metadataStore";
+import { installSessionAutosave } from "./session-restore";
 import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
 import "./test-hook";
@@ -36,6 +38,14 @@ export function App() {
   // M3a: notification bridge — mirror main's state machine into the renderer
   // store and push the focus picture back to main.
   useEffect(() => installNotifications(), []);
+
+  // M3b: sidebar metadata bridge — mirror main's per-workspace git/PR/ports.
+  useEffect(() => installMetadata(), []);
+
+  // M3b: session autosave — debounced layout snapshots + a slower scrollback
+  // capture cadence + a pagehide flush (restore hydration happens pre-render
+  // in main.tsx, before this component mounts).
+  useEffect(() => installSessionAutosave(), []);
 
   // Theme engine: initial fetch + live pushes (OS scheme flips re-resolve).
   useEffect(() => {

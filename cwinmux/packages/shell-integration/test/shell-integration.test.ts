@@ -178,6 +178,39 @@ describe("script content — cwinmux identifiers, dual markers, OSC 133 marks", 
     }
   });
 
+  it("each integrated script emits an OSC 7 file:// cwd hint", () => {
+    for (const script of [PWSH_INIT, BASH_INIT, ZSH_RC]) {
+      expect(script).toContain("]7;file://");
+    }
+  });
+
+  it("bash/zsh emit OSC 7 from the precmd path and percent-encode PWD", () => {
+    for (const script of [BASH_INIT, ZSH_RC]) {
+      expect(script).toContain("__cwinmux_osc7");
+      expect(script).toMatch(/__cwinmux_precmd\(\)[\s\S]*__cwinmux_osc7/);
+      expect(script).toContain("${__p//%/%25}");
+      expect(script).toContain("${__p// /%20}");
+    }
+  });
+
+  it("pwsh emits OSC 7 with a leading-slash drive path (file:///C:/...) form", () => {
+    expect(PWSH_INIT).toContain("-replace '\\\\','/'");
+    expect(PWSH_INIT).toContain("if ($cwd7 -notmatch '^/') { $cwd7 = '/' + $cwd7 }");
+    expect(PWSH_INIT).toContain("]7;file://$env:COMPUTERNAME$cwd7");
+  });
+
+  it("OSC 7 lives inside the shared opt-out gate (single env var disables it)", () => {
+    for (const script of [BASH_INIT, ZSH_RC]) {
+      const gateIdx = script.indexOf("CWINMUX_SHELL_INTEGRATION");
+      const osc7Idx = script.indexOf("]7;file://");
+      expect(gateIdx).toBeGreaterThan(-1);
+      expect(osc7Idx).toBeGreaterThan(gateIdx);
+    }
+    const pwGate = PWSH_INIT.indexOf("CWINMUX_SHELL_INTEGRATION");
+    const pwOsc7 = PWSH_INIT.indexOf("]7;file://");
+    expect(pwOsc7).toBeGreaterThan(pwGate);
+  });
+
   it("cmd is an explicit documented no-op", () => {
     expect(CMD_INIT).toMatch(/no-op|NOT integrated/i);
     expect(CMD_INIT).not.toContain("133;");

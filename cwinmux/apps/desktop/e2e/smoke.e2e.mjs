@@ -55,6 +55,9 @@ async function launch(flags) {
   const env = {
     ...process.env,
     ELECTRON_DISABLE_SANDBOX: "1",
+    // M3b: this suite expects a fresh single-workspace start; disable session
+    // restore so a snapshot left by a prior suite/run can't hydrate stale state.
+    CWINMUX_NO_RESTORE: "1",
     CWINMUX_E2E_MAIN_LOG: MAIN_LOG,
   };
   delete env.ELECTRON_RUN_AS_NODE; // sandbox harness leaks this; fatal for Electron apps

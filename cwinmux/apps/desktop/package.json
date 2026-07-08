@@ -20,6 +20,8 @@
     "@cwinmux/keybindings": "0.1.0",
     "@cwinmux/notifications": "0.1.0",
     "@cwinmux/osc": "0.1.0",
+    "@cwinmux/metadata": "0.1.0",
+    "@cwinmux/session-store": "0.1.0",
     "@cwinmux/shell-integration": "0.1.0",
     "@cwinmux/ghostty-theme": "0.1.0",
     "node-pty": "1.1.0",

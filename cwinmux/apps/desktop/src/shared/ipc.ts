@@ -15,11 +15,21 @@ import type {
 } from "@cwinmux/osc";
 import type { Appearance, XtermTheme } from "@cwinmux/ghostty-theme";
 import type { JumpTarget, NotificationView } from "@cwinmux/notifications";
+import type { MetadataSnapshot } from "@cwinmux/metadata";
+import type { SessionSnapshot } from "@cwinmux/session-store";
 
 export type { SurfaceId, ShellKind };
 export type { OscTerminalEvent, OscNotificationSource, PromptMark };
 export type { Appearance, XtermTheme };
 export type { JumpTarget, NotificationView } from "@cwinmux/notifications";
+export type {
+  MetadataSnapshot,
+  GitStatusSnapshot,
+  PrSnapshot,
+  PrState,
+  PrChecksStatus,
+} from "@cwinmux/metadata";
+export type { SessionSnapshot } from "@cwinmux/session-store";
 
 /** Channel identifiers. Keep them namespaced (`term:`) for the growing surface. */
 export const Channels = {
@@ -53,7 +63,38 @@ export const Channels = {
   notifGet: "notif:get",
   notifAction: "notif:action",
   notifFocus: "notif:focus",
+  // M3b: sidebar metadata (git branch/dirty/ahead-behind, PR chip, ports).
+  //   metadataUpdate — main pushes one workspace's merged snapshot on change.
+  //   metadataGet    — renderer pulls the whole map on mount.
+  metadataUpdate: "metadata:update",
+  metadataGet: "metadata:get",
+  // M3b: session persistence + restore.
+  //   sessionSave       — renderer pushes a full snapshot (debounced upstream).
+  //   sessionGetRestore — renderer pulls the restore payload at boot (or null).
+  sessionSave: "session:save",
+  sessionGetRestore: "session:get-restore",
 } as const;
+
+// ---------------------------------------------------------------------------
+// M3b: sidebar metadata (from @cwinmux/metadata's MetadataHub, owned by main)
+// ---------------------------------------------------------------------------
+
+/** main -> renderer metadata push for one workspace (keyed by workspaceId). */
+export interface MetadataUpdate {
+  workspaceId: string;
+  snapshot: MetadataSnapshot;
+}
+
+// ---------------------------------------------------------------------------
+// M3b: session restore payload (main loads it from @cwinmux/session-store)
+// ---------------------------------------------------------------------------
+
+/** The snapshot main hands the renderer to rebuild the previous session. */
+export interface RestorePayload {
+  snapshot: SessionSnapshot;
+  /** True when the previous run crashed (lock left behind) — still restored. */
+  unclean: boolean;
+}
 
 /**
  * A shell request from the renderer. `"auto"` means "let main pick the platform
@@ -260,6 +301,16 @@ export interface CwinmuxApi {
   notifyAction(action: NotifAction): Promise<NotifActionResult>;
   /** Push the renderer's focus picture to main (drives suppression/withdraw). */
   pushNotifFocus(focus: NotifFocusPush): void;
+  // M3b: sidebar metadata.
+  /** Subscribe to per-workspace metadata pushes (git/PR/ports/cwd). */
+  onMetadata(cb: (update: MetadataUpdate) => void): () => void;
+  /** Current metadata for every tracked workspace (late-mounting renderer). */
+  getMetadata(): Promise<Record<string, MetadataSnapshot>>;
+  // M3b: session persistence + restore.
+  /** Push a full session snapshot to main (main debounces + persists). */
+  saveSession(snapshot: SessionSnapshot): void;
+  /** Restore payload for this launch (null on first launch / disabled). */
+  getRestore(): Promise<RestorePayload | null>;
 }
 
 declare global {

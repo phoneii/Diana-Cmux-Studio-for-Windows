@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installControlBridge } from "./control-bridge";
+import { restoreSessionBeforeRender } from "./session-restore";
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 
@@ -12,5 +13,11 @@ installControlBridge();
 const container = document.getElementById("root");
 if (!container) throw new Error("root element missing");
 
-// No StrictMode: its dev-only double-mount would double-attach terminal panes.
-createRoot(container).render(<App />);
+// M3b: hydrate the previous session (store + primed scrollback/cwd/shell)
+// BEFORE the first render, so TerminalPane mounts each restored surface exactly
+// once (no double-spawn) and writes scrollback before its PTY attaches. On a
+// fresh launch this is a no-op and the store keeps its seeded single workspace.
+void restoreSessionBeforeRender().finally(() => {
+  // No StrictMode: its dev-only double-mount would double-attach terminal panes.
+  createRoot(container).render(<App />);
+});

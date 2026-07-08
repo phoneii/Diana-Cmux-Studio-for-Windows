@@ -4,7 +4,7 @@
  * shims, and loads the renderer (Vite dev server when VITE_DEV_SERVER_URL is
  * set, otherwise the built bundle).
  */
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { unlinkSync } from "node:fs";
 import { resolveSocketPassword } from "@cwinmux/control-protocol";
@@ -14,11 +14,16 @@ import { initShellIntegration } from "./shell-integration";
 import { ensureCliShims } from "./cli-shims";
 import { startControlServer, resolveServerSocketRef, type ControlPlane } from "./control/server";
 import { NotificationService } from "./notifications/notification-service";
+import { MetadataService } from "./metadata/metadata-service";
+import { SessionManager } from "./session/session-manager";
+import { Channels } from "../shared/ipc";
 
 // Single window for M0; multi-window arrives in M8.
 let mainWindow: BrowserWindow | null = null;
 let controlPlane: ControlPlane | null = null;
 let notifications: NotificationService | null = null;
+let metadata: MetadataService | null = null;
+let session: SessionManager | null = null;
 
 // M3a: identify the app to Windows so notification toasts group under cwinmux
 // in the Action Center (not "electron.app.*"). Must run before any toast.
@@ -41,6 +46,15 @@ async function start(): Promise<void> {
   // notifications and surface bindings route into it from the first spawn.
   notifications = new NotificationService(mainWindow);
 
+  // M3b: sidebar metadata (git/PR/ports/cwd) — one hub for the app, subscribed
+  // per workspace, fed by the PTY output tap in the terminal IPC.
+  metadata = new MetadataService(mainWindow);
+  ipcMain.handle(Channels.metadataGet, () => metadata?.all() ?? {});
+
+  // M3b: session persistence + restore. Constructed BEFORE the renderer loads
+  // so `session:get-restore` is answerable the moment the renderer boots.
+  session = new SessionManager(metadata);
+
   const registered = await registerTerminalIpc(
     mainWindow,
     {
@@ -49,6 +63,7 @@ async function start(): Promise<void> {
       password,
     },
     notifications,
+    metadata,
   );
 
   // M2p2: control server (unix socket / named pipe), dispatching into the
@@ -72,12 +87,24 @@ app.whenReady().then(start).catch((err) => {
   app.quit();
 });
 
+app.on("before-quit", () => {
+  // M3b: flush the latest session snapshot synchronously and drop the crash
+  // marker so the next launch is not treated as unclean. The renderer has
+  // already pushed its latest full snapshot (with scrollback) on the save
+  // cadence + on pagehide, so flushSync here just persists what's pending.
+  session?.markCleanShutdown();
+});
+
 app.on("will-quit", () => {
   // Best-effort, SYNCHRONOUS cleanup only: deferring quit with
   // preventDefault + async close + re-quit() stalls Electron's shutdown
   // (the re-issued quit never completes — observed under the e2e harness).
   // The unix socket file is unlinked synchronously here; a crash leftover is
   // handled anyway by the stale-socket unlink on next bind.
+  session?.dispose();
+  session = null;
+  metadata?.dispose();
+  metadata = null;
   notifications?.dispose();
   notifications = null;
   const closing = controlPlane;

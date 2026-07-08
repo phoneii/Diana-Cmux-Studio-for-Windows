@@ -26,6 +26,7 @@ import { integrationFor } from "./shell-integration";
 import { OscEventHub } from "./osc-events";
 import { ThemeService } from "./theme";
 import type { NotificationService } from "./notifications/notification-service";
+import type { MetadataService } from "./metadata/metadata-service";
 
 const FLUSH_MS = 4;
 
@@ -63,6 +64,8 @@ export async function registerTerminalIpc(
   termEnv: TerminalEnvConfig,
   /** M3a: notification state machine — OSC notifications + surface binding. */
   notifications?: NotificationService,
+  /** M3b: sidebar metadata pipeline — cwd ingest + per-workspace subscribe. */
+  metadata?: MetadataService,
 ): Promise<RegisteredIpc> {
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
 
@@ -101,6 +104,9 @@ export async function registerTerminalIpc(
     onData(surfaceId, data) {
       // OSC extraction first (pre-batching, observe-only; stream unmodified).
       oscHub.feed(surfaceId, data);
+      // M3b: same read-only tap feeds the metadata hub's cwd tracker (OSC 7 /
+      // OSC 9;9). Cheap regex scan; safe on every chunk. Never mutates data.
+      metadata?.ingest(surfaceId, data);
       let buf = pending.get(surfaceId);
       if (!buf) {
         buf = { chunks: [], timer: null };
@@ -114,6 +120,7 @@ export async function registerTerminalIpc(
       pending.delete(surfaceId);
       oscHub.detach(surfaceId);
       notifications?.unbindSurface(surfaceId);
+      metadata?.onExit(surfaceId);
       send(Channels.exit, { surfaceId, exitCode });
     },
   };
@@ -177,6 +184,9 @@ export async function registerTerminalIpc(
     notifications?.bindSurface(spec.surfaceId, spec.workspaceId);
     try {
       const { pid } = await host.spawn(full);
+      // M3b: begin (or re-point) this workspace's metadata subscription, keyed
+      // to the spawned shell's pid + real cwd (git/PR/ports scan root).
+      metadata?.onSpawn(spec.surfaceId, spec.workspaceId, pid, effectiveCwd);
       return { pid, shell: resolved.kind, cwd: collapseHome(effectiveCwd) };
     } catch (err) {
       oscHub.detach(spec.surfaceId);

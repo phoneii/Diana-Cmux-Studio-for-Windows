@@ -27,6 +27,7 @@ import {
   splitLeaf,
   surfaceCount,
 } from "./tree";
+import type { SessionSnapshot } from "../../shared/ipc";
 
 export interface SurfaceMeta {
   id: string;
@@ -108,6 +109,15 @@ export interface WorkspaceStore {
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setSidebarWidth: (width: number) => void;
+
+  // --- session restore (M3b) ---
+  /**
+   * Replace the entire layout from a restored session snapshot. Single
+   * mutation path (respects the store's shared-behavior rule) so the restore
+   * flow does not poke fields ad hoc. Called once at boot BEFORE render, so no
+   * terminal instances exist yet and none are double-spawned.
+   */
+  hydrate: (snapshot: SessionSnapshot) => void;
 }
 
 /** Auto title for a workspace: custom rename, else focused surface's OSC title. */
@@ -350,6 +360,43 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       const w = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(width)));
       persistSidebarWidth(w);
       set({ sidebarWidth: w });
+    },
+
+    hydrate: (snapshot) => {
+      const surfaces: Record<string, SurfaceMeta> = {};
+      for (const [id, s] of Object.entries(snapshot.surfaces)) {
+        surfaces[id] = {
+          id,
+          shell: s.shell,
+          cwd: s.cwd,
+          pid: null, // fresh PTYs get new pids on respawn
+          title: s.title,
+        };
+      }
+      const workspaces: Workspace[] = snapshot.workspaces.map((w) => ({
+        id: w.id,
+        customTitle: w.customTitle,
+        tree: w.tree as TreeNode,
+        focusedSurfaceId: w.focusedSurfaceId,
+      }));
+      if (workspaces.length === 0) return; // nothing to restore; keep the seed
+      const activeWorkspaceId = workspaces.some((w) => w.id === snapshot.activeWorkspaceId)
+        ? snapshot.activeWorkspaceId
+        : workspaces[0]!.id;
+      const width = Number.isFinite(snapshot.sidebarWidth)
+        ? Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(snapshot.sidebarWidth)))
+        : get().sidebarWidth;
+      set({
+        workspaces,
+        activeWorkspaceId,
+        surfaces,
+        sidebarCollapsed: snapshot.sidebarCollapsed,
+        sidebarWidth: width,
+        // Resume the monotonic counters so new ids never collide with restored ones.
+        wsSeq: snapshot.wsSeq,
+        surfaceSeq: snapshot.surfaceSeq,
+        nodeSeq: snapshot.nodeSeq,
+      });
     },
   };
 });

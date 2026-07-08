@@ -9,11 +9,15 @@ import {
   type ControlBridgeRequest,
   type ControlBridgeResponse,
   type CwinmuxApi,
+  type MetadataSnapshot,
+  type MetadataUpdate,
   type NotifAction,
   type NotifActionResult,
   type NotificationView,
   type NotifFocusPush,
   type RendererSpawnSpec,
+  type RestorePayload,
+  type SessionSnapshot,
   type SpawnResult,
   type StoredOscEvent,
   type SurfaceId,
@@ -86,6 +90,17 @@ const api: CwinmuxApi = {
   pushNotifFocus: (focus: NotifFocusPush): void => {
     ipcRenderer.send(Channels.notifFocus, focus);
   },
+
+  // M3b: sidebar metadata.
+  onMetadata: (cb: (update: MetadataUpdate) => void) => on(Channels.metadataUpdate, cb),
+  getMetadata: (): Promise<Record<string, MetadataSnapshot>> =>
+    ipcRenderer.invoke(Channels.metadataGet),
+
+  // M3b: session persistence + restore.
+  saveSession: (snapshot: SessionSnapshot): void => {
+    ipcRenderer.send(Channels.sessionSave, snapshot);
+  },
+  getRestore: (): Promise<RestorePayload | null> => ipcRenderer.invoke(Channels.sessionGetRestore),
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

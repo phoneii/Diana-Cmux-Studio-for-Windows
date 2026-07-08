@@ -1,0 +1,169 @@
+/**
+ * Renderer-side session persistence + restore wiring (M3b).
+ *
+ * The main process owns the crash-safe SessionStore; this module is the
+ * renderer half of INTEGRATION.md's contract:
+ *
+ *   SAVE — build a SessionSnapshot from the workspace store and push it to
+ *   main (`window.cwinmux.saveSession`, which main debounces + persists). Two
+ *   cadences: a debounced LAYOUT-only save on every store change (cheap, no
+ *   scrollback) and a slower interval + pagehide FULL save that also captures
+ *   each surface's serialized scrollback (tail-capped at 400K chars). Scrollback
+ *   capture is deliberately OFF the per-keystroke path — it only runs on the
+ *   interval / flush cadence. When a snapshot omits a surface's scrollback the
+ *   store keeps the previously-written sidecar, so layout saves lose nothing.
+ *
+ *   RESTORE — happens before React renders (see main.tsx): fetch the restore
+ *   payload, prime per-surface scrollback/cwd/shell into the terminal-instance
+ *   cache, then hydrate the workspace store. TerminalPane then mounts each
+ *   surface exactly once (idempotent spawn), writing scrollback + the divider
+ *   before the respawned PTY attaches.
+ */
+import { useWorkspaceStore } from "./store/workspaceStore";
+import { getPane } from "./pane-registry";
+import { primeRestore, type RestoreSurface } from "./terminal-instance";
+import type { SessionSnapshot } from "../shared/ipc";
+import type {
+  SurfaceSnapshot,
+  TreeNodeSnapshot,
+  WorkspaceSnapshot,
+} from "@cwinmux/session-store";
+
+/** cmux `maxScrollbackCharactersPerTerminal`. */
+const MAX_SCROLLBACK_CHARS = 400_000;
+const LAYOUT_DEBOUNCE_MS = 800;
+const SCROLLBACK_INTERVAL_MS = 8_000; // cmux autosaveInterval
+
+/** Tail-truncate a serialized buffer to the cmux cap, on a line boundary. */
+function capScrollback(text: string): string {
+  if (text.length <= MAX_SCROLLBACK_CHARS) return text;
+  const tail = text.slice(text.length - MAX_SCROLLBACK_CHARS);
+  const nl = tail.indexOf("\n");
+  return nl >= 0 ? tail.slice(nl + 1) : tail;
+}
+
+/**
+ * Build a SessionSnapshot from the current workspace store. When
+ * `captureScrollback` is true, each live surface's xterm buffer is serialized
+ * (tail-capped); otherwise scrollback is left undefined (store keeps sidecars).
+ * `appVersion`/`platform` are placeholders — main stamps the authoritative
+ * values on save.
+ */
+export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
+  const s = useWorkspaceStore.getState();
+
+  const surfaces: Record<string, SurfaceSnapshot> = {};
+  for (const [id, meta] of Object.entries(s.surfaces)) {
+    const snap: SurfaceSnapshot = {
+      id,
+      shell: meta.shell,
+      cwd: meta.cwd,
+      title: meta.title,
+    };
+    if (captureScrollback) {
+      const raw = getPane(id)?.serialize();
+      if (typeof raw === "string") snap.scrollback = capScrollback(raw);
+    }
+    surfaces[id] = snap;
+  }
+
+  const workspaces: WorkspaceSnapshot[] = s.workspaces.map((ws) => ({
+    id: ws.id,
+    customTitle: ws.customTitle,
+    tree: ws.tree as TreeNodeSnapshot,
+    focusedSurfaceId: ws.focusedSurfaceId,
+  }));
+
+  return {
+    workspaces,
+    activeWorkspaceId: s.activeWorkspaceId,
+    surfaces,
+    sidebarCollapsed: s.sidebarCollapsed,
+    sidebarWidth: s.sidebarWidth,
+    wsSeq: s.wsSeq,
+    surfaceSeq: s.surfaceSeq,
+    nodeSeq: s.nodeSeq,
+    appVersion: "0.0.0", // stamped by main
+    platform: "renderer", // stamped by main
+  };
+}
+
+/** Capture a full snapshot (with scrollback) and push it to main now. */
+export function flushSessionNow(): void {
+  try {
+    window.cwinmux.saveSession(buildSnapshot(true));
+  } catch {
+    /* main may be tearing down */
+  }
+}
+
+/**
+ * Install the autosave cadences. Returns an unsubscribe (HMR hygiene). Restore
+ * hydration is NOT done here — it happens pre-render in main.tsx so no terminal
+ * instances double-spawn.
+ */
+export function installSessionAutosave(): () => void {
+  let layoutTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const saveLayout = (): void => {
+    // Layout-only (no scrollback): cheap, coalesced by main's debounce too.
+    window.cwinmux.saveSession(buildSnapshot(false));
+  };
+
+  const scheduleLayout = (): void => {
+    if (layoutTimer) clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(saveLayout, LAYOUT_DEBOUNCE_MS);
+  };
+
+  // Save on every layout mutation (split, focus, reorder, rename, resize…).
+  const offStore = useWorkspaceStore.subscribe(scheduleLayout);
+
+  // Slower cadence: full snapshot with scrollback capture.
+  const interval = setInterval(() => flushSessionNow(), SCROLLBACK_INTERVAL_MS);
+
+  // Final full snapshot on teardown so the last scrollback is captured before
+  // main's before-quit flushSync persists it.
+  const onPageHide = (): void => flushSessionNow();
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("beforeunload", onPageHide);
+
+  // An initial full snapshot so a very short session still persists layout.
+  flushSessionNow();
+
+  return () => {
+    if (layoutTimer) clearTimeout(layoutTimer);
+    clearInterval(interval);
+    offStore();
+    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("beforeunload", onPageHide);
+  };
+}
+
+/**
+ * Restore the previous session BEFORE render: prime scrollback/cwd/shell into
+ * the terminal-instance cache and hydrate the workspace store. No-op when there
+ * is nothing to restore (first launch / disabled / unrecoverable).
+ */
+export async function restoreSessionBeforeRender(): Promise<void> {
+  let payload: Awaited<ReturnType<typeof window.cwinmux.getRestore>>;
+  try {
+    payload = await window.cwinmux.getRestore();
+  } catch {
+    return;
+  }
+  if (!payload) return;
+  const { snapshot } = payload;
+  if (snapshot.workspaces.length === 0) return;
+
+  const restoreMap: Record<string, RestoreSurface> = {};
+  for (const [id, surface] of Object.entries(snapshot.surfaces)) {
+    restoreMap[id] = {
+      scrollback: surface.scrollback ?? null,
+      cwd: surface.cwd,
+      shell: surface.shell,
+      distro: surface.distro ?? null,
+    };
+  }
+  primeRestore(restoreMap);
+  useWorkspaceStore.getState().hydrate(snapshot);
+}

@@ -44,7 +44,7 @@ import * as path from "node:path";
  * overwrite a stale on-disk copy. Starts at 1 for this fresh package (the wmux
  * reference was at v5 in its own history; that lineage does not apply here).
  */
-export const INTEGRATION_VERSION = 1;
+export const INTEGRATION_VERSION = 2;
 const VERSION_FILE = ".version";
 
 // -----------------------------------------------------------------------
@@ -89,9 +89,18 @@ function global:prompt {
     $esc = [char]27
     $bel = [char]7
 
+    # OSC 7 current-working-directory hint. Rewrite Windows backslashes to
+    # forward slashes and prepend a leading slash before the drive letter so
+    # the emitted file:// URL matches cwinmux's parseFileUrl drive-letter rule
+    # (file:///C:/Users/x). Without both the path segment fails to parse.
+    $cwd7 = $executionContext.SessionState.Path.CurrentLocation.Path -replace '\\\\','/'
+    if ($cwd7 -notmatch '^/') { $cwd7 = '/' + $cwd7 }
+    $osc7 = "$esc]7;file://$env:COMPUTERNAME$cwd7$bel"
+
     # D;<exit>  marks end of previous command.
     # A         marks start of the new prompt.
-    $pre = "$esc]133;D;$ec$bel$esc]133;A$bel"
+    # 7         reports the cwd so cwinmux's sidebar metadata relocates git/PR/ports.
+    $pre = "$esc]133;D;$ec$bel$esc]133;A$bel$osc7"
 
     $body = if ($global:__cwinmux_prev_prompt) {
         try { & $global:__cwinmux_prev_prompt } catch { "PS $($executionContext.SessionState.Path.CurrentLocation)> " }
@@ -156,6 +165,17 @@ fi
 
 __cwinmux_last_exit=0
 
+# OSC 7: report \$PWD as a file:// URL so cwinmux's sidebar metadata relocates
+# git/PR/ports after a cd. Percent-encode '%' then ' ' (the practical floor —
+# parseFileUrl percent-DEcodes, so this round-trips). Uses \$HOSTNAME to avoid a
+# per-prompt subprocess; the authority is ignored by the cwd tracker anyway.
+__cwinmux_osc7() {
+  local __p="\${PWD}"
+  __p="\${__p//%/%25}"
+  __p="\${__p// /%20}"
+  printf '\\033]7;file://%s%s\\a' "\${HOSTNAME:-localhost}" "\$__p"
+}
+
 __cwinmux_preexec() {
   printf '\\033]133;C\\a'
 }
@@ -163,6 +183,7 @@ __cwinmux_preexec() {
 __cwinmux_precmd() {
   __cwinmux_last_exit=\$?
   printf '\\033]133;D;%d\\a\\033]133;A\\a' "\$__cwinmux_last_exit"
+  __cwinmux_osc7
 }
 
 # PS0 runs after Enter, before the command executes (bash 4.4+).
@@ -236,8 +257,16 @@ fi
 
 # preexec: just before a command runs → C (command start)
 __cwinmux_preexec() { printf '\\033]133;C\\a'; }
-# precmd: just before the prompt is drawn → D;<exit> (prev command end) + A (prompt start)
-__cwinmux_precmd() { local __ec=$?; printf '\\033]133;D;%d\\a\\033]133;A\\a' "$__ec"; }
+# OSC 7: report \$PWD as a file:// URL so cwinmux relocates git/PR/ports on cd.
+# Percent-encode '%' then ' ' (parseFileUrl percent-decodes → round-trips).
+__cwinmux_osc7() {
+  local __p="\${PWD}"
+  __p="\${__p//%/%25}"
+  __p="\${__p// /%20}"
+  printf '\\033]7;file://%s%s\\a' "\${HOST:-localhost}" "\$__p"
+}
+# precmd: just before the prompt is drawn → D;<exit> (prev command end) + A (prompt start) + 7 (cwd)
+__cwinmux_precmd() { local __ec=$?; printf '\\033]133;D;%d\\a\\033]133;A\\a' "$__ec"; __cwinmux_osc7; }
 
 autoload -Uz add-zsh-hook 2>/dev/null
 if (( \${+functions[add-zsh-hook]} )); then

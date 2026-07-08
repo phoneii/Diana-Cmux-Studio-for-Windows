@@ -64,6 +64,8 @@ async function launch(flags) {
   const env = {
     ...process.env,
     ELECTRON_DISABLE_SANDBOX: "1",
+    // M3b: fresh single-workspace start; disable session restore.
+    CWINMUX_NO_RESTORE: "1",
     CWINMUX_E2E_MAIN_LOG: MAIN_LOG,
     CWINMUX_THEME: "dark",
   };

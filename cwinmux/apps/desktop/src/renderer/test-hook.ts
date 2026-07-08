@@ -13,7 +13,9 @@ import type { TreeNode } from "./store/tree";
 import { getPane, paneRect } from "./pane-registry";
 import { usePaletteStore } from "./palette-store";
 import { useNotificationStore } from "./store/notificationStore";
-import type { NotificationView } from "../shared/ipc";
+import { useMetadataStore } from "./store/metadataStore";
+import { flushSessionNow } from "./session-restore";
+import type { MetadataSnapshot, NotificationView } from "../shared/ipc";
 
 export interface LayoutSnapshot {
   activeWorkspaceId: string;
@@ -53,6 +55,10 @@ export interface CwinmuxTestApi {
   notifications: () => NotificationView;
   /** M3a: whether the notification panel is open. */
   notifPanelOpen: () => boolean;
+  /** M3b: current metadata snapshot for a workspace (git/PR/ports/cwd). */
+  metadata: (workspaceId: string) => MetadataSnapshot | null;
+  /** M3b: force a full session snapshot (with scrollback) push to main now. */
+  flushSession: () => void;
 }
 
 const api: CwinmuxTestApi = {
@@ -91,6 +97,8 @@ const api: CwinmuxTestApi = {
   paletteOpen: () => usePaletteStore.getState().open,
   notifications: () => useNotificationStore.getState().view,
   notifPanelOpen: () => useNotificationStore.getState().panelOpen,
+  metadata: (workspaceId) => useMetadataStore.getState().byWorkspace[workspaceId] ?? null,
+  flushSession: () => flushSessionNow(),
 };
 
 function collect(node: TreeNode, out: string[]): void {
