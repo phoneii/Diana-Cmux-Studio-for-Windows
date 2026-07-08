@@ -84,7 +84,76 @@ export const Channels = {
   agentState: "agent:state",
   agentGetState: "agent:get-state",
   agentSessions: "agent:sessions",
+  // M6: composited WebContentsView panels (browser / markdown / diff).
+  //   panelSync     — renderer pushes the full set of live panel surfaces with
+  //                   their content rects + visibility; main reconciles views
+  //                   (create/move/hide), coalesced to animation frames.
+  //   panelDestroy  — renderer signals a panel surface left the store.
+  //   browserNav    — renderer drives a browser view (back/forward/reload/url).
+  //   browserState  — main pushes a browser view's nav state (address bar).
+  //   browserGet    — renderer pulls a browser view's current state on mount.
+  //   markdownPick  — renderer asks main to open a file-picker (palette action).
+  panelSync: "panel:sync",
+  panelDestroy: "panel:destroy",
+  browserNav: "browser:nav",
+  browserState: "browser:state",
+  browserGet: "browser:get",
+  markdownPick: "markdown:pick",
 } as const;
+
+// ---------------------------------------------------------------------------
+// M6: composited panels (WebContentsView, owned by main's PanelService)
+// ---------------------------------------------------------------------------
+
+/** The non-terminal surface kinds hosted by a native WebContentsView. */
+export type PanelKind = "browser" | "markdown" | "diff";
+
+/** A pane's content rect in window (CSS-px == DIP) coordinates. */
+export interface PanelRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** One live panel surface in the renderer's current layout. */
+export interface PanelSyncItem {
+  surfaceId: string;
+  kind: PanelKind;
+  /** Browser initial URL (consumed once at view creation). */
+  url?: string | null;
+  /** Markdown file path / diff working directory (consumed at view creation). */
+  filePath?: string | null;
+  /** Content rect the WebContentsView is positioned to. */
+  rect: PanelRect;
+  /** Whether the pane is in the active workspace (else the view is hidden). */
+  visible: boolean;
+}
+
+/** Browser view navigation actions the renderer chrome drives. */
+export type BrowserNavAction = "back" | "forward" | "reload" | "stop" | "loadURL" | "focus";
+
+/** renderer -> main browser navigation command. */
+export interface BrowserNavCommand {
+  surfaceId: string;
+  action: BrowserNavAction;
+  /** Target URL for `loadURL` (address-bar submit / same-pane navigation). */
+  url?: string;
+}
+
+/** main -> renderer browser nav-state push (drives the address bar chrome). */
+export interface BrowserSurfaceState {
+  surfaceId: string;
+  url: string;
+  title: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  loading: boolean;
+  /** data:/http(s) favicon URL discovered on the page, or null. */
+  favicon: string | null;
+  /** True when the committed URL is https. */
+  secure: boolean;
+}
 
 // ---------------------------------------------------------------------------
 // M5: agent runtime state (owned by main's AgentService)
@@ -266,7 +335,9 @@ export type ControlBridgeOp =
   | "workspace.close"
   | "surface.create"
   | "surface.focus"
-  | "surface.close";
+  | "surface.close"
+  // M6: create a browser/markdown/diff panel surface (split or new workspace).
+  | "panel.create";
 
 /** main -> renderer bridge request (correlation by `id`). */
 export interface ControlBridgeRequest {
@@ -294,6 +365,10 @@ export interface BridgeSurfaceRow {
   cwd: string | null;
   pid: number | null;
   focused: boolean;
+  /** M6: surface kind ("terminal" | "browser" | "markdown" | "diff"). */
+  kind: string;
+  /** M6: browser committed URL (null for non-browser surfaces). */
+  url: string | null;
 }
 
 /** One workspace row in a bridge snapshot (ids are the store's `workspace:<n>`). */
@@ -409,6 +484,19 @@ export interface CwinmuxApi {
   onAgentState(cb: (view: AgentStateView) => void): () => void;
   /** List resumable agent sessions for a working directory (resume palette). */
   listAgentSessions(cwd: string | null): Promise<AgentSessionEntry[]>;
+  // M6: composited panels.
+  /** Push the full set of live panel surfaces + rects (coalesced upstream). */
+  syncPanels(items: PanelSyncItem[]): void;
+  /** Signal that a panel surface left the store (main destroys its view). */
+  destroyPanel(surfaceId: SurfaceId): void;
+  /** Drive a browser view (back/forward/reload/stop/loadURL). */
+  browserNavigate(command: BrowserNavCommand): void;
+  /** Subscribe to browser nav-state pushes (address-bar chrome). */
+  onBrowserState(cb: (state: BrowserSurfaceState) => void): () => void;
+  /** Current browser nav state for a surface (late-mounting chrome). */
+  getBrowserState(surfaceId: SurfaceId): Promise<BrowserSurfaceState | null>;
+  /** Open a native file picker for the "Open Markdown File…" palette action. */
+  pickMarkdownFile(): Promise<string | null>;
 }
 
 declare global {

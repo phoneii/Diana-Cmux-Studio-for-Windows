@@ -36,6 +36,9 @@ Commands:
   notify                     Send a notification to a workspace/surface
   wsl                        WSL2: list-distros | install-cli (Windows)
   hooks                      Agent hooks: setup | uninstall | status
+  browser                    In-app browser: open | navigate | back | forward | reload | get-url | focus
+  markdown                   Open a markdown viewer pane for a file
+  diff                       Open a diff viewer pane for a repo's git diff
   welcome                    Print the welcome screen
   help                       Print this help
   version                    Print version summary`;
@@ -82,6 +85,12 @@ export const USAGE: Record<string, string> = {
     "Usage: cwinmux hooks setup [--agent claude|codex|pi|all] [--dry-run] [--json]\n" +
     "       cwinmux hooks uninstall [--agent claude|codex|pi|all] [--json]\n" +
     "       cwinmux hooks status [--json]",
+  browser:
+    "Usage: cwinmux browser open <url> [--workspace <id|ref>] [--new-workspace] [--json]\n" +
+    "       cwinmux browser navigate <url> [--surface <id|ref>]\n" +
+    "       cwinmux browser <back|forward|reload|focus|get-url> [--surface <id|ref>]",
+  markdown: "Usage: cwinmux markdown <file>",
+  diff: "Usage: cwinmux diff [--cwd <dir>]",
   welcome: "Usage: cwinmux welcome",
   help: "Usage: cwinmux help",
   version: "Usage: cwinmux version",

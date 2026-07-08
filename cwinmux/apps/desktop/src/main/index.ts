@@ -19,6 +19,8 @@ import { MetadataService } from "./metadata/metadata-service";
 import { SessionManager } from "./session/session-manager";
 import { WslService } from "./wsl/wsl-service";
 import { AgentService } from "./agents/agent-service";
+import { PanelService } from "./panels/panel-service";
+import { CDPProxy } from "./panels/cdp-proxy";
 import { Channels } from "../shared/ipc";
 
 // Single window for M0; multi-window arrives in M8.
@@ -29,6 +31,8 @@ let metadata: MetadataService | null = null;
 let session: SessionManager | null = null;
 let wsl: WslService | null = null;
 let agents: AgentService | null = null;
+let panels: PanelService | null = null;
+let cdpProxy: CDPProxy | null = null;
 
 /**
  * Where the WSL relay files live (relay.json + relay.pw). Contract:
@@ -104,6 +108,27 @@ async function start(): Promise<void> {
     agents,
   );
 
+  // M6: composited WebContentsView panels (browser + reused markdown/diff
+  // viewers). Created after terminal IPC so it can read the resolved theme;
+  // its renderer IPC registers before the renderer boots so a restored panel
+  // surface composites on first paint.
+  panels = new PanelService(mainWindow, {
+    resourcesPath: process.resourcesPath,
+    getTheme: () => registered.theme.current(),
+  });
+  panels.registerIpc();
+
+  // M6: opt-in passive CDP proxy (default OFF) so chrome-devtools-mcp can drive
+  // the browser panes. Loopback-only + guarded (see cdp-proxy.ts security note).
+  if (process.env.CWINMUX_CDP_PROXY === "1") {
+    cdpProxy = new CDPProxy({
+      resolveTarget: () => panels?.currentBrowserWebContentsId() ?? null,
+    });
+    void cdpProxy.start().catch((err) => {
+      console.error("[cwinmux] CDP proxy failed to start:", err);
+    });
+  }
+
   // M2p2: control server (unix socket / named pipe), dispatching into the
   // renderer store over the facade bridge. Starts before the renderer loads
   // so the socket exists by the time the first shell can type `cwinmux`.
@@ -115,6 +140,7 @@ async function start(): Promise<void> {
     notifications,
     wsl,
     agents,
+    panels,
   );
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
@@ -156,6 +182,10 @@ app.on("will-quit", () => {
   wsl = null;
   agents?.dispose();
   agents = null;
+  cdpProxy?.stop();
+  cdpProxy = null;
+  panels?.dispose();
+  panels = null;
   const closing = controlPlane;
   controlPlane = null;
   if (closing !== null) {

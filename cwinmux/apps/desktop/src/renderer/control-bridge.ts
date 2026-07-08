@@ -33,6 +33,8 @@ function surfaceRows(
       cwd: meta?.cwd ?? null,
       pid: meta?.pid ?? null,
       focused: sid === ws.focusedSurfaceId,
+      kind: meta?.kind ?? "terminal",
+      url: meta?.url ?? null,
     };
   });
 }
@@ -118,6 +120,38 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       if (!ws) return null;
       store.closeSurface(id);
       return { workspaceId: ws.id };
+    }
+
+    case "panel.create": {
+      // M6: create a browser/markdown/diff surface — either as a new workspace
+      // or a caller-relative split in the (optional) target workspace. Returns
+      // the new surface + its owning workspace so browser.open can drive it.
+      const kind = (args.kind as "browser" | "markdown" | "diff") ?? "browser";
+      const opts: {
+        kind: "browser" | "markdown" | "diff";
+        url?: string;
+        filePath?: string;
+      } = { kind };
+      if (typeof args.url === "string") opts.url = args.url;
+      if (typeof args.filePath === "string") opts.filePath = args.filePath;
+
+      if (args.newWorkspace === true) {
+        store.newWorkspace(opts);
+        const after = useWorkspaceStore.getState();
+        const created = after.workspaces[after.workspaces.length - 1];
+        if (!created) return null;
+        return { surfaceId: created.focusedSurfaceId, workspaceId: created.id };
+      }
+
+      const wsId =
+        typeof args.workspaceId === "string" && args.workspaceId.length > 0
+          ? args.workspaceId
+          : store.activeWorkspaceId;
+      if (!store.workspaces.some((w) => w.id === wsId)) return null;
+      const surfaceId = store.splitSurface("horizontal", opts, wsId);
+      if (surfaceId === null) return null;
+      store.selectWorkspace(wsId);
+      return { surfaceId, workspaceId: wsId };
     }
 
     default:

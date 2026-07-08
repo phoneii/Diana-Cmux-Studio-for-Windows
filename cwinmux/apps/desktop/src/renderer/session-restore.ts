@@ -56,7 +56,11 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
   const agentView = useAgentStore.getState().view.surfaces;
   const surfaces: Record<string, SurfaceSnapshot> = {};
   for (const [id, meta] of Object.entries(s.surfaces)) {
-    const snap: SurfaceSnapshot = {
+    const snap: SurfaceSnapshot & {
+      kind?: string;
+      url?: string | null;
+      filePath?: string | null;
+    } = {
       id,
       shell: meta.shell,
       cwd: meta.cwd,
@@ -65,6 +69,15 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
       // same distro (and the sidebar keeps its "(WSL)" label).
       distro: meta.distro,
     };
+    // M6: persist the surface kind + browser URL / panel file so a restored
+    // browser pane reloads its page and panels re-render. These ride the
+    // snapshot as extra fields (session-store spreads unknown keys through
+    // save + load, so no schema-package change is required).
+    if (meta.kind !== "terminal") {
+      snap.kind = meta.kind;
+      snap.url = meta.url;
+      snap.filePath = meta.filePath;
+    }
     // M5: if an agent session is live on this surface, record it so a restored
     // surface re-runs its resume command (agent re-attaches its conversation).
     const agent = agentView[id];

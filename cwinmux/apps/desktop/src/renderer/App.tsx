@@ -10,6 +10,7 @@ import { installMetadata } from "./store/metadataStore";
 import { installShellCatalog } from "./store/shellCatalogStore";
 import { installAgentState } from "./store/agentStore";
 import { installSessionAutosave } from "./session-restore";
+import { installPanelCompositor } from "./panel-compositor";
 import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
 import "./test-hook";
@@ -50,6 +51,10 @@ export function App() {
   // M5: agent-state bridge — mirror main's per-surface agent status into the
   // renderer store (drives the sidebar agent line + per-pane status dot).
   useEffect(() => installAgentState(), []);
+
+  // M6: panel compositor — report browser/markdown/diff pane rects + which
+  // workspace is visible to main, which positions the native WebContentsViews.
+  useEffect(() => installPanelCompositor(), []);
 
   // M3b: session autosave — debounced layout snapshots + a slower scrollback
   // capture cadence + a pagehide flush (restore hydration happens pre-render

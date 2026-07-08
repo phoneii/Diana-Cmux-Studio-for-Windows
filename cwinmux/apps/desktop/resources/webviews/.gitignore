@@ -1,0 +1,4 @@
+# markdown.html is generated from the upstream Resources/markdown-viewer bundle
+# by scripts/build-webviews.mjs (build output, not source). diff.html is
+# cwinmux-authored source and IS committed.
+markdown.html

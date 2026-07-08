@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "build:renderer": "vite build",
     "build:electron": "node build.mjs",
-    "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
+    "build:webviews": "node ../../scripts/build-webviews.mjs",
+    "build": "npm run typecheck && npm run build:webviews && npm run build:renderer && npm run build:electron",
     "dev:renderer": "vite",
     "start": "electron ."
   },

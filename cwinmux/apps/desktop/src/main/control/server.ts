@@ -34,6 +34,8 @@ import { RendererBridge } from "./renderer-bridge";
 import type { NotificationService } from "../notifications/notification-service";
 import type { WslService } from "../wsl/wsl-service";
 import type { AgentService } from "../agents/agent-service";
+import type { PanelService } from "../panels/panel-service";
+import { registerBrowserMethods } from "../panels/browser-methods";
 
 export interface ControlPlane {
   readonly server: ControlServer;
@@ -81,6 +83,8 @@ export async function startControlServer(
   wsl?: WslService,
   /** M5: registers `agent.hook` + `agent.hooks.{setup,uninstall,status}`. */
   agents?: AgentService,
+  /** M6: registers `browser.*` (open/navigate/back/forward/reload/get-url/focus). */
+  panels?: PanelService,
 ): Promise<ControlPlane> {
   const socketRef = resolveServerSocketRef();
   // Local (unix/pipe) transports keep the upstream policy: filesystem trust
@@ -114,6 +118,11 @@ export async function startControlServer(
   // M5: agent.hook (bridge intake) + agent.hooks.{setup,uninstall,status}.
   if (agents) {
     agents.registerSocketMethods(server);
+  }
+  // M6: browser.* — surface creation via the renderer bridge, view control via
+  // the PanelService (both already in this process).
+  if (panels) {
+    registerBrowserMethods(server, bridge, panels);
   }
 
   let listener: TransportListener | null = null;

@@ -8,9 +8,12 @@ import {
   Channels,
   type AgentSessionEntry,
   type AgentStateView,
+  type BrowserNavCommand,
+  type BrowserSurfaceState,
   type ControlBridgeRequest,
   type ControlBridgeResponse,
   type CwinmuxApi,
+  type PanelSyncItem,
   type MetadataSnapshot,
   type MetadataUpdate,
   type NotifAction,
@@ -113,6 +116,21 @@ const api: CwinmuxApi = {
   onAgentState: (cb: (view: AgentStateView) => void) => on(Channels.agentState, cb),
   listAgentSessions: (cwd: string | null): Promise<AgentSessionEntry[]> =>
     ipcRenderer.invoke(Channels.agentSessions, cwd),
+
+  // M6: composited panels.
+  syncPanels: (items: PanelSyncItem[]): void => {
+    ipcRenderer.send(Channels.panelSync, items);
+  },
+  destroyPanel: (surfaceId: SurfaceId): void => {
+    ipcRenderer.send(Channels.panelDestroy, surfaceId);
+  },
+  browserNavigate: (command: BrowserNavCommand): void => {
+    ipcRenderer.send(Channels.browserNav, command);
+  },
+  onBrowserState: (cb: (state: BrowserSurfaceState) => void) => on(Channels.browserState, cb),
+  getBrowserState: (surfaceId: SurfaceId): Promise<BrowserSurfaceState | null> =>
+    ipcRenderer.invoke(Channels.browserGet, surfaceId),
+  pickMarkdownFile: (): Promise<string | null> => ipcRenderer.invoke(Channels.markdownPick),
 };
 
 contextBridge.exposeInMainWorld("cwinmux", api);

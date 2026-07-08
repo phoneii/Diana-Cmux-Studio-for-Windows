@@ -96,12 +96,14 @@ export class DesktopAppFacade implements AppFacade {
   }
 
   private surfaceRow(surface: BridgeSurfaceRow): JsonObject {
+    const fallbackTitle =
+      surface.kind === "terminal" ? surface.shell : surface.url ?? surface.kind;
     return {
       id: surface.id,
       ref: surface.id,
       index: surface.index,
-      type: "terminal",
-      title: surface.title ?? surface.shell,
+      type: surface.kind,
+      title: surface.title ?? fallbackTitle,
       focused: surface.focused,
       pane_id: null,
       pane_ref: null,

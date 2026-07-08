@@ -37,6 +37,12 @@ await Promise.all([
     entryPoints: ["src/preload/index.ts"],
     outfile: "dist/preload/index.cjs",
   }),
+  // M6: panel preload (window.cmuxAgentBridge) for the markdown/diff viewers.
+  build({
+    ...common,
+    entryPoints: ["src/preload/panel-preload.ts"],
+    outfile: "dist/preload/panel.cjs",
+  }),
 ]);
 
-console.log("[cwinmux] built main + preload -> dist/{main,preload}/index.cjs");
+console.log("[cwinmux] built main + preload -> dist/{main,preload}/index.cjs (+ panel.cjs)");

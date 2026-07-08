@@ -29,23 +29,47 @@ import {
 } from "./tree";
 import type { SessionSnapshot } from "../../shared/ipc";
 
+/**
+ * M6: a surface is no longer terminal-only. Terminal surfaces run a PTY;
+ * browser/markdown/diff surfaces are native Electron WebContentsViews the main
+ * process composites over the pane rect. The split tree stays kind-agnostic
+ * (leaves are surface ids); the kind lives on the surface metadata record.
+ */
+export type SurfaceKind = "terminal" | "browser" | "markdown" | "diff";
+
 export interface SurfaceMeta {
   id: string;
+  /**
+   * M6: what this surface hosts. Terminal (PTY) by default; a browser pane, a
+   * markdown viewer, or a diff viewer for the composited WebContentsView panels.
+   */
+  kind: SurfaceKind;
   /**
    * The shell this surface runs. Starts as the renderer's request ("auto" for a
    * plain new surface, or an explicit kind like "wsl"/"pwsh" from the shell
    * picker). For an "auto" surface the resolved concrete kind is written back on
    * spawn; an explicit request (notably "wsl") is preserved so the sidebar label
    * and session restore keep the distro identity even when the Linux dev loop
-   * falls the spawn back to posix bash.
+   * falls the spawn back to posix bash. Unused for non-terminal surfaces.
    */
   shell: string;
   /** WSL distro name when this is a WSL surface; null otherwise. */
   distro: string | null;
   cwd: string | null;
   pid: number | null;
-  /** OSC 0/2 title, null until the shell/agent sets one. */
+  /** OSC 0/2 title (terminal) or the page/document title (browser/panels). */
   title: string | null;
+  /**
+   * M6 browser: the current committed URL (updated from main's nav-state push).
+   * Persisted so a restored browser surface reloads the same page. null for
+   * terminals.
+   */
+  url: string | null;
+  /**
+   * M6 markdown/diff: the file (markdown) or the git working directory (diff)
+   * the panel renders. Persisted for restore. null for terminals/browsers.
+   */
+  filePath: string | null;
   /**
    * M5: transient command typed into the shell once, right after the PTY
    * spawns (e.g. `claude --resume <id>` for the resume flow). NOT persisted to
@@ -54,8 +78,14 @@ export interface SurfaceMeta {
   initialInput: string | null;
 }
 
-/** Options for creating a new workspace/surface with a specific shell. */
+/** Options for creating a new workspace/surface with a specific shell/kind. */
 export interface NewWorkspaceOptions {
+  /** M6 surface kind ("terminal" default). */
+  kind?: SurfaceKind;
+  /** M6 browser initial URL. */
+  url?: string;
+  /** M6 markdown file / diff working directory. */
+  filePath?: string;
   /** Shell request ("auto" default, or a native kind / "wsl"). */
   shell?: string;
   /** WSL distro name (when shell === "wsl"). */
@@ -120,6 +150,16 @@ export interface WorkspaceStore {
   // --- splits / surfaces ---
   splitRight: (workspaceId?: string) => void;
   splitDown: (workspaceId?: string) => void;
+  /**
+   * M6: split the workspace's focused pane into a new surface of any kind and
+   * focus it. Returns the new surface id (or null when the workspace is gone).
+   * The single generic split path — splitRight/splitDown delegate here.
+   */
+  splitSurface: (
+    orientation: Orientation,
+    opts?: NewWorkspaceOptions,
+    workspaceId?: string,
+  ) => string | null;
   closeSurface: (surfaceId: string) => void;
   focusSurface: (workspaceId: string, surfaceId: string) => void;
   setRatio: (workspaceId: string, nodeId: string, ratio: number) => void;
@@ -131,6 +171,8 @@ export interface WorkspaceStore {
     runtime: { pid: number; shell: string; cwd: string },
   ) => void;
   setSurfaceTitle: (surfaceId: string, title: string) => void;
+  /** M6: update a browser surface's committed URL (nav-state push + restore). */
+  setSurfaceUrl: (surfaceId: string, url: string) => void;
 
   // --- chrome ---
   toggleSidebar: () => void;
@@ -165,11 +207,14 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     const id = `surface:${seq}`;
     surfaces[id] = {
       id,
+      kind: opts?.kind ?? "terminal",
       shell: opts?.shell ?? "auto",
       distro: opts?.distro ?? null,
       cwd: opts?.cwd ?? null,
       pid: null,
       title: null,
+      url: opts?.url ?? null,
+      filePath: opts?.filePath ?? null,
       initialInput: opts?.initialInput ?? null,
     };
     return { id, nextSeq: seq + 1 };
@@ -205,13 +250,17 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     };
   }
 
-  function doSplit(workspaceId: string | undefined, orientation: Orientation): void {
+  function doSplit(
+    workspaceId: string | undefined,
+    orientation: Orientation,
+    opts?: NewWorkspaceOptions,
+  ): string | null {
     const state = get();
     const wsId = workspaceId ?? state.activeWorkspaceId;
     const ws = state.workspaces.find((w) => w.id === wsId);
-    if (!ws) return;
+    if (!ws) return null;
     const surfaces = { ...state.surfaces };
-    const { id: newSurfaceId, nextSeq } = makeSurface(surfaces, state.surfaceSeq);
+    const { id: newSurfaceId, nextSeq } = makeSurface(surfaces, state.surfaceSeq, opts);
     const nodeId = `node:${state.nodeSeq}`;
     const tree = splitLeaf(ws.tree, ws.focusedSurfaceId, orientation, nodeId, newSurfaceId);
     set({
@@ -222,6 +271,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         w.id === wsId ? { ...w, tree, focusedSurfaceId: newSurfaceId } : w,
       ),
     });
+    return newSurfaceId;
   }
 
   // Initial: one workspace, one surface.
@@ -323,8 +373,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       });
     },
 
-    splitRight: (workspaceId) => doSplit(workspaceId, "horizontal"),
-    splitDown: (workspaceId) => doSplit(workspaceId, "vertical"),
+    splitRight: (workspaceId) => void doSplit(workspaceId, "horizontal"),
+    splitDown: (workspaceId) => void doSplit(workspaceId, "vertical"),
+    splitSurface: (orientation, opts, workspaceId) => doSplit(workspaceId, orientation, opts),
 
     closeSurface: (surfaceId) => {
       const state = get();
@@ -397,6 +448,13 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       set({ surfaces: { ...state.surfaces, [surfaceId]: { ...meta, title } } });
     },
 
+    setSurfaceUrl: (surfaceId, url) => {
+      const state = get();
+      const meta = state.surfaces[surfaceId];
+      if (!meta || meta.url === url) return;
+      set({ surfaces: { ...state.surfaces, [surfaceId]: { ...meta, url } } });
+    },
+
     toggleSidebar: () => set({ sidebarCollapsed: !get().sidebarCollapsed }),
     setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
     setSidebarWidth: (width) => {
@@ -408,13 +466,25 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     hydrate: (snapshot) => {
       const surfaces: Record<string, SurfaceMeta> = {};
       for (const [id, s] of Object.entries(snapshot.surfaces)) {
+        // M6: kind/url/filePath ride the snapshot as extra (schema-tolerant)
+        // fields so a restored browser surface reloads its URL and panels
+        // re-render their file/diff. `session-store` spreads unknown surface
+        // keys through save + load, so no schema-package change is needed.
+        const extra = s as typeof s & {
+          kind?: SurfaceKind;
+          url?: string | null;
+          filePath?: string | null;
+        };
         surfaces[id] = {
           id,
+          kind: extra.kind ?? "terminal",
           shell: s.shell,
           distro: s.distro ?? null,
           cwd: s.cwd,
           pid: null, // fresh PTYs get new pids on respawn
           title: s.title,
+          url: extra.url ?? null,
+          filePath: extra.filePath ?? null,
           initialInput: null, // resume-on-restore rides RestoreSurface, not meta
         };
       }

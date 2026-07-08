@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<!--
+  M6 diff viewer (cwinmux-authored, committed).
+
+  A self-contained unified-diff renderer for the diff surface. It receives a
+  `git diff` and a theme through window.cmuxAgentBridge — the SAME reused
+  webviews bridge contract cmux's own diff panel uses (applyTheme / receive) —
+  provided by dist/preload/panel.cjs. Themed entirely through --panel-* CSS
+  custom properties the bridge sets from the resolved ghostty appearance.
+
+  The full upstream cmux TanStack diff bundle (Resources/markdown-viewer/
+  diff-viewer + webviews-app) can be dropped in later behind the same surface
+  + bridge; its file data arrives lazily via the agentSession native handler,
+  which is follow-up work (see scripts/build-webviews.mjs).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>git diff</title>
+<style>
+  :root {
+    --panel-page-background: #1e1e1e;
+    --panel-surface-background: #181818;
+    --panel-text: #d4d4d4;
+    --panel-muted-text: #8b949e;
+    --panel-border: #30363d;
+    --panel-accent: #3b82f6;
+    --panel-addition: rgba(46, 160, 67, 0.18);
+    --panel-deletion: rgba(248, 81, 73, 0.18);
+  }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--panel-page-background);
+    color: var(--panel-text);
+    font-family: "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+  }
+  #diff-root { padding: 8px 10px 24px; }
+  .diff-empty { color: var(--panel-muted-text); padding: 16px; }
+  .diff-file {
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    margin-bottom: 14px;
+    overflow: hidden;
+  }
+  .diff-file-header {
+    background: var(--panel-surface-background);
+    border-bottom: 1px solid var(--panel-border);
+    padding: 6px 10px;
+    font-weight: 600;
+    color: var(--panel-text);
+    word-break: break-all;
+  }
+  .diff-hunk-header {
+    color: var(--panel-accent);
+    background: color-mix(in srgb, var(--panel-accent) 8%, transparent);
+    padding: 2px 10px;
+    white-space: pre-wrap;
+  }
+  .diff-line {
+    display: flex;
+    white-space: pre;
+    padding: 0 6px;
+  }
+  .diff-line.add { background: var(--panel-addition); }
+  .diff-line.del { background: var(--panel-deletion); }
+  .diff-gutter {
+    width: 3.2em;
+    flex: 0 0 auto;
+    text-align: right;
+    padding-right: 10px;
+    color: var(--panel-muted-text);
+    user-select: none;
+  }
+  .diff-code { flex: 1 1 auto; }
+</style>
+</head>
+<body>
+<div id="diff-root"><div class="diff-empty">Loading diff…</div></div>
+<script>
+(function () {
+  var root = document.getElementById("diff-root");
+
+  function esc(s) {
+    var d = document.createElement("div");
+    d.textContent = s == null ? "" : String(s);
+    return d.innerHTML;
+  }
+
+  function renderDiff(text) {
+    var src = String(text == null ? "" : text);
+    if (src.trim() === "") {
+      root.innerHTML = '<div class="diff-empty">No changes (working tree clean).</div>';
+      return;
+    }
+    var lines = src.split("\n");
+    var html = [];
+    var inFile = false;
+    var oldNo = 0, newNo = 0;
+
+    function closeFile() {
+      if (inFile) { html.push("</div>"); inFile = false; }
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.indexOf("diff --git ") === 0) {
+        closeFile();
+        var path = line.replace(/^diff --git a\//, "").replace(/ b\/.*$/, "");
+        html.push('<div class="diff-file" data-testid="diff-file">');
+        html.push('<div class="diff-file-header" data-testid="diff-file-header">' + esc(path) + "</div>");
+        inFile = true;
+        continue;
+      }
+      if (!inFile) continue;
+      if (line.indexOf("index ") === 0 || line.indexOf("--- ") === 0 ||
+          line.indexOf("+++ ") === 0 || line.indexOf("new file") === 0 ||
+          line.indexOf("deleted file") === 0 || line.indexOf("similarity ") === 0 ||
+          line.indexOf("rename ") === 0 || line.indexOf("old mode") === 0 ||
+          line.indexOf("new mode") === 0) {
+        continue;
+      }
+      var hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+      if (hunk) {
+        oldNo = parseInt(hunk[1], 10);
+        newNo = parseInt(hunk[2], 10);
+        html.push('<div class="diff-hunk-header">' + esc(line) + "</div>");
+        continue;
+      }
+      var cls = "", g1 = "", g2 = "";
+      var c = line.charAt(0);
+      if (c === "+") { cls = "add"; g2 = newNo++; }
+      else if (c === "-") { cls = "del"; g1 = oldNo++; }
+      else { g1 = oldNo++; g2 = newNo++; }
+      html.push(
+        '<div class="diff-line ' + cls + '">' +
+          '<span class="diff-gutter">' + (g1 || "") + "</span>" +
+          '<span class="diff-gutter">' + (g2 || "") + "</span>" +
+          '<span class="diff-code">' + esc(line) + "</span>" +
+        "</div>"
+      );
+    }
+    closeFile();
+    root.innerHTML = html.join("") || '<div class="diff-empty">No changes.</div>';
+  }
+
+  // Expose a direct entry too (parity with the markdown viewer's global API).
+  window.__cwinmuxRenderDiff = renderDiff;
+
+  function handle(event) {
+    if (!event || typeof event !== "object") return;
+    if (event.type === "diff.set") {
+      if (typeof event.title === "string" && event.title.trim() !== "") {
+        document.title = event.title;
+      }
+      renderDiff(event.diff);
+    }
+  }
+
+  if (window.cmuxAgentBridge && typeof window.cmuxAgentBridge.subscribe === "function") {
+    window.cmuxAgentBridge.subscribe(handle);
+  }
+})();
+</script>
+</body>
+</html>

@@ -33,6 +33,11 @@ extraResources:
   # runtime in userData/cli-bin exec it via ELECTRON_RUN_AS_NODE.
   - from: ../../packages/cli/dist/cwinmux.cjs
     to: cli/cwinmux.cjs
+  # M6: the composited panel viewers (markdown.html built from the upstream
+  # cmux markdown bundle by scripts/build-webviews.mjs; diff.html authored).
+  # PanelService resolves process.resourcesPath/webviews when packaged.
+  - from: resources/webviews
+    to: webviews
 
 win:
   target:

@@ -1,6 +1,7 @@
 import { memo, useCallback, useRef } from "react";
 import type { SplitNode, TreeNode } from "./store/tree";
 import { TerminalPane } from "./TerminalPane";
+import { PanelPane } from "./PanelPane";
 import { useWorkspaceStore } from "./store/workspaceStore";
 
 interface NodeProps {
@@ -68,11 +69,47 @@ const SplitNodeView = memo(function SplitNodeView({
   );
 });
 
+/** A leaf renders a terminal or a composited panel, by its surface kind. */
+const LeafPane = memo(function LeafPane({
+  surfaceId,
+  workspaceId,
+  focused,
+  onFocusRequest,
+}: {
+  surfaceId: string;
+  workspaceId: string;
+  focused: boolean;
+  onFocusRequest: (surfaceId: string) => void;
+}) {
+  // Kind is stable per surface, but read reactively so a surface that gains a
+  // kind on restore/hydrate renders the right pane on first paint.
+  const kind = useWorkspaceStore((s) => s.surfaces[surfaceId]?.kind ?? "terminal");
+  if (kind !== "terminal") {
+    return (
+      <PanelPane
+        surfaceId={surfaceId}
+        workspaceId={workspaceId}
+        kind={kind}
+        focused={focused}
+        onFocusRequest={onFocusRequest}
+      />
+    );
+  }
+  return (
+    <TerminalPane
+      surfaceId={surfaceId}
+      workspaceId={workspaceId}
+      focused={focused}
+      onFocusRequest={onFocusRequest}
+    />
+  );
+});
+
 function RenderNode(props: NodeProps) {
   const { node } = props;
   if (node.type === "leaf") {
     return (
-      <TerminalPane
+      <LeafPane
         surfaceId={node.surfaceId}
         workspaceId={props.workspaceId}
         focused={node.surfaceId === props.focusedSurfaceId}

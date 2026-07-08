@@ -471,6 +471,117 @@ body.resizing-sidebar .sidebar-resizer {
   border-color: color-mix(in srgb, var(--cmux-accent) 85%, transparent);
 }
 
+/* ---------- M6: composited panels (browser / markdown / diff) ---------- */
+/* The pane box mirrors .terminal-pane; the .panel-content region is left empty
+   in the DOM (main paints a native WebContentsView over its rect). */
+.panel-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--cmux-terminal-bg, var(--bg));
+  border: 1.5px solid transparent;
+}
+.panel-pane.focused {
+  border-color: color-mix(in srgb, var(--cmux-accent) 85%, transparent);
+}
+.panel-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Fallback fill visible only in the 1-frame gap before the native view lands. */
+  background: var(--cmux-terminal-bg, #1e1e1e);
+}
+
+/* Browser top-chrome (address bar). Metrics track BrowserChromeMetrics:
+   omnibar 12px text / 18px field, 26px nav hit targets. */
+.browser-chrome {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #181818) 90%, black);
+  border-bottom: 1px solid var(--divider);
+  -webkit-app-region: no-drag;
+}
+.browser-nav-btn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cmux-terminal-fg, #d4d4d4);
+  cursor: pointer;
+}
+.browser-nav-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 14%, transparent);
+}
+.browser-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.browser-favicon {
+  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.browser-favicon img {
+  border-radius: 2px;
+}
+.browser-omnibar {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 18px;
+  font-size: 12px;
+  font-family: var(--ui-font);
+  padding: 3px 8px;
+  box-sizing: content-box;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--cmux-terminal-fg, #888) 18%, transparent);
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #1e1e1e) 98%, transparent);
+  color: var(--cmux-terminal-fg, #eaeaea);
+  outline: none;
+}
+.browser-omnibar:focus {
+  border-color: color-mix(in srgb, var(--cmux-accent) 70%, transparent);
+}
+.browser-title {
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #888) 60%, transparent);
+}
+
+/* Markdown / diff header strip. */
+.panel-header {
+  height: 28px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #cfcfcf) 78%, transparent);
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #181818) 90%, black);
+  border-bottom: 1px solid var(--divider);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Mount slot owned by React; the cached instance's .terminal-host element is
    reparented into it across split restructures (see terminal-instance.ts). */
 .terminal-slot {

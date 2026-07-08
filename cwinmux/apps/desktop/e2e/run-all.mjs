@@ -1,4 +1,4 @@
-// run-all.mjs — tiny sequential runner for the e2e suites (smoke, then m1).
+// run-all.mjs — tiny sequential runner for the e2e suites (smoke → m1..m6).
 // Each suite is its own process so a crash in one can't mask the other;
 // output streams through. Exits nonzero if any suite fails.
 import { spawnSync } from "node:child_process";
@@ -15,6 +15,7 @@ const suites = [
   "m3b.e2e.mjs",
   "m4.e2e.mjs",
   "m5.e2e.mjs",
+  "m6.e2e.mjs",
 ];
 
 let failed = 0;

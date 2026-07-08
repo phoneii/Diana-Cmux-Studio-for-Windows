@@ -6,6 +6,7 @@
  * resolution (`CMUX_*` first, `CWINMUX_*` aliases), ref/index/UUID handles,
  * `--json` / `--id-format` presentation, and no-socket verbs.
  */
+import { resolve as resolvePath } from "node:path";
 import {
   isUuid,
   resolveSocketPassword,
@@ -162,6 +163,9 @@ const VERB_TABLE: Record<string, Verb> = {
   notify: runNotify,
   wsl: runWsl,
   hooks: runHooks,
+  browser: runBrowser,
+  markdown: runMarkdown,
+  diff: runDiff,
 };
 
 async function dispatch(command: string, args: string[], context: CommandContext): Promise<void> {
@@ -619,4 +623,96 @@ async function runHooksStatus(args: string[], context: CommandContext): Promise<
     context.io.stdout(`  ${name}: ${installed}${onPath}`);
   }
   context.io.stdout(`  bridge: ${bridgeExists ? "present" : "absent"}`);
+}
+
+/**
+ * `cwinmux browser <open|navigate|back|forward|reload|get-url|focus>` (M6) —
+ * the browser.* control-method subset (docs/agent-browser-port-spec.md naming).
+ * `open` creates a browser pane; the rest target a surface (`--surface`) or the
+ * sole live browser pane when unambiguous.
+ */
+async function runBrowser(args: string[], context: CommandContext): Promise<void> {
+  const sub = args[0];
+  const rest = args.slice(1);
+  const { value: surface, rest: rest1 } = parseOption(rest, "--surface");
+  const positional = rest1.filter((t) => t !== "--");
+
+  const surfaceParam: JsonObject = {};
+  if (surface !== undefined) surfaceParam["surface_id"] = surface;
+
+  switch (sub) {
+    case "open":
+    case "goto":
+    case "navigate": {
+      const url = positional[0];
+      if (url === undefined) throw new CLIError(`browser ${sub} requires <url>`);
+      const method = sub === "open" ? "browser.open" : "browser.navigate";
+      const params: JsonObject = { url, ...surfaceParam };
+      const { value: target } = parseOption(rest1, "--workspace");
+      if (target !== undefined) params["workspace_id"] = target;
+      const { present: newWs } = parseFlag(rest1, "--new-workspace");
+      if (newWs) params["new_workspace"] = true;
+      const payload = await context.client.request(method, params);
+      if (context.json) {
+        context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+        return;
+      }
+      const handle = typeof payload["surface_ref"] === "string" ? payload["surface_ref"] : payload["surface_id"];
+      const url2 = typeof payload["url"] === "string" ? payload["url"] : url;
+      context.io.stdout(`${String(handle)}  ${url2}`);
+      return;
+    }
+    case "back":
+    case "forward":
+    case "reload":
+    case "focus": {
+      const payload = await context.client.request(`browser.${sub}`, surfaceParam);
+      if (context.json) {
+        context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+        return;
+      }
+      context.io.stdout("OK");
+      return;
+    }
+    case "get-url":
+    case "url": {
+      const payload = await context.client.request("browser.get-url", surfaceParam);
+      if (context.json) {
+        context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+        return;
+      }
+      context.io.stdout(typeof payload["url"] === "string" ? (payload["url"] as string) : "");
+      return;
+    }
+    default:
+      throw new CLIError(
+        "Usage: cwinmux browser <open|navigate|back|forward|reload|get-url|focus> [--surface <id>] [<url>]",
+      );
+  }
+}
+
+/** `cwinmux markdown <file>` (M6) — open a live-reloading markdown viewer pane. */
+async function runMarkdown(args: string[], context: CommandContext): Promise<void> {
+  const positional = args.filter((t) => t !== "--" && !t.startsWith("--"));
+  const file = positional[0];
+  if (file === undefined) throw new CLIError("markdown requires <file>");
+  const abs = resolvePath(process.cwd(), file);
+  const payload = await context.client.request("markdown.open", { path: abs });
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  context.io.stdout(textHandle(payload, context.idFormat, "surface"));
+}
+
+/** `cwinmux diff [--cwd <dir>]` (M6) — open a diff viewer pane for a repo's `git diff`. */
+async function runDiff(args: string[], context: CommandContext): Promise<void> {
+  const { value: cwd } = parseOption(args, "--cwd");
+  const abs = resolvePath(process.cwd(), cwd ?? ".");
+  const payload = await context.client.request("diff.open", { cwd: abs });
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  context.io.stdout(textHandle(payload, context.idFormat, "surface"));
 }

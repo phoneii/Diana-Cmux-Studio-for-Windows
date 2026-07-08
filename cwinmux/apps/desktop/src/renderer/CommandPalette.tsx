@@ -120,6 +120,54 @@ export function CommandPalette() {
   }, [open, refreshSessions]);
 
   const commands: Command[] = useMemo(() => {
+    // M6: composited panel surfaces (browser / markdown / diff) as splits in
+    // the active workspace. Markdown opens a native file picker; diff targets
+    // the focused surface's cwd.
+    const panelCommands: Command[] = [
+      {
+        id: "panel:new-browser",
+        label: "New Browser Pane",
+        group: "panes",
+        hint: null,
+        run: () => {
+          useWorkspaceStore.getState().splitSurface("horizontal", {
+            kind: "browser",
+            url: "about:blank",
+          });
+        },
+      },
+      {
+        id: "panel:markdown",
+        label: "Open Markdown File…",
+        group: "panels",
+        hint: null,
+        run: () => {
+          void window.cwinmux.pickMarkdownFile().then((file) => {
+            if (file) {
+              useWorkspaceStore.getState().splitSurface("horizontal", {
+                kind: "markdown",
+                filePath: file,
+              });
+            }
+          });
+        },
+      },
+      {
+        id: "panel:diff",
+        label: "Show Git Diff",
+        group: "panels",
+        hint: null,
+        run: () => {
+          const s = useWorkspaceStore.getState();
+          const ws = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
+          const cwd = ws ? s.surfaces[ws.focusedSurfaceId]?.cwd ?? undefined : undefined;
+          s.splitSurface("horizontal", {
+            kind: "diff",
+            ...(cwd ? { filePath: cwd } : {}),
+          });
+        },
+      },
+    ];
     const shellCommands: Command[] = catalog.map((entry) => ({
       id: `new-workspace:${entry.id}`,
       label: `New Workspace with ${entry.label}`,
@@ -140,7 +188,7 @@ export function CommandPalette() {
         run: () => resumeSession(entry),
       };
     });
-    return [...resumeCommands, ...shellCommands, ...ACTION_COMMANDS];
+    return [...resumeCommands, ...shellCommands, ...panelCommands, ...ACTION_COMMANDS];
   }, [catalog, newWorkspace, sessions]);
 
   const rows: FilteredRow[] = useMemo(() => {
