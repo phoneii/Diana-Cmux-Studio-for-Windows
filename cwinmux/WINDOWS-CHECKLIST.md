@@ -36,4 +36,12 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] CLI: inside a pane, `cwinmux ping` → PONG; `cwinmux list-workspaces` shows real workspaces; `cwinmux send --surface surface:2 "echo hi`n"` (pwsh backtick-n) writes into another pane
 - [ ] Named pipe: from any Windows shell outside the app, `cwinmux ping` also works (shims dir on PATH inside app terminals only — run via the full path under %APPDATA%\cwinmux\cli-bin otherwise)
 
+## M3 — notifications, sidebar metadata, session restore
+
+- [ ] From a background workspace pane: `cwinmux notify --title Hi --body There` → blue ring on that pane, sidebar unread badge + latest text, bell badge; Windows toast appears only when the cwinmux window is NOT focused; clicking the toast focuses the right pane
+- [ ] Notification panel (bell click): rows render, clicking one navigates + marks read
+- [ ] Sidebar third line: in a git repo dir, branch + dirty dot appear; with `gh` installed and a PR branch, the PR chip; start a local server → port pill (Windows port scan uses netstat — report if pills never appear)
+- [ ] Session restore: build 2 workspaces with splits, run some commands, quit, relaunch → layout + scrollback restored above a "session restored" divider, shells respawn at the saved directory
+- [ ] Kill the app from Task Manager (unclean), relaunch → still restores
+
 Findings → report in chat; fixes land without blocking later milestones.
