@@ -3,7 +3,7 @@
 Optional final-acceptance checks for behaviors that only exist on Windows.
 Claude's Linux e2e loop (xvfb + Playwright, `npm run e2e`) gates milestones;
 these items verify the Windows-only seams whenever convenient. Run the
-current build from `cwinmux/dist/` (via `\\wsl$\...\workspace\cwinmux\cwinmux\dist\`).
+current build from `cmux-win/dist/` (via `\\wsl$\...\workspace\cwinmux\cwinmux\dist\`).
 Unsigned build → SmartScreen: More info → Run anyway.
 
 ## M0 — hello-terminal (build: cmux-win-0.1.0-win.zip)

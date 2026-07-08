@@ -4,7 +4,7 @@ This directory is the **Windows app** (Electron + TypeScript) of the cmux-win
 fork. The repo root's CLAUDE.md and `skills/` are **upstream macOS cmux
 contributor rules — they do NOT apply here** (no Xcode, no reload.sh, no
 Swift packaging, no xcstrings localization). Upstream code outside
-`cwinmux/` is read-only behavioral spec; never modify it.
+`cmux-win/` is read-only behavioral spec; never modify it.
 
 ## Ground rules
 
@@ -25,7 +25,7 @@ Swift packaging, no xcstrings localization). Upstream code outside
 - npm workspaces from this directory (`npm install` / `npm test` here, not
   at the repo root — the root `package.json`/`bun.lock` is upstream's).
 - `npm run build:win` cross-builds the Windows portable artifact from Linux
-  (see `scripts/build-win.mjs`); output lands in `cwinmux/dist/` for the
+  (see `scripts/build-win.mjs`); output lands in `cmux-win/dist/` for the
   user to run on the Windows host via `\\wsl$`.
 - `scripts/fetch-node-pty-win32.mjs` assembles node-pty win32-x64 binaries
   from the npm tarball (they ship prebuilt; never node-gyp for Windows).
@@ -59,9 +59,8 @@ Swift packaging, no xcstrings localization). Upstream code outside
 
 ## Internal codename
 
-This fork was developed under the codename **cwinmux** (the directory you
-are in is still named `cwinmux/` and the repo root's plan docs refer to it
-that way). Wire- and state-level identifiers — env vars (`CWINMUX_*`), the
+This fork was developed under the codename **cwinmux**. Wire- and
+state-level identifiers — env vars (`CWINMUX_*`), the
 named pipe (`\\.\pipe\cwinmux`), relay/socket paths
 (`%LOCALAPPDATA%\cwinmux\relay`), install dirs (`~/.cwinmux/bin`), hook
 bridge filenames (`cwinmux-bridge.*`), and hook/config markers keep the

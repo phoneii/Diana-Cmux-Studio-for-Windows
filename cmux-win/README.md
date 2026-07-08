@@ -35,7 +35,7 @@ Unsigned dev builds trigger SmartScreen: More info → Run anyway.
 Linux (or WSL) dev loop — the app runs headlessly under xvfb with real PTYs:
 
 ```bash
-cd cwinmux
+cd cmux-win
 npm install --ignore-scripts   # node-pty ships prebuilds; no compiler needed
 npm run build
 npm test                        # all package unit suites
