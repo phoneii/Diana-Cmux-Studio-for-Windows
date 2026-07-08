@@ -3,7 +3,9 @@ import { Titlebar } from "./Titlebar";
 import { Sidebar } from "./Sidebar";
 import { WorkspaceView } from "./WorkspaceView";
 import { CommandPalette } from "./CommandPalette";
+import { NotificationPanel } from "./NotificationPanel";
 import { useWorkspaceStore } from "./store/workspaceStore";
+import { installNotifications } from "./store/notificationStore";
 import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
 import "./test-hook";
@@ -31,6 +33,10 @@ export function App() {
   // through the same matchChord/dispatch from their custom key handler).
   useEffect(() => installWindowKeybindings(), []);
 
+  // M3a: notification bridge — mirror main's state machine into the renderer
+  // store and push the focus picture back to main.
+  useEffect(() => installNotifications(), []);
+
   // Theme engine: initial fetch + live pushes (OS scheme flips re-resolve).
   useEffect(() => {
     let alive = true;
@@ -52,18 +58,13 @@ export function App() {
   }, [theme]);
 
   // OSC 0/2 titles route to the owning surface (keyed by surfaceId); the
-  // workspace title follows its focused surface. Notifications log for now
-  // (rings/panel/toasts are M3).
+  // workspace title follows its focused surface. OSC notifications now drive
+  // the main-process state machine (rings/panel/badges/toasts) via the
+  // notification bridge above — the renderer no longer handles them directly.
   useEffect(() => {
     const offTitle = window.cwinmux.onTitle((e) => setSurfaceTitle(e.surfaceId, e.title));
-    const offNotification = window.cwinmux.onNotification((e) => {
-      console.log(
-        `[cwinmux] notification (${e.source}): ${e.title ? `${e.title}: ` : ""}${e.body}`,
-      );
-    });
     return () => {
       offTitle();
-      offNotification();
     };
   }, [setSurfaceTitle]);
 
@@ -123,6 +124,7 @@ export function App() {
         </main>
       </div>
       <CommandPalette />
+      <NotificationPanel />
     </div>
   );
 }

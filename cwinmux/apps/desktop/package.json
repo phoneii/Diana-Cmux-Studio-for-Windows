@@ -18,6 +18,7 @@
     "@cwinmux/pty": "0.1.0",
     "@cwinmux/control-protocol": "0.1.0",
     "@cwinmux/keybindings": "0.1.0",
+    "@cwinmux/notifications": "0.1.0",
     "@cwinmux/osc": "0.1.0",
     "@cwinmux/shell-integration": "0.1.0",
     "@cwinmux/ghostty-theme": "0.1.0",

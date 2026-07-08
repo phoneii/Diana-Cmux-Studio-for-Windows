@@ -50,10 +50,22 @@ interface SurfaceState {
 
 export type SendFn = (channel: string, payload: unknown) => void;
 
+/** Notified when a surface emits an OSC 9/777/99 notification (M3a). */
+export type OscNotificationSink = (
+  surfaceId: SurfaceId,
+  source: "osc9" | "osc777" | "osc99",
+  title: string | null,
+  body: string,
+) => void;
+
 export class OscEventHub {
   private readonly surfaces = new Map<SurfaceId, SurfaceState>();
 
-  constructor(private readonly send: SendFn) {}
+  constructor(
+    private readonly send: SendFn,
+    /** M3a: forward notifications to the NotificationService (state machine). */
+    private readonly onNotification?: OscNotificationSink,
+  ) {}
 
   /** Create the surface's parser (idempotent). Call at spawn. */
   attach(surfaceId: SurfaceId): void {
@@ -161,6 +173,8 @@ export class OscEventHub {
           title: event.title,
           body: event.body,
         });
+        // M3a: drive the notification state machine (rings/badges/panel/toast).
+        this.onNotification?.(surfaceId, event.source, event.title, event.body);
         return;
       }
     }

@@ -23,6 +23,11 @@ import { useWorkspaceStore, workspaceSurfaceCount } from "../store/workspaceStor
 import { collectSurfaces } from "../store/tree";
 import { directionalTarget, getPane } from "../pane-registry";
 import { usePaletteStore } from "../palette-store";
+import {
+  dispatchNotifAction,
+  navigateTo,
+  useNotificationStore,
+} from "../store/notificationStore";
 
 /**
  * Actions cwinmux implements today. Everything else in the catalog stays out
@@ -47,6 +52,10 @@ export const IMPLEMENTED_ACTIONS: ReadonlySet<string> = new Set([
   "commandPalettePrevious",
   "find",
   "hideFind",
+  // M3a: notifications.
+  "showNotifications",
+  "jumpToUnread",
+  "markOldestUnreadAndJumpNext",
 ]);
 
 // One resolver for the whole window; bindings restricted to implemented
@@ -186,6 +195,25 @@ export function executeAction(actionId: string, digit?: number): boolean {
       getPane(ws.focusedSurfaceId)?.setFindBarOpen(false);
       return true;
     }
+
+    case "showNotifications":
+      // cmux Cmd+I / Windows Ctrl+I — toggle the notification panel.
+      useNotificationStore.getState().togglePanel();
+      return true;
+
+    case "jumpToUnread":
+      // Cmd+Shift+U — navigate to the latest unread notification.
+      void dispatchNotifAction({ type: "jumpToLatestUnread" }).then((target) =>
+        navigateTo(target),
+      );
+      return true;
+
+    case "markOldestUnreadAndJumpNext":
+      // Cmd+Ctrl+U — mark the current as oldest unread, jump to the next.
+      void dispatchNotifAction({ type: "markOldestUnreadAndJumpNext" }).then((target) =>
+        navigateTo(target),
+      );
+      return true;
 
     default:
       return false; // not implemented — let the keystroke fall through

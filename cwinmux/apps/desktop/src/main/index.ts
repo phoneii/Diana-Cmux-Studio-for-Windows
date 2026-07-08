@@ -13,10 +13,16 @@ import { registerTerminalIpc } from "./ipc";
 import { initShellIntegration } from "./shell-integration";
 import { ensureCliShims } from "./cli-shims";
 import { startControlServer, resolveServerSocketRef, type ControlPlane } from "./control/server";
+import { NotificationService } from "./notifications/notification-service";
 
 // Single window for M0; multi-window arrives in M8.
 let mainWindow: BrowserWindow | null = null;
 let controlPlane: ControlPlane | null = null;
+let notifications: NotificationService | null = null;
+
+// M3a: identify the app to Windows so notification toasts group under cwinmux
+// in the Action Center (not "electron.app.*"). Must run before any toast.
+app.setAppUserModelId("com.cwinmux.app");
 
 async function start(): Promise<void> {
   // M1: materialize the OSC 133 shell-integration scripts once per app run
@@ -30,16 +36,26 @@ async function start(): Promise<void> {
   const password = resolveSocketPassword(process.env);
 
   mainWindow = createMainWindow();
-  const registered = await registerTerminalIpc(mainWindow, {
-    shimsDir: shims.shimsDir,
-    socketRef,
-    password,
-  });
+
+  // M3a: notification state machine. Created before the terminal IPC so OSC
+  // notifications and surface bindings route into it from the first spawn.
+  notifications = new NotificationService(mainWindow);
+
+  const registered = await registerTerminalIpc(
+    mainWindow,
+    {
+      shimsDir: shims.shimsDir,
+      socketRef,
+      password,
+    },
+    notifications,
+  );
 
   // M2p2: control server (unix socket / named pipe), dispatching into the
   // renderer store over the facade bridge. Starts before the renderer loads
   // so the socket exists by the time the first shell can type `cwinmux`.
-  controlPlane = await startControlServer(mainWindow, registered.host);
+  // M3a: also registers the notification.* methods + hands over the bridge.
+  controlPlane = await startControlServer(mainWindow, registered.host, notifications);
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -62,6 +78,8 @@ app.on("will-quit", () => {
   // (the re-issued quit never completes — observed under the e2e harness).
   // The unix socket file is unlinked synchronously here; a crash leftover is
   // handled anyway by the stale-socket unlink on next bind.
+  notifications?.dispose();
+  notifications = null;
   const closing = controlPlane;
   controlPlane = null;
   if (closing !== null) {

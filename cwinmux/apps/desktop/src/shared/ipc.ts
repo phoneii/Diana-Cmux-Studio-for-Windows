@@ -14,10 +14,12 @@ import type {
   PromptMark,
 } from "@cwinmux/osc";
 import type { Appearance, XtermTheme } from "@cwinmux/ghostty-theme";
+import type { JumpTarget, NotificationView } from "@cwinmux/notifications";
 
 export type { SurfaceId, ShellKind };
 export type { OscTerminalEvent, OscNotificationSource, PromptMark };
 export type { Appearance, XtermTheme };
+export type { JumpTarget, NotificationView } from "@cwinmux/notifications";
 
 /** Channel identifiers. Keep them namespaced (`term:`) for the growing surface. */
 export const Channels = {
@@ -41,6 +43,16 @@ export const Channels = {
   // (request/response with correlation ids; see main/control/renderer-bridge).
   ctlRequest: "ctl:request",
   ctlResponse: "ctl:response",
+  // M3a: notification state machine (owned by main; see main/notifications).
+  //   notifState  — main pushes the whole NotificationView on every change.
+  //   notifGet    — renderer pulls the current view on mount.
+  //   notifAction — renderer-driven mutation (mark read / dismiss / jump…).
+  //   notifFocus  — renderer pushes its focus picture (active ws + focused
+  //                 surface per ws) so main computes suppression/withdraw.
+  notifState: "notif:state",
+  notifGet: "notif:get",
+  notifAction: "notif:action",
+  notifFocus: "notif:focus",
 } as const;
 
 /**
@@ -184,6 +196,36 @@ export interface ThemePayload {
   cssVars: Record<string, string>;
 }
 
+// ---------------------------------------------------------------------------
+// M3a: notification state machine bridge (main owns the store; renderer views)
+// ---------------------------------------------------------------------------
+
+/** The renderer's focus picture, pushed to main to drive suppression/withdraw.
+ *  (Window focus is owned by main via BrowserWindow focus/blur events.) */
+export interface NotifFocusPush {
+  activeWorkspaceId: string | null;
+  /** Focused surface id per workspace id. */
+  focusedSurfaceByWorkspace: Record<string, string | undefined>;
+}
+
+/** Renderer-driven notification mutations (the store lives in main). */
+export type NotifAction =
+  | { type: "markRead"; id: string }
+  | { type: "markAllRead" }
+  | { type: "markReadForWorkspace"; workspaceId: string }
+  | { type: "markReadForSurface"; workspaceId: string; surfaceId: string | null }
+  | { type: "dismiss"; id: string }
+  | { type: "clear" }
+  | { type: "jumpToLatestUnread" }
+  | { type: "jumpToOldestUnread" }
+  | { type: "markOldestUnreadAndJumpNext" };
+
+/** Reply to a NotifAction: the fresh view + an optional navigation target. */
+export interface NotifActionResult {
+  view: NotificationView;
+  jump?: JumpTarget | null;
+}
+
 /**
  * The surface API exposed on `window.cwinmux` by the preload bridge.
  * on* methods return an unsubscribe function.
@@ -209,6 +251,15 @@ export interface CwinmuxApi {
   /** M2p2: control facade bridge — main asks, the renderer store answers. */
   onControlRequest(cb: (request: ControlBridgeRequest) => void): () => void;
   controlRespond(response: ControlBridgeResponse): void;
+  // M3a: notifications.
+  /** Current notification view (for a late-mounting renderer). */
+  getNotifications(): Promise<NotificationView>;
+  /** Subscribe to notification-view pushes (any store change). */
+  onNotifications(cb: (view: NotificationView) => void): () => void;
+  /** Run a notification mutation in main; resolves with the fresh view. */
+  notifyAction(action: NotifAction): Promise<NotifActionResult>;
+  /** Push the renderer's focus picture to main (drives suppression/withdraw). */
+  pushNotifFocus(focus: NotifFocusPush): void;
 }
 
 declare global {

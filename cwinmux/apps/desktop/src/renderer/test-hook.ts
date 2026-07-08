@@ -12,6 +12,8 @@ import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
 import type { TreeNode } from "./store/tree";
 import { getPane, paneRect } from "./pane-registry";
 import { usePaletteStore } from "./palette-store";
+import { useNotificationStore } from "./store/notificationStore";
+import type { NotificationView } from "../shared/ipc";
 
 export interface LayoutSnapshot {
   activeWorkspaceId: string;
@@ -47,6 +49,10 @@ export interface CwinmuxTestApi {
   focusedSurface: () => string | null;
   /** Whether the command palette overlay is open (M2p2). */
   paletteOpen: () => boolean;
+  /** M3a: current notification view (mirror of main's state machine). */
+  notifications: () => NotificationView;
+  /** M3a: whether the notification panel is open. */
+  notifPanelOpen: () => boolean;
 }
 
 const api: CwinmuxTestApi = {
@@ -83,6 +89,8 @@ const api: CwinmuxTestApi = {
     return s.workspaces.find((w) => w.id === s.activeWorkspaceId)?.focusedSurfaceId ?? null;
   },
   paletteOpen: () => usePaletteStore.getState().open,
+  notifications: () => useNotificationStore.getState().view,
+  notifPanelOpen: () => useNotificationStore.getState().panelOpen,
 };
 
 function collect(node: TreeNode, out: string[]): void {

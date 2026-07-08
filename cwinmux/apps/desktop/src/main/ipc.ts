@@ -25,6 +25,7 @@ import { resolveCommand } from "./shell-resolver";
 import { integrationFor } from "./shell-integration";
 import { OscEventHub } from "./osc-events";
 import { ThemeService } from "./theme";
+import type { NotificationService } from "./notifications/notification-service";
 
 const FLUSH_MS = 4;
 
@@ -60,6 +61,8 @@ export interface TerminalEnvConfig {
 export async function registerTerminalIpc(
   win: BrowserWindow,
   termEnv: TerminalEnvConfig,
+  /** M3a: notification state machine — OSC notifications + surface binding. */
+  notifications?: NotificationService,
 ): Promise<RegisteredIpc> {
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
 
@@ -69,7 +72,14 @@ export async function registerTerminalIpc(
   };
 
   // M1: per-surface OSC event extraction + routing (title/prompt-mark/notification).
-  const oscHub = new OscEventHub(send);
+  // M3a: OSC 9/777/99 notifications also drive the notification state machine.
+  const oscHub = new OscEventHub(
+    send,
+    notifications
+      ? (surfaceId, source, title, body) =>
+          notifications.handleOscNotification(surfaceId, source, title, body)
+      : undefined,
+  );
 
   // M1: theme engine — resolve once, push again whenever the OS scheme flips.
   const theme = new ThemeService((payload) => send(Channels.theme, payload));
@@ -103,6 +113,7 @@ export async function registerTerminalIpc(
       flush(surfaceId); // drain buffered output before signalling exit
       pending.delete(surfaceId);
       oscHub.detach(surfaceId);
+      notifications?.unbindSurface(surfaceId);
       send(Channels.exit, { surfaceId, exitCode });
     },
   };
@@ -162,11 +173,14 @@ export async function registerTerminalIpc(
     if (spec.distro !== undefined) full.distro = spec.distro;
 
     oscHub.attach(spec.surfaceId);
+    // M3a: bind surface→workspace so OSC/socket notifications attribute right.
+    notifications?.bindSurface(spec.surfaceId, spec.workspaceId);
     try {
       const { pid } = await host.spawn(full);
       return { pid, shell: resolved.kind, cwd: collapseHome(effectiveCwd) };
     } catch (err) {
       oscHub.detach(spec.surfaceId);
+      notifications?.unbindSurface(spec.surfaceId);
       throw err;
     }
   });

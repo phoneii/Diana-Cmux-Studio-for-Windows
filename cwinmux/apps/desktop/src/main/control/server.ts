@@ -29,6 +29,7 @@ import type { BrowserWindow } from "electron";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
 import { DesktopAppFacade } from "./app-facade";
 import { RendererBridge } from "./renderer-bridge";
+import type { NotificationService } from "../notifications/notification-service";
 
 export interface ControlPlane {
   readonly server: ControlServer;
@@ -64,6 +65,8 @@ export function resolveServerSocketRef(env: NodeJS.ProcessEnv = process.env): st
 export async function startControlServer(
   win: BrowserWindow,
   host: SessionHost,
+  /** M3a: registers the `notification.*` methods + gets the bridge for toasts. */
+  notifications?: NotificationService,
 ): Promise<ControlPlane> {
   const socketRef = resolveServerSocketRef();
   const password = resolveSocketPassword(process.env);
@@ -74,6 +77,14 @@ export async function startControlServer(
     ...(password !== undefined ? { password, requireAuthForLocalTransports: true } : {}),
   });
   attachFacade(server, facade);
+  // M3a: the notification.* methods are registered on the server via its
+  // public register() API (the AppFacade interface lives in another package
+  // and is out of this workstream's scope), and the bridge is handed over so
+  // a toast click can navigate to the originating surface.
+  if (notifications) {
+    notifications.registerSocketMethods(server);
+    notifications.setBridge(bridge);
+  }
 
   let listener: TransportListener | null = null;
   try {

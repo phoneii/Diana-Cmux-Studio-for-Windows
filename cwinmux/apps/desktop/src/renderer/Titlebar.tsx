@@ -1,11 +1,12 @@
 import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
+import { useNotificationStore } from "./store/notificationStore";
 
 /**
  * Custom titlebar strip (drag region). Left cluster: sidebar toggle, a
- * notification bell placeholder (real rings/badge in M3), and a new-workspace
- * "+". Center-left shows the active workspace title. The right side is left
- * clear for the Windows overlay window controls (window.titleBarOverlay
- * reserves that space on win32; on Linux dev it's just empty).
+ * notification bell (global unread badge; click toggles the panel), and a
+ * new-workspace "+". Center-left shows the active workspace title. The right
+ * side is left clear for the Windows overlay window controls
+ * (window.titleBarOverlay reserves that space on win32; on Linux dev empty).
  */
 export function Titlebar() {
   const workspaces = useWorkspaceStore((s) => s.workspaces);
@@ -14,6 +15,10 @@ export function Titlebar() {
   const collapsed = useWorkspaceStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
   const newWorkspace = useWorkspaceStore((s) => s.newWorkspace);
+
+  const unreadTotal = useNotificationStore((s) => s.view.unreadTotal);
+  const panelOpen = useNotificationStore((s) => s.panelOpen);
+  const togglePanel = useNotificationStore((s) => s.togglePanel);
 
   const active = workspaces.find((w) => w.id === activeId);
   const title = active ? workspaceTitle(active, surfaces) : "cwinmux";
@@ -30,8 +35,21 @@ export function Titlebar() {
         >
           <SidebarIcon />
         </button>
-        <button type="button" className="tb-btn" title="Notifications" aria-label="Notifications" disabled>
+        <button
+          type="button"
+          className={panelOpen ? "tb-btn on tb-bell" : "tb-btn tb-bell"}
+          title="Notifications (Ctrl+I)"
+          aria-label={unreadTotal > 0 ? `Notifications, ${unreadTotal} unread` : "Notifications"}
+          data-testid="notif-bell"
+          data-unread={unreadTotal}
+          onClick={togglePanel}
+        >
           <BellIcon />
+          {unreadTotal > 0 && (
+            <span className="tb-bell-badge" data-testid="notif-bell-badge">
+              {unreadTotal > 99 ? "99+" : unreadTotal}
+            </span>
+          )}
         </button>
         <button
           type="button"

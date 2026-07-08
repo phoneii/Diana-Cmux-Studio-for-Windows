@@ -530,3 +530,242 @@ body.resizing-sidebar .sidebar-resizer {
   border-radius: 4px;
   padding: 1px 4px;
 }
+
+/* =========================================================================
+   M3a — notifications: attention ring, sidebar badge, titlebar bell, panel.
+   Ring metrics port cmux Sources/Panels/Panel.swift (PanelOverlayRingMetrics
+   cornerRadius 6 / lineWidth 2.5 / inset 2; WorkspaceAttentionCoordinator
+   glow 0.35@3 steady, 0.6@6 flash; FocusFlashPattern 0.9s, values [0,1,0,1,0]).
+   ========================================================================= */
+
+/* Attention ring: a sibling overlay inside the (position:relative) pane. */
+.notif-ring {
+  position: absolute;
+  inset: 2px; /* PanelOverlayRingMetrics.inset */
+  z-index: 6;
+  pointer-events: none;
+  border: 2.5px solid var(--cmux-accent, #3b82f6); /* lineWidth 2.5 */
+  border-radius: 6px; /* cornerRadius 6 */
+  /* steady glow: notificationRingStyle (opacity 0.35, radius 3) */
+  box-shadow:
+    0 0 3px color-mix(in srgb, var(--cmux-accent, #3b82f6) 35%, transparent),
+    inset 0 0 3px color-mix(in srgb, var(--cmux-accent, #3b82f6) 35%, transparent);
+  opacity: 0.9;
+}
+/* Arrival flash: two pulses over 0.9s (FocusFlashPattern), brighter glow
+   (flashRingStyle 0.6/6), then the animation ends and the steady ring stays. */
+.notif-ring.flashing {
+  animation: notif-ring-flash 0.9s ease-in-out 1;
+}
+@keyframes notif-ring-flash {
+  0% {
+    opacity: 0;
+    box-shadow:
+      0 0 6px color-mix(in srgb, var(--cmux-accent, #3b82f6) 60%, transparent),
+      inset 0 0 6px color-mix(in srgb, var(--cmux-accent, #3b82f6) 60%, transparent);
+  }
+  25% { opacity: 1; }
+  50% { opacity: 0; }
+  75% { opacity: 1; }
+  100% { opacity: 0.9; }
+}
+
+/* Titlebar bell badge (global unread). */
+.tb-bell {
+  position: relative;
+  overflow: visible;
+}
+.tb-bell-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--cmux-accent, #3b82f6);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--titlebar-bg, var(--cmux-terminal-bg, #1e1e1e));
+}
+
+/* Sidebar per-workspace unread badge (replaces the activity dot when >0). */
+.sidebar-badge {
+  flex: 0 0 auto;
+  min-width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--cmux-accent, #3b82f6);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.sidebar-row.active .sidebar-badge {
+  background: #fff;
+  color: var(--cmux-accent, #3b82f6);
+}
+/* Latest-notification metadata line (between title and shell·cwd). */
+.sidebar-row-latest {
+  font-size: 11.5px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--sidebar-fg) 70%, transparent);
+}
+.sidebar-row.active .sidebar-row-latest {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* Notification panel (drops under the titlebar bell). */
+.notif-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  background: transparent;
+}
+.notification-panel {
+  position: fixed;
+  top: calc(var(--titlebar-h, 36px) + 4px);
+  left: 8px;
+  z-index: 2101;
+  width: 380px;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--cmux-terminal-bg, #1e1e1e) 98%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cmux-terminal-fg, #888) 22%, transparent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  font-family: var(--ui-font);
+  overflow: hidden;
+}
+.notif-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--divider);
+}
+.notif-header-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--cmux-terminal-fg, #eaeaea);
+}
+.notif-header-actions {
+  display: flex;
+  gap: 6px;
+}
+.notif-header-btn {
+  border: none;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 12%, transparent);
+  color: var(--cmux-terminal-fg, #ddd);
+  cursor: pointer;
+}
+.notif-header-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cmux-accent, #3b82f6) 30%, transparent);
+}
+.notif-header-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.notif-empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #888) 60%, transparent);
+}
+.notif-list {
+  overflow-y: auto;
+  padding: 6px;
+}
+.notif-section {
+  padding: 6px 6px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #888) 55%, transparent);
+}
+.notif-row {
+  display: flex;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cmux-terminal-fg, #ddd);
+  cursor: pointer;
+}
+.notif-row:hover {
+  background: color-mix(in srgb, var(--cmux-terminal-fg, #888) 9%, transparent);
+}
+.notif-row.read {
+  opacity: 0.62;
+}
+.notif-row-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--cmux-accent, #3b82f6) 20%, transparent);
+  background: transparent;
+}
+.notif-row-dot.on {
+  background: var(--cmux-accent, #3b82f6);
+  border-color: var(--cmux-accent, #3b82f6);
+}
+.notif-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.notif-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.notif-row-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notif-row-time {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #888) 55%, transparent);
+}
+.notif-row-text {
+  font-size: 12px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #ccc) 82%, transparent);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.notif-row-meta {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--cmux-terminal-fg, #888) 50%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

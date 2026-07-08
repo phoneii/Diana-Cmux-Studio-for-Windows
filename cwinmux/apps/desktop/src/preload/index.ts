@@ -9,6 +9,10 @@ import {
   type ControlBridgeRequest,
   type ControlBridgeResponse,
   type CwinmuxApi,
+  type NotifAction,
+  type NotifActionResult,
+  type NotificationView,
+  type NotifFocusPush,
   type RendererSpawnSpec,
   type SpawnResult,
   type StoredOscEvent,
@@ -72,6 +76,15 @@ const api: CwinmuxApi = {
     on(Channels.ctlRequest, cb),
   controlRespond: (response: ControlBridgeResponse): void => {
     ipcRenderer.send(Channels.ctlResponse, response);
+  },
+
+  // M3a: notifications.
+  getNotifications: (): Promise<NotificationView> => ipcRenderer.invoke(Channels.notifGet),
+  onNotifications: (cb: (view: NotificationView) => void) => on(Channels.notifState, cb),
+  notifyAction: (action: NotifAction): Promise<NotifActionResult> =>
+    ipcRenderer.invoke(Channels.notifAction, action),
+  pushNotifFocus: (focus: NotifFocusPush): void => {
+    ipcRenderer.send(Channels.notifFocus, focus);
   },
 };
 

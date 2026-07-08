@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef } from "react";
 import { useWorkspaceStore, workspaceSurfaceCount, workspaceTitle } from "./store/workspaceStore";
+import { useNotificationStore } from "./store/notificationStore";
 import { SidebarRow, type SidebarRowActions, type SidebarRowVM } from "./SidebarRow";
 
 /**
@@ -18,6 +19,9 @@ export function Sidebar() {
   const newWorkspace = useWorkspaceStore((s) => s.newWorkspace);
   const reorderWorkspace = useWorkspaceStore((s) => s.reorderWorkspace);
 
+  // M3a: notification roll-up per workspace (unread badge + latest text).
+  const summaries = useNotificationStore((s) => s.view.workspaceSummaries);
+
   const dragFrom = useRef<number | null>(null);
   const dragTo = useRef<number | null>(null);
 
@@ -27,16 +31,23 @@ export function Sidebar() {
         const focused = surfaces[ws.focusedSurfaceId];
         const shell = focused?.shell && focused.shell !== "auto" ? focused.shell : "shell";
         const cwd = focused?.cwd ?? "~";
+        const summary = summaries[ws.id];
+        const latest = summary?.latest;
+        const latestText =
+          latest !== null && latest !== undefined
+            ? latest.body.trim() || latest.title.trim() || null
+            : null;
         return {
           id: ws.id,
           index,
           title: workspaceTitle(ws, surfaces),
           subtitle: `${shell} · ${cwd}`,
           active: ws.id === activeId,
-          unread: false, // notification/unread state arrives in M3
+          unreadCount: summary?.unread ?? 0,
+          latestText,
         };
       }),
-    [workspaces, surfaces, activeId],
+    [workspaces, surfaces, activeId, summaries],
   );
 
   const actions: SidebarRowActions = useMemo(

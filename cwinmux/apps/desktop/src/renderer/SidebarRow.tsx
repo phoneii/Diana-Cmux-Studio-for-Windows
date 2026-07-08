@@ -4,11 +4,13 @@ export interface SidebarRowVM {
   id: string;
   index: number;
   title: string;
-  /** Second metadata line: shell kind + cwd tail (git/PR/ports land in M3). */
+  /** Metadata line: shell kind + cwd tail (git/PR/ports land later). */
   subtitle: string;
   active: boolean;
-  /** Unread-activity dot placeholder (real notification state is M3). */
-  unread: boolean;
+  /** M3a: unread notification count for this workspace (0 = none). */
+  unreadCount: number;
+  /** M3a: latest notification text shown as the row's metadata slot. */
+  latestText: string | null;
 }
 
 export interface SidebarRowActions {
@@ -59,11 +61,26 @@ function SidebarRowImpl({ row, actions }: SidebarRowProps) {
         actions.onDrop();
       }}
     >
-      <span className={row.unread ? "sidebar-dot on" : "sidebar-dot"} aria-hidden />
+      {row.unreadCount > 0 ? (
+        <span className="sidebar-badge" data-testid="sidebar-badge" aria-hidden>
+          {row.unreadCount > 99 ? "99+" : row.unreadCount}
+        </span>
+      ) : (
+        <span className="sidebar-dot" aria-hidden />
+      )}
       <div className="sidebar-row-text">
         <div className="sidebar-row-title" title={row.title}>
           {row.title}
         </div>
+        {row.latestText ? (
+          <div
+            className="sidebar-row-latest"
+            data-testid="sidebar-latest"
+            title={row.latestText}
+          >
+            {row.latestText}
+          </div>
+        ) : null}
         <div className="sidebar-row-meta" title={row.subtitle}>
           {row.subtitle}
         </div>
