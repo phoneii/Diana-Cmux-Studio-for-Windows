@@ -25,4 +25,15 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] Ctrl+F opens the find bar; Ctrl+F never reaches the shell; Escape closes; matches highlight
 - [ ] Large TUI apps still repaint cleanly with shell integration active
 
+## M2 — chrome, sidebar, splits, palette, CLI + control socket
+
+- [ ] Window: frameless with Windows overlay controls top-right; Mica/solid dark background; titlebar shows sidebar-toggle/bell/+ cluster and workspace title
+- [ ] Sidebar: Ctrl+B collapses; drag its edge to resize; workspace rows show title + shell·cwd line; drag rows to reorder
+- [ ] Workspaces: Ctrl+N creates, Ctrl+1..9 switches, Ctrl+Shift+W closes focused pane (last pane closes workspace)
+- [ ] Splits: Alt+Shift+= splits right, Alt+Shift+- splits down; Ctrl+Alt+Arrows move focus; dividers drag; splitting preserves the pane's scrollback and PID (no "[process exited]" ghost line)
+- [ ] Terminal safety: Ctrl+D sends EOF (e.g. ends `cat`), Ctrl+C interrupts, Ctrl+R history-search — none trigger app actions
+- [ ] Palette: Ctrl+Shift+P opens; typing filters; Enter runs; kbd hints shown
+- [ ] CLI: inside a pane, `cwinmux ping` → PONG; `cwinmux list-workspaces` shows real workspaces; `cwinmux send --surface surface:2 "echo hi`n"` (pwsh backtick-n) writes into another pane
+- [ ] Named pipe: from any Windows shell outside the app, `cwinmux ping` also works (shims dir on PATH inside app terminals only — run via the full path under %APPDATA%\cwinmux\cli-bin otherwise)
+
 Findings → report in chat; fixes land without blocking later milestones.
