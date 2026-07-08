@@ -61,4 +61,13 @@ Unsigned build → SmartScreen: More info → Run anyway.
 - [ ] KNOWN GAP (native-Windows agents only): the hook bridge invokes `node` — if you run agents in native Windows shells without Node installed, hooks won't fire (WSL unaffected). Fix queued (Electron-as-node). Report if this hits you.
 - [ ] No doubled notifications: an agent with hooks installed shouldn't also produce raw OSC duplicates
 
+## M6 — in-app browser + web panels
+
+- [ ] Palette → "New Browser Pane": browser opens in a split; address bar navigates; back/forward/reload work; title/favicon update
+- [ ] `cwinmux browser open https://example.com` from a pane opens/aims a browser pane; `cwinmux browser get-url` returns it
+- [ ] `cwinmux markdown README.md` renders the file; editing the file live-reloads
+- [ ] `cwinmux diff` in a dirty git repo shows the diff pane
+- [ ] Session restore brings browser panes back at their URL
+- [ ] (Optional) set CWINMUX_CDP_PROXY=1 → Claude's chrome-devtools-mcp can list/drive the browser pane at 127.0.0.1:9222
+
 Findings → report in chat; fixes land without blocking later milestones.
