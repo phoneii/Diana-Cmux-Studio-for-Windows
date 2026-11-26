@@ -188,8 +188,12 @@ export class DesktopAppFacade implements AppFacade {
 
     create: async (params: JsonObject): Promise<ControlCallResult> => {
       const title = stringParam(params, "title") ?? stringParam(params, "name");
+      const cwd = stringParam(params, "cwd");
+      const command = stringParam(params, "command");
       const created = (await this.bridge.call("workspace.create", {
         ...(title !== undefined ? { title } : {}),
+        ...(cwd !== undefined ? { cwd } : {}),
+        ...(command !== undefined ? { command } : {}),
       })) as { workspaceId: string; index: number };
       const snapshot = await this.bridge.snapshot();
       const ws = this.findWorkspace(snapshot, created.workspaceId);

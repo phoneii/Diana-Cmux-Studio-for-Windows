@@ -19,6 +19,7 @@ import {
   useWorkspaceStore,
   workspaceTitle,
   type LayoutNode,
+  type NewWorkspaceOptions,
   type Workspace,
   type SurfaceMeta,
 } from "./store/workspaceStore";
@@ -101,7 +102,10 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       return makeSnapshot();
 
     case "workspace.create": {
-      store.newWorkspace();
+      const opts: NewWorkspaceOptions = {};
+      if (typeof args.cwd === "string" && args.cwd.length > 0) opts.cwd = args.cwd;
+      if (typeof args.command === "string" && args.command.length > 0) opts.initialInput = `${args.command}\r`;
+      store.newWorkspace(opts);
       const after = useWorkspaceStore.getState();
       const created = after.workspaces[after.workspaces.length - 1];
       if (!created) throw new Error("Workspace creation failed");
