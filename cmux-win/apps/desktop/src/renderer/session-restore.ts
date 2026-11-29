@@ -23,6 +23,8 @@ import { useWorkspaceStore } from "./store/workspaceStore";
 import { useAgentStore } from "./store/agentStore";
 import { getPane } from "./pane-registry";
 import { primeRestore, type RestoreSurface } from "./terminal-instance";
+import { agentCommand } from "./agent-launch";
+import type { DianaPane, DianaProfile } from "../shared/diana";
 import type { SessionSnapshot } from "../shared/ipc";
 import type {
   SurfaceSnapshot,
@@ -34,6 +36,25 @@ import type {
 const MAX_SCROLLBACK_CHARS = 400_000;
 const LAYOUT_DEBOUNCE_MS = 800;
 const SCROLLBACK_INTERVAL_MS = 8_000; // cmux autosaveInterval
+
+/**
+ * The resume line for a pane's Claude chat in its shell, or null: go to the
+ * chat's folder, set the account, `claude --resume <id>`. The folder is in the
+ * line itself because main re-stamps a snapshot's cwd with the shell's real cwd
+ * (seen 2026-11-28: panes reopened in the home folder, Claude asked to trust it
+ * home folder and exited).
+ */
+export function chatResumeCommand(chat: { sessionId: string; cwd: string; configDir: string | null }, shell: string): string | null {
+  if (/[\x00-\x1f]/.test(chat.cwd)) return null;
+  let cd: string;
+  if (shell === "powershell" || shell === "pwsh") cd = `Set-Location -LiteralPath '${chat.cwd.replaceAll("'", "''")}'; `;
+  else if (shell === "cmd") { if (/["%]/.test(chat.cwd)) return null; cd = `cd /d "${chat.cwd}" && `; }
+  else if (["bash", "zsh", "posix", "wsl"].includes(shell)) cd = `cd '${chat.cwd.replaceAll("'", "'\\''")}' && `;
+  else return null;
+  try {
+    return cd + agentCommand({ id: "resume", name: "Claude", provider: "claude", configDir: chat.configDir }, shell, chat.sessionId, null).replace(/\r$/, "");
+  } catch { return null; }
+}
 
 /** Tail-truncate a serialized buffer to the cmux cap, on a line boundary. */
 function capScrollback(text: string): string {
@@ -57,10 +78,16 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
   const surfaces: Record<string, SurfaceSnapshot> = {};
   for (const [id, meta] of Object.entries(s.surfaces)) {
     const snap: SurfaceSnapshot & {
+      diana?: DianaPane;
+      profile?: DianaProfile;
+      name?: string;
       kind?: string;
       url?: string | null;
       filePath?: string | null;
     } = {
+      ...(meta.diana ? { diana: meta.diana } : {}),
+      ...(meta.profile ? { profile: meta.profile } : {}),
+      ...(meta.name ? { name: meta.name } : {}),
       id,
       shell: meta.shell,
       cwd: meta.cwd,
@@ -81,7 +108,14 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
     // M5: if an agent session is live on this surface, record it so a restored
     // surface re-runs its resume command (agent re-attaches its conversation).
     const agent = agentView[id];
-    if (agent && agent.sessionId && agent.resumeCommand) {
+    const chatResume = agent?.chat ? chatResumeCommand(agent.chat, meta.shell) : null;
+    if (agent?.chat && chatResume) {
+      // The Claude chat open in this pane (from Claude's session files): resume
+      // it in its own folder with the same account.
+      snap.agentId = "claude";
+      snap.agentSessionId = agent.chat.sessionId;
+      snap.agentResumeCommand = chatResume;
+    } else if (agent && agent.sessionId && agent.resumeCommand) {
       snap.agentId = agent.agentId;
       snap.agentSessionId = agent.sessionId;
       snap.agentResumeCommand = agent.resumeCommand;
@@ -194,10 +228,9 @@ export async function restoreSessionBeforeRender(): Promise<void> {
       cwd: surface.cwd,
       shell: surface.shell,
       distro: surface.distro ?? null,
-      // M5: re-run the recorded resume command so the agent re-attaches.
-      resumeCommand: surface.agentResumeCommand
-        ? surface.agentResumeCommand + "\r"
-        : null,
+      // Owner 2026-11-28: every restart brings each chat back, so the pane
+      // types its saved resume command once its shell is up.
+      resumeCommand: surface.agentResumeCommand ? surface.agentResumeCommand + "\r" : null,
     };
   }
   primeRestore(restoreMap);

@@ -165,6 +165,11 @@ const VERB_TABLE: Record<string, Verb> = {
   wsl: runWsl,
   hooks: runHooks,
   "claude-teams": runClaudeTeams,
+  delegate: runDelegate,
+  "pick-account": runPickAccount,
+  "close-surface": runCloseSurface,
+  "rename-tab": runRenameTab,
+  "rename-surface": runRenameTab,
   team: runTeam,
   browser: runBrowser,
   markdown: runMarkdown,
@@ -666,6 +671,66 @@ async function runClaudeTeams(args: string[], context: CommandContext): Promise<
   const team = typeof payload["team_id"] === "string" ? (payload["team_id"] as string) : "team";
   const lead = payload["lead_surface_ref"] ?? payload["lead_surface_id"];
   context.io.stdout(`Started ${team}; Claude lead in ${String(lead)}`);
+}
+
+/**
+ * `cmux-win delegate --brief <file> | --task <text> [--account auto|<name>] [--down] [--cwd <dir>]`
+ * — hand part of a job to another Claude in a new split of the caller's
+ * project. The app picks the account (auto: weekly reset soonest with room),
+ * starts Claude there with the brief and accepts the folder-trust prompt.
+ */
+async function runDelegate(args: string[], context: CommandContext): Promise<void> {
+  const { value: brief, rest: r0 } = parseOption(args, "--brief");
+  const { value: task, rest: r1 } = parseOption(r0, "--task");
+  const { value: account, rest: r2 } = parseOption(r1, "--account");
+  const { value: cwd, rest: r3 } = parseOption(r2, "--cwd");
+  if (brief === undefined && task === undefined) throw new CLIError(USAGE["delegate"] ?? "delegate requires --brief or --task");
+  const params: JsonObject = { account: account ?? "auto" };
+  if (brief !== undefined) params["brief"] = brief;
+  if (task !== undefined) params["task"] = task;
+  if (cwd !== undefined) params["cwd"] = cwd;
+  if (r3.includes("--down")) params["down"] = true;
+  const surface = context.io.env["CMUX_SURFACE_ID"];
+  const workspace = context.io.env["CMUX_WORKSPACE_ID"];
+  if (surface !== undefined) params["surface_id"] = surface;
+  if (workspace !== undefined) params["workspace_id"] = workspace;
+  const payload = await context.client.request("agent.delegate", params);
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  context.io.stdout(`Started ${String(payload["account"])} in ${String(payload["surface_id"])} (${String(payload["reason"])})`);
+}
+
+/** `cmux-win close-surface --surface <id>` — close a pane (e.g. a finished delegate helper). */
+async function runCloseSurface(args: string[], context: CommandContext): Promise<void> {
+  const { value: surface } = parseOption(args, "--surface");
+  if (surface === undefined) throw new CLIError("Usage: cmux-win close-surface --surface <id|ref>");
+  const surfaceId = (await normalizeSurfaceHandle(surface, context.client, undefined)) ?? surface;
+  const payload = await context.client.request("surface.close", { surface_id: surfaceId });
+  context.io.stdout(context.json ? jsonString(payload) : "OK");
+}
+
+/** `cmux-win rename-tab [--surface <id>] <name>` — name a pane (default: the caller's); `--clear` = automatic topic. */
+async function runRenameTab(args: string[], context: CommandContext): Promise<void> {
+  const { value: surface, rest } = parseOption(args, "--surface");
+  const clear = rest.includes("--clear");
+  const name = rest.filter((a) => a !== "--clear" && a !== "--").join(" ").trim();
+  const target = surface ?? context.io.env["CMUX_SURFACE_ID"];
+  if (target === undefined || (!clear && name === "")) throw new CLIError("Usage: cmux-win rename-tab [--surface <id|ref>] <name> | --clear");
+  const surfaceId = (await normalizeSurfaceHandle(target, context.client, undefined)) ?? target;
+  const payload = await context.client.request("surface.rename", { surface_id: surfaceId, name: clear ? "" : name });
+  context.io.stdout(context.json ? jsonString(payload) : "OK");
+}
+
+/** `cmux-win pick-account` — which Claude account should take new work, and why. */
+async function runPickAccount(_args: string[], context: CommandContext): Promise<void> {
+  const payload = await context.client.request("agent.pick_account");
+  if (context.json) {
+    context.io.stdout(jsonString(payload));
+    return;
+  }
+  context.io.stdout(`${String(payload["account"])}: ${String(payload["reason"])}`);
 }
 
 /**

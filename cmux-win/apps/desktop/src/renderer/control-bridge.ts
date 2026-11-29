@@ -25,6 +25,9 @@ import {
 } from "./store/workspaceStore";
 import { collectSurfaces, type TreeNode } from "./store/tree";
 import { getPane } from "./pane-registry";
+import { useDianaStore } from "./diana-state";
+import type { DianaProfile } from "../shared/diana";
+import { cleanPaneName } from "./pane-name";
 
 /** Build a portable layout node (structural; no live ids) from a live tree. */
 function captureLayoutNode(node: TreeNode, surfaces: Record<string, SurfaceMeta>, focusedId: string): LayoutNode {
@@ -156,6 +159,27 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       if (!ws) return null;
       store.closeSurface(id);
       return { workspaceId: ws.id };
+    }
+
+    case "surface.present": {
+      // Label a pane with the account an AI started in it (cmux-win delegate),
+      // so the header/sidebar show "Claude B" and no "start agent" button.
+      const id = typeof args.surfaceId === "string" ? args.surfaceId : "";
+      const profile = args.profile as DianaProfile | undefined;
+      if (!store.surfaces[id] || !profile || typeof profile.name !== "string") return null;
+      store.setSurfacePresentation(id, { label: profile.name, provider: profile.provider, role: "Delegated", profileId: profile.id });
+      store.setSurfaceProfile(id, profile);
+      useDianaStore.getState().markLaunched(id);
+      return { surfaceId: id };
+    }
+
+    case "surface.rename": {
+      // `cmux-win rename-tab`: an AI or script names a pane by its topic.
+      const id = typeof args.surfaceId === "string" ? args.surfaceId : "";
+      if (!store.surfaces[id]) return null;
+      const name = typeof args.name === "string" ? cleanPaneName(args.name) : "";
+      store.setSurfaceName(id, name || null);
+      return { surfaceId: id, name: name || null };
     }
 
     case "layout.split": {

@@ -35,6 +35,10 @@ Commands:
   close-workspace            Close a workspace
   list-surfaces              List surfaces in a workspace
   send                       Send text to a terminal surface
+  delegate                   Hand work to another Claude in a new split (picks the account by limits)
+  pick-account               Print which Claude account should take new work, and why
+  close-surface              Close a pane (e.g. a finished delegate helper)
+  rename-tab                 Name a pane by its topic (default: your own pane)
   notify                     Send a notification to a workspace/surface
   wsl                        WSL2: list-distros | install-cli (Windows)
   hooks                      Agent hooks: setup | uninstall | status
@@ -74,6 +78,16 @@ export function versionText(): string {
 /** Per-verb usage lines (`cmux-win <verb> --help`, printed without a socket). */
 export const USAGE: Record<string, string> = {
   ping: "Usage: cmux-win ping",
+  delegate: [
+    "Usage: cmux-win delegate --brief <absolute path> [--account auto|<name>|<id>] [--down] [--cwd <dir>] [--json]",
+    "       cmux-win delegate --task <text> [--account ...] [--down] [--cwd <dir>]",
+    "  Splits your pane, starts Claude there on the chosen account (auto = the account whose",
+    "  weekly limit resets first and still has room), sends it the brief, accepts the folder-trust prompt.",
+  ].join("\n"),
+  "pick-account": "Usage: cmux-win pick-account [--json]",
+  "close-surface": "Usage: cmux-win close-surface --surface <id|ref>",
+  "rename-tab": "Usage: cmux-win rename-tab [--surface <id|ref>] <name> | --clear",
+  "rename-surface": "Usage: cmux-win rename-tab [--surface <id|ref>] <name> | --clear",
   identify:
     "Usage: cmux-win identify [--workspace <id|ref|index>] [--surface <id|ref|index>] [--window <id|ref|index>] [--no-caller]",
   capabilities: "Usage: cmux-win capabilities",

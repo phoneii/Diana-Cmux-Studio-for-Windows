@@ -29,6 +29,11 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import type { XtermTheme } from "../shared/ipc";
 import { useWorkspaceStore } from "./store/workspaceStore";
 import { handleTerminalKeyEvent } from "./keybindings/dispatch";
+import { useDianaStore } from "./diana-state";
+import { useConfigStore } from "./store/configStore";
+import { terminalPreferences } from "./terminal-preferences";
+import { resolveSurfaceProfile } from "./account-form";
+import { installImageInput, isPasteChord, pasteFromClipboard } from "./image-input";
 
 /** Pre-theme fallback so the first paint isn't a white flash. */
 const FALLBACK_THEME = {
@@ -105,11 +110,9 @@ export function setTerminalTheme(theme: XtermTheme | null): void {
 function createInstance(surfaceId: string, workspaceId: string): InternalInstance {
   const term = new Terminal({
     theme: currentTheme ?? FALLBACK_THEME,
-    fontFamily: '"JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
-    fontSize: 13,
+    ...terminalPreferences(useConfigStore.getState().config.terminal),
     cursorBlink: true,
     allowProposedApi: true,
-    scrollback: 10000,
   });
 
   const fit = new FitAddon();
@@ -129,12 +132,28 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
 
   // Chord routing through the ONE dispatch layer; handled chords return false
   // to xterm so they never reach the PTY, everything else falls through.
-  term.attachCustomKeyEventHandler((ev) => !handleTerminalKeyEvent(ev));
+  // Paste chords bypass xterm (which would send ^V) and use the one clipboard
+  // path: text, copied files, or a saved screenshot path for AI CLIs.
+  term.attachCustomKeyEventHandler((ev) => {
+    if (isPasteChord(ev)) {
+      if (ev.type === "keydown") {
+        ev.preventDefault();
+        pasteFromClipboard(term, surfaceId);
+      }
+      return false;
+    }
+    return !handleTerminalKeyEvent(ev);
+  });
+
+  // The PTY host answers DA1 locally; suppress xterm's duplicate late reply.
+  const da1Handler = term.parser.registerCsiHandler({ final: "c" }, () => true);
 
   const hostEl = document.createElement("div");
   hostEl.className = "terminal-host";
 
   const cleanup: Array<() => void> = [];
+  cleanup.push(() => da1Handler.dispose());
+  cleanup.push(installImageInput(hostEl, term, surfaceId));
 
   const inst: InternalInstance = {
     surfaceId,
@@ -160,15 +179,15 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
           console.warn("[cmux-win] WebGL addon unavailable, using default renderer:", err);
         }
         inst.fit();
-        // M3b restore: write saved scrollback + the divider into the FRESH
-        // xterm BEFORE the PTY attaches, so restored history sits above the
-        // respawned shell's first prompt (INTEGRATION.md steps 2–3).
+        // A fresh PTY assumes a blank viewport at row 1. Keep restored output
+        // above it in scrollback so native cursor moves cannot overwrite history.
         const restore = restoreData.get(surfaceId);
         if (restore) {
           if (restore.scrollback) term.write(restore.scrollback);
-          term.write(RESTORE_DIVIDER);
-        }
-        spawn();
+          term.write(`\x1b[?1049l\x1b[!p\x1b[${term.rows};1H${RESTORE_DIVIDER}${"\r\n".repeat(term.rows)}\x1b[H`, () => {
+            if (!inst.disposed) spawn();
+          });
+        } else spawn();
       } else {
         // Reparented (split restructure): re-measure in the new box.
         inst.fit();
@@ -188,12 +207,18 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
 
     fit(): void {
       if (inst.disposed || !inst.opened) return;
-      fit.fit(); // no-ops when the container is hidden/zero-sized
-      if (term.cols > 0 && term.rows > 0) {
-        window.cwinmux.resize(surfaceId, term.cols, term.rows);
-      }
+      const apply = () => {
+        if (inst.disposed || !hostEl.isConnected) return;
+        const box = hostEl.getBoundingClientRect();
+        if (box.width <= 0 || box.height <= 0) return;
+        fit.fit();
+        if (term.cols > 0 && term.rows > 0) window.cwinmux.resize(surfaceId, term.cols, term.rows);
+      };
+      if (inst.pid) term.write("", apply);
+      else apply();
     },
   };
+
 
   // Renderer -> host keystrokes (thin path: onData -> IPC -> host.write).
   const dataSub = term.onData((d) => window.cwinmux.write(surfaceId, d));
@@ -223,6 +248,12 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
     const restore = restoreData.get(surfaceId);
     restoreData.delete(surfaceId); // consume once
     const meta = useWorkspaceStore.getState().surfaces[surfaceId];
+    const profile = resolveSurfaceProfile(meta ?? {}, useDianaStore.getState().profiles);
+    if (meta?.diana?.profileId && !profile) {
+      term.write("\r\n\x1b[31m[Account profile is missing. Choose a configured account in a new terminal.]\x1b[0m\r\n");
+      return;
+    }
+    if (profile) useWorkspaceStore.getState().setSurfaceProfile(surfaceId, profile);
     const requestedShell = restore?.shell ?? meta?.shell ?? "auto";
     const requestedDistro = restore?.distro ?? meta?.distro ?? undefined;
     // M5: a fresh resume surface carries its session cwd on the store meta; a
@@ -232,6 +263,7 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
     // or the store's transient initialInput for a freshly-spawned resume surface.
     const initialInput = restore?.resumeCommand ?? meta?.initialInput ?? null;
     const spec: Parameters<typeof window.cwinmux.spawn>[0] = {
+      ...(profile ? { profile } : {}),
       shell: requestedShell as typeof spec.shell,
       surfaceId,
       workspaceId,
@@ -242,15 +274,22 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
     if (requestedDistro) spec.distro = requestedDistro;
     void window.cwinmux
       .spawn(spec)
-      .then(({ pid, shell, cwd }) => {
+      .then(({ pid, shell, cwd, windowsPty }) => {
         if (inst.disposed) {
           window.cwinmux.kill(surfaceId);
           return;
         }
         inst.pid = pid;
+        // ConPTY grows the viewport with blank rows instead of pulling history back.
+        if (windowsPty) term.options.windowsPty = windowsPty;
         useWorkspaceStore.getState().setSurfaceRuntime(surfaceId, { pid, shell, cwd });
         // M5: type the resume/initial command into the freshly-spawned shell.
         if (initialInput) window.cwinmux.write(surfaceId, initialInput);
+        // A restored chat resumed by itself: the pane is running its agent again.
+        if (restore?.resumeCommand) {
+          useDianaStore.getState().markLaunched(surfaceId);
+          window.cwinmux.answerTrust(surfaceId); // home-folder chats ask for trust on every resume
+        }
         // Focus only when this pane is the active workspace's focused surface
         // (a CLI-created background workspace must not steal the keyboard).
         const s = useWorkspaceStore.getState();
@@ -307,5 +346,15 @@ useWorkspaceStore.subscribe((state, prev) => {
   if (state.surfaces === prev.surfaces) return;
   for (const id of instances.keys()) {
     if (!(id in state.surfaces)) destroyInstance(id);
+  }
+});
+
+useConfigStore.subscribe((state, previous) => {
+  const next = state.config.terminal;
+  const before = previous.config.terminal;
+  if (next.fontFamily === before.fontFamily && next.fontSize === before.fontSize && next.scrollback === before.scrollback) return;
+  for (const instance of instances.values()) {
+    Object.assign(instance.term.options, terminalPreferences(next));
+    instance.fit();
   }
 });

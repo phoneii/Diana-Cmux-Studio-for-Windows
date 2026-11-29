@@ -27,12 +27,16 @@ import {
 } from "@cmux-win/control-protocol";
 import { removeRelayFiles, writeRelayFiles } from "@cmux-win/wsl";
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { app } from "electron";
 import type { SessionHost } from "../../../../../packages/pty/src/session-host";
 import type { WindowManager } from "../window-manager";
 import { ok } from "@cmux-win/control-protocol";
 import { DesktopAppFacade } from "./app-facade";
 import { RendererBridge } from "./renderer-bridge";
 import { TeamService } from "../agents/team-service";
+import { DelegateService } from "../agents/delegate";
+import { readDianaUsage } from "../diana-usage";
 import type { NotificationService } from "../notifications/notification-service";
 import type { WslService } from "../wsl/wsl-service";
 import type { AgentService } from "../agents/agent-service";
@@ -143,6 +147,9 @@ export async function startControlServer(
   // native splits of the current workspace (BridgeResolver → focused window).
   const teams = new TeamService(focusedBridge, host, agents ?? null);
   teams.registerSocketMethods(server);
+  // agent.delegate / agent.pick_account: hand work to another Claude in a split,
+  // on the account whose weekly limit resets first.
+  new DelegateService(focusedBridge, host, agents ?? null, join(app.getPath("userData"), "accounts.json"), readDianaUsage).registerSocketMethods(server);
   // M6: browser.* — surface creation via the focused window's renderer bridge,
   // view control via the PanelService (both already in this process).
   if (panels) {

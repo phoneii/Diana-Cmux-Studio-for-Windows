@@ -3,7 +3,7 @@
  * typed, minimal terminal API on `window.cwinmux` via contextBridge. No Node
  * primitives leak into the renderer.
  */
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import {
   Channels,
   type AgentSessionEntry,
@@ -56,6 +56,14 @@ function on<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 const api: CmuxWinApi = {
+  getDianaContext: () => ipcRenderer.invoke(Channels.dianaContext),
+  saveDianaProfiles: (profiles) => ipcRenderer.invoke(Channels.dianaSaveProfiles, profiles),
+  pickDirectory: () => ipcRenderer.invoke(Channels.dianaPickDirectory),
+  getDianaUsage: (profile) => ipcRenderer.invoke(Channels.dianaUsage, profile),
+  readClipboard: () => ipcRenderer.invoke(Channels.dianaReadClipboard),
+  saveImage: (bytes, mime) => ipcRenderer.invoke(Channels.dianaSaveImage, bytes, mime),
+  imageThumb: (path) => ipcRenderer.invoke(Channels.dianaImageThumb, path),
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ""; } },
   platform: process.platform,
 
   spawn: (spec: RendererSpawnSpec): Promise<SpawnResult> =>
@@ -129,6 +137,7 @@ const api: CmuxWinApi = {
   onAgentState: (cb: (view: AgentStateView) => void) => on(Channels.agentState, cb),
   listAgentSessions: (cwd: string | null): Promise<AgentSessionEntry[]> =>
     ipcRenderer.invoke(Channels.agentSessions, cwd),
+  answerTrust: (surfaceId: string): void => ipcRenderer.send(Channels.agentAnswerTrust, surfaceId),
 
   // M6: composited panels.
   syncPanels: (items: PanelSyncItem[]): void => {

@@ -31,6 +31,8 @@ import { PanelService } from "./panels/panel-service";
 import { CDPProxy } from "./panels/cdp-proxy";
 import { FileService } from "./panels/file-service";
 import { TopService } from "./panels/top-service";
+import { ChatBindingTracker } from "./agents/chat-binding";
+import { watchTrustPrompt } from "./agents/delegate";
 import { FeedService } from "./panels/feed-service";
 import { LayoutService } from "./panels/layout-service";
 import { DockConfigService } from "./panels/dock-config";
@@ -58,6 +60,7 @@ let panels: PanelService | null = null;
 let cdpProxy: CDPProxy | null = null;
 let files: FileService | null = null;
 let top: TopService | null = null;
+let chats: ChatBindingTracker | null = null;
 let feed: FeedService | null = null;
 let layouts: LayoutService | null = null;
 let dockConfig: DockConfigService | null = null;
@@ -84,6 +87,14 @@ function resolveRelayDir(): string {
 }
 
 app.setAppUserModelId("com.cmuxwin.app");
+// Keep DIANA's workspace snapshots separate from an already-running baseline build.
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", join(app.getPath("appData"), "DIANA"));
+const ownsInstance = app.requestSingleInstanceLock();
+if (!ownsInstance) app.quit();
+app.on("second-instance", () => {
+  const win = wm.primary()?.win;
+  if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+});
 
 /** Show/hide the focused (or primary) window (tray / global-hotkey toggle). */
 function toggleWindow(): void {
@@ -238,6 +249,13 @@ async function start(): Promise<void> {
   // M9 panels: file explorer backend, task manager / top, saved layouts, dock config.
   files = new FileService();
   files.registerIpc();
+  // Which Claude chat is open in each pane, so a restart resumes every chat.
+  chats = new ChatBindingTracker(app.getPath("home"), () => registered.host.pids(), () => agents?.chatsChanged());
+  agents.setChatSource((surfaceId) => chats?.get(surfaceId) ?? null);
+  chats.start();
+  ipcMain.on(Channels.agentAnswerTrust, (_e, surfaceId: unknown) => {
+    if (typeof surfaceId === "string" && agents) watchTrustPrompt(agents, (data) => registered.host.write(surfaceId, data), surfaceId);
+  });
   top = new TopService(registered.host, focusedBridge);
   top.registerIpc();
   layouts = new LayoutService(app.getPath("userData"), focusedBridge);
@@ -284,7 +302,7 @@ async function start(): Promise<void> {
   applyConfigSideEffects(config.current(), themeApply);
 }
 
-app.whenReady().then(start).catch((err) => {
+app.whenReady().then(() => { if (ownsInstance) return start(); }).catch((err) => {
   console.error("[cmux-win] failed to start:", err);
   app.quit();
 });
@@ -295,6 +313,7 @@ app.on("before-quit", () => {
 });
 
 app.on("will-quit", () => {
+  chats?.stop();
   globalHotkey?.dispose();
   globalHotkey = null;
   tray?.dispose();

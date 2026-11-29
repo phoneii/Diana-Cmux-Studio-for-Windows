@@ -19,6 +19,7 @@ import type { MetadataSnapshot } from "@cmux-win/metadata";
 import type { SessionSnapshot } from "@cmux-win/session-store";
 import type { CmuxWinConfig, JsonValue } from "@cmux-win/config";
 import type { BindingConflict } from "@cmux-win/keybindings";
+import type { DianaContext, DianaProfile, DianaUsage } from "./diana";
 
 export type { SurfaceId, ShellKind };
 export type { OscTerminalEvent, OscNotificationSource, PromptMark };
@@ -37,6 +38,13 @@ export type { SessionSnapshot } from "@cmux-win/session-store";
 
 /** Channel identifiers. Keep them namespaced (`term:`) for the growing surface. */
 export const Channels = {
+  dianaContext: "diana:context",
+  dianaSaveProfiles: "diana:save-profiles",
+  dianaPickDirectory: "diana:pick-directory",
+  dianaUsage: "diana:usage",
+  dianaReadClipboard: "diana:read-clipboard",
+  dianaSaveImage: "diana:save-image",
+  dianaImageThumb: "diana:image-thumb",
   spawn: "term:spawn",
   write: "term:write",
   resize: "term:resize",
@@ -88,6 +96,8 @@ export const Channels = {
   agentState: "agent:state",
   agentGetState: "agent:get-state",
   agentSessions: "agent:sessions",
+  /** A restored chat is resuming: accept its folder-trust prompt once. */
+  agentAnswerTrust: "agent:answer-trust",
   // M6: composited WebContentsView panels (browser / markdown / diff).
   //   panelSync     — renderer pushes the full set of live panel surfaces with
   //                   their content rects + visibility; main reconciles views
@@ -362,6 +372,8 @@ export interface AgentSurfaceState {
   sessionId: string | null;
   /** Native resume command line for `sessionId` (null when no session bound). */
   resumeCommand: string | null;
+  /** The Claude chat open in this pane, read from Claude's own session files. */
+  chat?: { sessionId: string; cwd: string; configDir: string | null } | null;
 }
 
 /** Per-workspace roll-up (the most attention-worthy surface's agent). */
@@ -445,6 +457,7 @@ export type ShellRequest = ShellKind | "auto";
  * concrete executable (Store-alias-safe) and applies shell-integration args/env.
  */
 export type RendererSpawnSpec = Pick<SpawnSpec, "surfaceId" | "cols" | "rows" | "cwd" | "distro"> & {
+  profile?: DianaProfile;
   shell: ShellRequest;
   /**
    * Owning workspace (`workspace:<n>`), stamped into the spawn env as
@@ -455,6 +468,7 @@ export type RendererSpawnSpec = Pick<SpawnSpec, "surfaceId" | "cols" | "rows" | 
 };
 
 export interface SpawnResult {
+  windowsPty?: { backend: "conpty"; buildNumber: number };
   pid: number;
   /** Concrete shell kind main resolved for this surface (sidebar metadata). */
   shell: ShellKind;
@@ -521,6 +535,10 @@ export type ControlBridgeOp =
   // M8: split a workspace's focused pane into a new terminal surface in a given
   // orientation (the "new-split" primitive claude-teams uses for teammates).
   | "layout.split"
+  // Label a pane with the account `cmux-win delegate` started in it.
+  | "surface.present"
+  // Name a pane (`cmux-win rename-tab`).
+  | "surface.rename"
   // M9 saved layouts: capture a workspace's split tree + surface kinds/cwds, and
   // apply a captured shape into a brand-new workspace (spawns shells at cwds).
   | "workspace.captureLayout"
@@ -617,11 +635,29 @@ export interface NotifActionResult {
   jump?: JumpTarget | null;
 }
 
+/** What a terminal paste should insert: text, or file paths (copied files / saved image). */
+export type ClipboardPaste =
+  | { kind: "text"; text: string }
+  | { kind: "paths"; paths: string[] }
+  | { kind: "none" };
+
 /**
  * The surface API exposed on `window.cwinmux` by the preload bridge.
  * on* methods return an unsubscribe function.
  */
 export interface CmuxWinApi {
+  getDianaContext(): Promise<DianaContext>;
+  saveDianaProfiles(profiles: DianaProfile[]): Promise<DianaProfile[]>;
+  pickDirectory(): Promise<string | null>;
+  getDianaUsage(profile: DianaProfile): Promise<DianaUsage>;
+  /** Read the OS clipboard for a terminal paste (image saved to a temp file). */
+  readClipboard(): Promise<ClipboardPaste>;
+  /** Image tray: save image bytes (a picture dragged from a browser) and return its path. */
+  saveImage(bytes: Uint8Array, mime: string): Promise<string>;
+  /** Image tray: a small data-URL preview of an image file, or null. */
+  imageThumb(path: string): Promise<string | null>;
+  /** Absolute filesystem path of a dropped File ("" when it has none). */
+  pathForFile(file: File): string;
   readonly platform: NodeJS.Platform;
   spawn(spec: RendererSpawnSpec): Promise<SpawnResult>;
   write(surfaceId: SurfaceId, data: string): void;
@@ -671,6 +707,8 @@ export interface CmuxWinApi {
   onAgentState(cb: (view: AgentStateView) => void): () => void;
   /** List resumable agent sessions for a working directory (resume palette). */
   listAgentSessions(cwd: string | null): Promise<AgentSessionEntry[]>;
+  /** Watch this pane briefly and accept Claude's folder-trust prompt (restored chats). */
+  answerTrust(surfaceId: string): void;
   // M6: composited panels.
   /** Push the full set of live panel surfaces + rects (coalesced upstream). */
   syncPanels(items: PanelSyncItem[]): void;

@@ -54,10 +54,8 @@ beforeEach(async () => {
     ],
   });
   attachFacade(server, facade);
-  socketRef = path.join(
-    os.tmpdir(),
-    `cwinmux-cli-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}.sock`,
-  );
+  const name = `cwinmux-cli-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  socketRef = process.platform === "win32" ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`);
   await server.listen(socketRef);
 });
 
@@ -390,10 +388,8 @@ describe("password (TCP-mode) plumbing", () => {
       requireAuthForLocalTransports: true,
     });
     attachFacade(gated, new InMemoryFacade({ eventBus: gated.events }));
-    const gatedRef = path.join(
-      os.tmpdir(),
-      `cwinmux-cli-gated-${process.pid}-${Math.random().toString(36).slice(2, 8)}.sock`,
-    );
+    const name = `cwinmux-cli-gated-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+    const gatedRef = process.platform === "win32" ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`);
     await gated.listen(gatedRef);
     try {
       const denied = makeIO();
@@ -421,5 +417,19 @@ describe("password (TCP-mode) plumbing", () => {
     } finally {
       await gated.close();
     }
+  });
+});
+
+describe("rename-tab", () => {
+  it("names the caller's own pane by default, and --clear goes back to auto", async () => {
+    const calls: JsonObject[] = [];
+    server.register("surface.rename", (params) => { calls.push(params); return ok({ surface_id: params["surface_id"] ?? null }); });
+    const surfaceId = facade.workspaces[0]!.surfaces[0]!.id;
+    const first = await run(["rename-tab", "แชท", "cmux", "หาย"], { CMUX_SURFACE_ID: surfaceId });
+    expect(first.code).toBe(0);
+    expect(calls[0]).toEqual({ surface_id: surfaceId, name: "แชท cmux หาย" });
+    await run(["rename-tab", "--clear"], { CMUX_SURFACE_ID: surfaceId });
+    expect(calls[1]).toEqual({ surface_id: surfaceId, name: "" });
+    expect((await run(["rename-tab"], {})).code).not.toBe(0);
   });
 });
