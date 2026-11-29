@@ -45,7 +45,7 @@ export class TopService {
   ) {
     this.source =
       process.platform === "win32"
-        ? new WindowsProcSource({ exec: (cmd) => execSync(cmd, { encoding: "utf8", timeout: 8_000 }) })
+        ? new WindowsProcSource({ exec: (cmd) => execSync(cmd, { encoding: "utf8", timeout: 8_000, windowsHide: true }) })
         : new LinuxProcSource();
   }
 

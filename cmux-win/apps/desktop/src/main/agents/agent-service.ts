@@ -65,6 +65,8 @@ import {
   type AgentWorkspaceState,
 } from "../../shared/ipc";
 import type { NotificationService } from "../notifications/notification-service";
+import { WorkingMarker } from "./working-marker";
+import type { ChatBinding } from "./chat-binding";
 
 const PUSH_COALESCE_MS = 100;
 /** How long a hook-reported status stays authoritative over detector/activity. */
@@ -76,8 +78,12 @@ interface SurfaceRec {
   workspaceId: string | null;
   detector: AgentDetector;
   offs: Array<() => void>;
-  // detector/activity (runtime) signal
+  // detector + TUI working-marker (runtime) signal
   runtimeStatus: AgentStatus;
+  /** Sees the agent's own "esc to interrupt" in-progress marker. */
+  marker: WorkingMarker;
+  /** Drops `running` back to idle when the footer fallback stops repainting. */
+  workingTimer: NodeJS.Timeout | null;
   runtimeAgentId: string | null;
   runtimeAgentName: string | null;
   // hook (authoritative) signal + freshness
@@ -104,6 +110,9 @@ function statusRank(s: AgentStatus): number {
 }
 
 export class AgentService {
+  private chatOf: ((surfaceId: string) => ChatBinding | null) | null = null;
+  /** Short-lived output watchers (delegate answers the trust prompt). */
+  private readonly taps = new Map<string, Set<(chunk: string) => void>>();
   private readonly surfaces = new Map<string, SurfaceRec>();
   private readonly activity = new ActivityMonitor();
   private pushTimer: NodeJS.Timeout | null = null;
@@ -127,18 +136,11 @@ export class AgentService {
     private readonly userDataDir: string,
   ) {
     // Shared ActivityMonitor callbacks dispatch by surface id.
+    // Output volume only re-arms prompt detection. It does NOT mean "working":
+    // opening an agent, scrolling or a repaint bursts output too. Working comes
+    // from hooks or the agent's own in-progress marker (see working-marker.ts).
     this.activity.onActive((id) => {
-      const rec = this.surfaces.get(id);
-      if (!rec) return;
-      rec.runtimeStatus = "running";
-      rec.detector.resetEmissionState(); // new burst = new turn → re-arm prompts
-      this.recompute(id);
-    });
-    this.activity.onActiveToIdle((id) => {
-      const rec = this.surfaces.get(id);
-      if (!rec) return;
-      rec.runtimeStatus = "idle";
-      this.recompute(id);
+      this.surfaces.get(id)?.detector.resetEmissionState(); // new burst = new turn
     });
 
     ipcMain.handle(Channels.agentGetState, () => this.view());
@@ -160,6 +162,8 @@ export class AgentService {
       detector,
       offs: [],
       runtimeStatus: "idle",
+      marker: new WorkingMarker(),
+      workingTimer: null,
       runtimeAgentId: null,
       runtimeAgentName: null,
       hookStatus: null,
@@ -190,16 +194,56 @@ export class AgentService {
     const entry = agentById(agentId);
     rec.runtimeAgentId = entry?.id ?? agentId;
     rec.runtimeAgentName = entry?.displayName ?? agentId;
-    rec.runtimeStatus = "running";
-    this.recompute(surfaceId);
+    rec.marker.nudge(nowMs());
+    this.markWorking(surfaceId, rec);
   }
 
   /** Feed one raw PTY chunk (observe-only; never mutates the stream). */
   feed(surfaceId: string, chunk: string): void {
+    const taps = this.taps.get(surfaceId);
+    if (taps) for (const fn of [...taps]) fn(chunk);
     const rec = this.surfaces.get(surfaceId);
     if (!rec) return;
+    const before = rec.runtimeStatus;
     rec.detector.feed(chunk);
     this.activity.feed(surfaceId, Buffer.byteLength(chunk, "utf8"));
+    // A prompt that appeared in this very chunk wins over the marker.
+    const promptedNow = rec.runtimeStatus === "awaiting-input" && before !== "awaiting-input";
+    const now = nowMs();
+    const signal = rec.marker.feed(chunk, now);
+    if (signal === "working" && !promptedNow) this.markWorking(surfaceId, rec);
+    else if (!rec.marker.working(now)) this.markIdle(surfaceId, rec);
+  }
+
+  /** The agent stopped (✳ / shell title, or the footer expired). Prompts stay. */
+  private markIdle(surfaceId: string, rec: SurfaceRec): void {
+    if (rec.workingTimer) clearTimeout(rec.workingTimer);
+    rec.workingTimer = null;
+    if (rec.runtimeStatus !== "running") return;
+    rec.runtimeStatus = "idle";
+    this.recompute(surfaceId);
+  }
+
+  /** The agent says it is working: running until the marker says it stopped. */
+  private markWorking(surfaceId: string, rec: SurfaceRec): void {
+    this.scheduleMarkerExpiry(surfaceId, rec);
+    if (rec.runtimeStatus !== "running") {
+      rec.runtimeStatus = "running";
+      this.recompute(surfaceId);
+    }
+  }
+
+  /** Only the footer fallback expires by itself; a title state lasts until the next title. */
+  private scheduleMarkerExpiry(surfaceId: string, rec: SurfaceRec): void {
+    if (rec.workingTimer) clearTimeout(rec.workingTimer);
+    rec.workingTimer = null;
+    const ms = rec.marker.expiresIn(nowMs());
+    if (ms === null) return;
+    rec.workingTimer = setTimeout(() => {
+      rec.workingTimer = null;
+      if (!rec.marker.working(nowMs())) this.markIdle(surfaceId, rec);
+      else this.scheduleMarkerExpiry(surfaceId, rec);
+    }, ms + 1);
   }
 
   /** Stop tracking a surface (exit). */
@@ -207,6 +251,7 @@ export class AgentService {
     const rec = this.surfaces.get(surfaceId);
     if (!rec) return;
     for (const off of rec.offs) off();
+    if (rec.workingTimer) clearTimeout(rec.workingTimer);
     this.activity.stop(surfaceId);
     this.surfaces.delete(surfaceId);
     this.schedulePush();
@@ -227,14 +272,16 @@ export class AgentService {
     rec.runtimeAgentId = agentDisplayToSlug(e.agent) ?? rec.runtimeAgentId;
     switch (e.status) {
       case "running":
-        rec.runtimeStatus = "running";
+        // Banner/start text is not a turn in progress; the marker decides.
         break;
       case "awaiting_input":
         rec.runtimeStatus = "awaiting-input";
         break;
       case "waiting":
       case "complete":
-        rec.runtimeStatus = "idle";
+        // The footer ("shift+tab to cycle") stays visible mid-turn: only go
+        // idle once the in-progress marker has stopped repainting.
+        if (!rec.marker.working(nowMs())) rec.runtimeStatus = "idle";
         break;
     }
     this.recompute(surfaceId);
@@ -508,15 +555,38 @@ export class AgentService {
       const entry = agentById(agentId);
       if (entry) resumeCommand = entry.resumeCommand(rec.sessionId).join(" ");
     }
+    const chat = this.chatOf?.(surfaceId) ?? null;
     return {
       surfaceId,
-      agentId,
+      agentId: agentId ?? (chat ? "claude" : null),
       agentName: rec.hookAgentName ?? rec.runtimeAgentName,
       status: this.effectiveStatus(rec),
       lastCritical: rec.lastCritical,
-      sessionId: rec.sessionId,
+      sessionId: rec.sessionId ?? chat?.sessionId ?? null,
       resumeCommand,
+      chat,
     };
+  }
+
+  /** Watch a pane's raw output until the returned stop() is called. */
+  tap(surfaceId: string, fn: (chunk: string) => void): () => void {
+    let set = this.taps.get(surfaceId);
+    if (!set) this.taps.set(surfaceId, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) this.taps.delete(surfaceId);
+    };
+  }
+
+  /** Source of the Claude chat open in each pane (see chat-binding.ts). */
+  setChatSource(chatOf: (surfaceId: string) => ChatBinding | null): void {
+    this.chatOf = chatOf;
+  }
+
+  /** The chat source changed: republish so the session snapshot picks it up. */
+  chatsChanged(): void {
+    this.schedulePush();
   }
 
   private view(): AgentStateView {
