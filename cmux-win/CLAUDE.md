@@ -31,6 +31,10 @@ Swift packaging, no xcstrings localization). Upstream code outside
   from the npm tarball (they ship prebuilt; never node-gyp for Windows).
   Never flatten `prebuilds/win32-x64/conpty/` — conpty.dll and
   OpenConsole.exe must stay in that exact subfolder next to conpty.node.
+- **Versions** (SemVer, one source: `apps/desktop/package.json`): test build = `npm run version:beta`
+  (0.2.0 -> 0.3.0-beta.1 -> beta.2), release = `npm run version:release`; never hand-pick build folders or
+  `-vN` names. Builds land in `dist/<version>/` as `Diana-Cmux-Studio-<version>-win-x64.zip`. A release
+  gets a `CHANGELOG.md` entry, tag `cmux-win-v<version>` and a GitHub release on remote `github`.
 - Unit tests: vitest per package, must pass on Linux. PTY integration tests
   skip gracefully where native modules are unavailable.
 

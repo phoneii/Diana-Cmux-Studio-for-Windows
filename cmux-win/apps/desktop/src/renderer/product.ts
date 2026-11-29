@@ -1,7 +1,9 @@
+import { version } from "../../package.json";
 /** User-facing product identity. Wire/state identifiers (CWINMUX_*, pipes, userData) are unchanged. */
 export const PRODUCT_NAME = "cmux Studio";
 export const PRODUCT_TAGLINE = "Windows terminal workspace for coding agents";
-export const PRODUCT_VERSION = "0.1.0";
+// One source of the version: apps/desktop/package.json (bump with npm run version:beta / version:release).
+export const PRODUCT_VERSION: string = version;
 export const PRODUCT_LICENSE = "GPL-3.0-or-later";
 export const PRODUCT_CLI = "cmux-win";
 export const PRODUCT_ATTRIBUTION =

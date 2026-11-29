@@ -1,7 +1,7 @@
 {
   "name": "cmux-win-monorepo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "cmux-win — cmux for Windows. Electron shell over ConPTY/WSL2, cmux-compatible protocols.",
   "license": "GPL-3.0-or-later",
   "workspaces": [
@@ -32,6 +32,9 @@
     "e2e:terminal-layout": "node apps/desktop/e2e/terminal-layout.e2e.mjs",
     "e2e:profile-binding": "node apps/desktop/e2e/profile-binding.e2e.mjs",
     "test:daily-hello": "node --test scripts/daily-hello.test.mjs",
+    "test:version": "node --test scripts/version.test.mjs",
+    "version:beta": "node scripts/version.mjs beta",
+    "version:release": "node scripts/version.mjs release",
     "fetch:node-pty-win32": "node scripts/fetch-node-pty-win32.mjs"
   },
   "devDependencies": {

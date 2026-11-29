@@ -11,14 +11,17 @@
 // Tolerant by design: a missing fetch script prints a clear TODO and continues,
 // so the pipeline shape is testable before the PTY workstream lands.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptsDir, "..");
 const desktopDir = join(repoRoot, "apps", "desktop");
-const distDir = join(repoRoot, "dist", "cmux-studio-limits");
+// Builds land in dist/<version>/; the version lives in apps/desktop/package.json only.
+const version = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8")).version;
+const distDir = join(repoRoot, "dist", version);
+const outputArg = `--config.directories.output=${distDir}`;
 const fetchScript = join(scriptsDir, "fetch-node-pty-win32.mjs");
 const stagingDir = join(repoRoot, "prebuilt-cache", "node-pty-win32");
 
@@ -58,11 +61,12 @@ async function main() {
   const targets = zipOnly ? ["zip", "dir"] : ["zip", "dir", "nsis"];
   const targetArgs = targets.flatMap((t) => ["--win", t]);
 
+  console.log(`[build-win] version ${version} -> ${distDir}`);
   console.log(`[build-win] 3/4 running electron-builder (${targets.join(", ")})`);
   try {
     await run(
       "npx",
-      ["--no-install", "electron-builder", ...targetArgs, "--x64", "--publish", "never"],
+      ["--no-install", "electron-builder", ...targetArgs, "--x64", "--publish", "never", outputArg],
       desktopDir,
     );
   } catch (err) {
@@ -79,7 +83,7 @@ async function main() {
     );
     await run(
       "npx",
-      ["--no-install", "electron-builder", "--win", "zip", "--win", "dir", "--x64", "--publish", "never"],
+      ["--no-install", "electron-builder", "--win", "zip", "--win", "dir", "--x64", "--publish", "never", outputArg],
       desktopDir,
     );
   }

@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to cmux Studio (cmux-win) are listed here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Releases are tagged `cmux-win-v<version>`; test builds
+between releases are `<next minor>-beta.N`.
+
+## [0.2.0] - 2026-11-29
+
+First public release.
+
+### Added
+- **Accounts**: add several Claude / Codex accounts, each with its own config folder. Every pane shows which
+  account it runs on, and the limit bars (5-hour and 7-day) for each Claude account.
+- **Projects sidebar**: one entry per project with a status icon (working, waiting for you, done and unread);
+  drag projects to reorder them.
+- **New project = one pane per account** you have, side by side.
+- **Chats come back after a restart**: each pane resumes its own Claude chat in its folder, on the same account.
+- **Hand work to another Claude**: `cmux-win delegate --brief <file>` splits your pane and starts a helper on the
+  account whose weekly limit resets first (`cmux-win pick-account` shows the choice and why).
+- **Pane names** follow what the chat is about; double-click a name to rename it, or `cmux-win rename-tab`.
+- **Image tray** at the bottom right: drop pictures or press Ctrl+V, see how many there are with their paths and
+  previews, and send them to a pane. Pictures can also be dropped straight onto a terminal.
+- **Drag panes** by the grip in their header: the middle of a pane swaps them, a side splits it, the window edge
+  makes the pane span that whole side.
+- Paste a screenshot or copied files into a terminal (the path is pasted, so AI CLIs attach the image).
+- New CLI verbs: `delegate`, `pick-account`, `close-surface`, `rename-tab`.
+- Smooth scrolling in terminals.
+
+### Fixed
+- A pane no longer shows "done" while its AI is still working on the turn.
+- Limit bars no longer disappear when the usage service asks us to slow down; the last reading stays and is
+  refreshed after 5 minutes.
+
+### Changed
+- Builds land in `dist/<version>/` and are named `Diana-Cmux-Studio-<version>-win-x64.zip` /
+  `Diana-Cmux-Studio-Setup-<version>-x64.exe`. The product name, app id and data folder (`%APPDATA%\DIANA`) are
+  unchanged, so existing installs keep their chats and settings.
+
+## [0.1.0]
+
+Private start of the Windows port.
+
+[0.2.0]: https://github.com/phoneii/Diana-Cmux-Studio-for-Windows/releases/tag/cmux-win-v0.2.0

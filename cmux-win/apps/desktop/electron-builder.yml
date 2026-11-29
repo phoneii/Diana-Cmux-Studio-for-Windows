@@ -7,8 +7,9 @@ copyright: cmux-win contributors (GPL-3.0-or-later)
 npmRebuild: false
 
 directories:
-  # Artifacts land at the repo-root cwinmux/dist so \\wsl$ pickup matches PLAN.
-  output: ../../dist/cmux-studio-limits
+  # Every build lands in dist/<version>/ (version = apps/desktop/package.json).
+  # Never hand-edit this per build: bump the version instead (see CLAUDE.md).
+  output: ../../dist/${version}
   buildResources: build
 
 # Only the built output ships; sources and dev deps are excluded.
@@ -39,7 +40,10 @@ extraResources:
   - from: resources/webviews
     to: webviews
 
+# Release file names carry the version; productName/appId/userData stay as
+# they are so existing installs, shortcuts and chats keep working.
 win:
+  artifactName: Diana-Cmux-Studio-${version}-win-${arch}.${ext}
   target:
     - zip
     - dir
@@ -62,4 +66,4 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: cmux Studio
   # Deterministic filename the WINDOWS-CHECKLIST / release flow points at.
-  artifactName: ${productName}-Setup-${version}.exe
+  artifactName: Diana-Cmux-Studio-Setup-${version}-${arch}.${ext}
