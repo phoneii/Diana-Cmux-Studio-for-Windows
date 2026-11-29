@@ -20,6 +20,7 @@ import { useRightSidebarStore } from "./store/rightSidebarStore";
 import { useFileExplorerStore, selectVisibleRows } from "./store/fileExplorerStore";
 import { useFeedStore } from "./store/feedStore";
 import { flushSessionNow } from "./session-restore";
+import { getInstance } from "./terminal-instance";
 import type {
   AgentStateView,
   CmuxWinConfig,
@@ -49,6 +50,9 @@ export interface PaneRect {
 }
 
 export interface CmuxWinTestApi {
+  terminalOptions: (surfaceId: string) => { fontSize: number; fontFamily: string; lineHeight: number; scrollback: number; cols: number; rows: number } | null;
+  terminalLines: (surfaceId: string) => { text: string; wrapped: boolean }[];
+  terminalBufferState: (surfaceId: string) => { length: number; baseY: number; viewportY: number; cursorX: number; cursorY: number; rows: number; cols: number } | null;
   /** Surface ids across all workspaces. */
   surfaces: () => string[];
   serialize: (surfaceId: string) => string | null;
@@ -99,6 +103,24 @@ export interface CmuxWinTestApi {
 }
 
 const api: CmuxWinTestApi = {
+  terminalBufferState: (surfaceId) => {
+    const terminal = getInstance(surfaceId)?.term;
+    if (!terminal) return null;
+    const buffer = terminal.buffer.active;
+    return { length: buffer.length, baseY: buffer.baseY, viewportY: buffer.viewportY, cursorX: buffer.cursorX, cursorY: buffer.cursorY, rows: terminal.rows, cols: terminal.cols };
+  },
+  terminalOptions: (surfaceId) => {
+    const terminal = getInstance(surfaceId)?.term;
+    return terminal ? { fontSize: terminal.options.fontSize ?? 0, fontFamily: terminal.options.fontFamily ?? "", lineHeight: terminal.options.lineHeight ?? 1, scrollback: terminal.options.scrollback ?? 0, cols: terminal.cols, rows: terminal.rows } : null;
+  },
+  terminalLines: (surfaceId) => {
+    const buffer = getInstance(surfaceId)?.term.buffer.active;
+    if (!buffer) return [];
+    return Array.from({ length: Math.min(200, buffer.length) }, (_, offset) => {
+      const line = buffer.getLine(Math.max(0, buffer.length - 200) + offset);
+      return { text: line?.translateToString(true) ?? "", wrapped: line?.isWrapped ?? false };
+    });
+  },
   surfaces: () => {
     const out: string[] = [];
     for (const ws of useWorkspaceStore.getState().workspaces) {

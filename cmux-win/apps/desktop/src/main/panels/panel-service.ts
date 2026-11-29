@@ -410,7 +410,7 @@ export class PanelService {
     execFile(
       "git",
       ["-C", cwd, "--no-pager", "diff", "--no-color"],
-      { maxBuffer: 32 * 1024 * 1024 },
+      { maxBuffer: 32 * 1024 * 1024, windowsHide: true },
       (err, stdout) => {
         if (pv.view.webContents.isDestroyed()) return;
         const diff = err && !stdout ? `# git diff failed\n${String(err.message)}` : stdout;

@@ -38,7 +38,8 @@ beforeEach(async () => {
     }
     return ok({ distro, installed: true, output: "cmux-win 0.1.0" });
   });
-  socketRef = path.join(os.tmpdir(), `cwinmux-wsl-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}.sock`);
+  const name = `cwinmux-wsl-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  socketRef = process.platform === "win32" ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`);
   await server.listen(socketRef);
 });
 

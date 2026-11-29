@@ -44,7 +44,7 @@ import * as path from "node:path";
  * overwrite a stale on-disk copy. Starts at 1 for this fresh package (the wmux
  * reference was at v5 in its own history; that lineage does not apply here).
  */
-export const INTEGRATION_VERSION = 2;
+export const INTEGRATION_VERSION = 3;
 const VERSION_FILE = ".version";
 
 // -----------------------------------------------------------------------
@@ -128,15 +128,27 @@ if (Get-Module -ListAvailable -Name PSReadLine) {
     Import-Module PSReadLine -ErrorAction SilentlyContinue
     try {
         Set-PSReadLineKeyHandler -Key Enter -ScriptBlock {
+            $before = $null
+            $cursor = 0
+            $haveState = $false
+            try {
+                [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$before, [ref]$cursor)
+                $haveState = $true
+            } catch { }
             try {
                 [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
+            } catch { return }
+            try {
+                if (-not $haveState) { return }
+                $after = $null
+                [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$after, [ref]$cursor)
+                # Incomplete input inserts a continuation newline and is still being edited.
+                if (-not [string]::Equals($before, $after, [StringComparison]::Ordinal)) { return }
+                # ConPTY can leave old prompt cells below the input after resize. Only
+                # clear the unused viewport after acceptance; never clear input/history.
+                if ($env:OS -eq 'Windows_NT') { [Console]::Write([char]27 + '[J') }
                 [Console]::Write([char]27 + ']133;C' + [char]7)
-            } catch {
-                # Some host (constrained sub-shell, missing console, etc.)
-                # blocked the call — fall back to plain AcceptLine via the
-                # default binding by re-invoking it without the OSC write.
-                try { [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine() } catch { }
-            }
+            } catch { } # A failed metadata write must never submit the line twice.
         } -ErrorAction SilentlyContinue
     } catch {
         # Older PSReadLine versions or hosts without Set-PSReadLineKeyHandler.

@@ -18,13 +18,13 @@ export interface AppMenuActions {
 export function buildAppMenu(_win: BrowserWindow, actions: AppMenuActions): Menu {
   const template: MenuItemConstructorOptions[] = [
     {
-      label: "cmux-win",
+      label: "cmux Studio",
       submenu: [
         { label: "Settings…", accelerator: "Ctrl+,", click: () => actions.openSettings() },
         { type: "separator" },
         { label: "New Workspace", accelerator: "Ctrl+N", click: () => actions.newWorkspace() },
         { type: "separator" },
-        { label: "Quit cmux-win", accelerator: "Ctrl+Shift+Q", click: () => actions.quit() },
+        { label: "Quit cmux Studio", accelerator: "Ctrl+Shift+Q", click: () => actions.quit() },
       ],
     },
     {

@@ -103,4 +103,7 @@ describe("resolveRelayConnection", () => {
   it("returns null for a missing path", () => {
     expect(resolveRelayConnection(join(dir, "nope.json"))).toBeNull();
   });
+  it("does not probe a Windows named pipe as a relay file", () => {
+    expect(resolveRelayConnection("\\\\.\\pipe\\cwinmux")).toBeNull();
+  });
 });

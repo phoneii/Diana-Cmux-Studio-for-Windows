@@ -16,9 +16,9 @@
  * host.write, with no buffering or state store in between.
  */
 import { ipcMain, shell } from "electron";
-import { homedir } from "node:os";
+import { homedir, release } from "node:os";
 import type { WindowManager } from "./window-manager";
-import { delimiter } from "node:path";
+import { delimiter, join } from "node:path";
 import type { SessionEvents, SpawnSpec, SurfaceId } from "../../../../packages/pty/src/session-host";
 import { Channels, type RendererSpawnSpec, type SpawnResult } from "../shared/ipc";
 import { loadSessionHost, type LoadedHost } from "./session-host-loader";
@@ -29,6 +29,8 @@ import { ThemeService } from "./theme";
 import type { NotificationService } from "./notifications/notification-service";
 import type { MetadataService } from "./metadata/metadata-service";
 import type { AgentService } from "./agents/agent-service";
+import { registerDianaIpc } from "./diana-service";
+import { profileEnvironment } from "./diana-profile";
 
 const FLUSH_MS = 4;
 
@@ -82,6 +84,7 @@ export async function registerTerminalIpc(
   /** M5: agent runtime detection + hook intake + raw-OSC suppression. */
   agents?: AgentService,
 ): Promise<RegisteredIpc> {
+  registerDianaIpc();
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
 
   const send = (channel: string, payload: unknown): void => {
@@ -171,7 +174,9 @@ export async function registerTerminalIpc(
     // asked for a specific cwd (session restore, split cwd-inheritance later).
     // This gives the sidebar a meaningful cwd label and matches how a fresh
     // terminal tab behaves in cmux.
-    const effectiveCwd = spec.cwd ?? homedir();
+    const requestedCwd = spec.cwd ?? homedir();
+    const effectiveCwd = requestedCwd === "~" ? homedir() : /^~[\\/]/.test(requestedCwd) ? join(homedir(), requestedCwd.slice(2)) : requestedCwd;
+    const accountEnv = spec.profile === undefined ? {} : profileEnvironment(spec.profile);
 
     // M2p2 control-plane env: `cmux-win` shims on PATH, socket ref (+password)
     // for the in-terminal CLI, and the owning workspace id for caller context.
@@ -209,7 +214,7 @@ export async function registerTerminalIpc(
       rows: spec.rows,
       command: { file: resolved.file, args },
       cwd: effectiveCwd,
-      env: { ...(integration?.extraEnv ?? {}), ...controlEnv },
+      env: { ...(integration?.extraEnv ?? {}), ...controlEnv, ...accountEnv },
     };
     if (spec.distro !== undefined) full.distro = spec.distro;
 
@@ -223,7 +228,9 @@ export async function registerTerminalIpc(
       // M3b: begin (or re-point) this workspace's metadata subscription, keyed
       // to the spawned shell's pid + real cwd (git/PR/ports scan root).
       metadata?.onSpawn(spec.surfaceId, spec.workspaceId, pid, effectiveCwd);
-      return { pid, shell: resolved.kind, cwd: collapseHome(effectiveCwd) };
+      return { pid, shell: resolved.kind, cwd: collapseHome(effectiveCwd),
+        ...(process.platform === "win32" ? { windowsPty: { backend: "conpty" as const, buildNumber: Number.parseInt(release().split(".")[2] ?? "0", 10) } } : {}),
+      };
     } catch (err) {
       oscHub.detach(spec.surfaceId);
       notifications?.unbindSurface(spec.surfaceId);

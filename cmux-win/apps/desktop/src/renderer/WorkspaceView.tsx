@@ -4,6 +4,9 @@ import { TerminalPane } from "./TerminalPane";
 import { PanelPane } from "./PanelPane";
 import { CanvasView } from "./CanvasView";
 import { useWorkspaceStore, type CanvasPane, type LayoutMode } from "./store/workspaceStore";
+import { useDianaStore } from "./diana-state";
+import { collectSurfaces } from "./store/tree";
+import { PaneDropOverlay } from "./PaneDropOverlay";
 
 interface NodeProps {
   node: TreeNode;
@@ -20,6 +23,9 @@ const SplitNodeView = memo(function SplitNodeView({
   const containerRef = useRef<HTMLDivElement>(null);
   const setRatio = useWorkspaceStore((s) => s.setRatio);
   const horizontal = node.orientation === "horizontal";
+  const zoomed = useDianaStore((s) => s.zoomedSurface);
+  const zoomFirst = zoomed !== null && collectSurfaces(node.first).includes(zoomed);
+  const zoomSecond = zoomed !== null && collectSurfaces(node.second).includes(zoomed);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -53,7 +59,7 @@ const SplitNodeView = memo(function SplitNodeView({
       className={`split-container ${node.orientation}`}
       data-node-id={node.id}
     >
-      <div className="split-child" style={{ flexBasis: pct }}>
+      <div className="split-child" style={{ flexBasis: zoomFirst ? "100%" : pct, ...(zoomSecond ? { display: "none" } : {}) }}>
         <RenderNode {...rest} node={node.first} />
       </div>
       <div
@@ -61,9 +67,10 @@ const SplitNodeView = memo(function SplitNodeView({
         onPointerDown={onPointerDown}
         data-divider-for={node.id}
         role="separator"
+        style={zoomFirst || zoomSecond ? { display: "none" } : undefined}
         aria-orientation={horizontal ? "vertical" : "horizontal"}
       />
-      <div className="split-child grow">
+      <div className="split-child grow" style={zoomFirst ? { display: "none" } : undefined}>
         <RenderNode {...rest} node={node.second} />
       </div>
     </div>
@@ -171,12 +178,15 @@ export const WorkspaceView = memo(function WorkspaceView({
           onFocusRequest={onFocusRequest}
         />
       ) : (
-        <RenderNode
-          node={tree}
-          workspaceId={workspaceId}
-          focusedSurfaceId={focusedSurfaceId}
-          onFocusRequest={onFocusRequest}
-        />
+        <>
+          <RenderNode
+            node={tree}
+            workspaceId={workspaceId}
+            focusedSurfaceId={focusedSurfaceId}
+            onFocusRequest={onFocusRequest}
+          />
+          <PaneDropOverlay workspaceId={workspaceId} tree={tree} />
+        </>
       )}
     </div>
   );

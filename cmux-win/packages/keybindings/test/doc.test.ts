@@ -8,6 +8,6 @@ describe("KEYBINDINGS.md", () => {
   it("is in sync with the data (run `npm run doc` after changing defaults)", () => {
     const packageDir = dirname(dirname(fileURLToPath(import.meta.url)));
     const onDisk = readFileSync(join(packageDir, "KEYBINDINGS.md"), "utf8");
-    expect(onDisk).toBe(renderKeybindingsDoc());
+    expect(onDisk.replaceAll("\r\n", "\n")).toBe(renderKeybindingsDoc().replaceAll("\r\n", "\n"));
   });
 });

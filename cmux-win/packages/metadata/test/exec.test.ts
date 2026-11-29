@@ -1,3 +1,5 @@
+import * as os from "node:os";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isExecSuccess, isSpawnFailure, nodeExec } from "../src/exec.js";
 
@@ -22,7 +24,8 @@ describe("nodeExec (real child_process.execFile)", () => {
   });
 
   it("respects cwd", async () => {
-    const result = await nodeExec("node", ["-e", "process.stdout.write(process.cwd())"], { cwd: "/tmp" });
-    expect(result.stdout.trim()).toBe("/tmp");
+    const cwd = os.tmpdir();
+    const result = await nodeExec("node", ["-e", "process.stdout.write(process.cwd())"], { cwd });
+    expect(path.resolve(result.stdout.trim())).toBe(path.resolve(cwd));
   });
 });

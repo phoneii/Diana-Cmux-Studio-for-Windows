@@ -190,6 +190,7 @@ export interface RelayConnection {
  * as an ordinary socket ref. Never throws.
  */
 export function resolveRelayConnection(candidatePath: string): RelayConnection | null {
+  if (candidatePath.startsWith("\\\\.\\pipe\\")) return null;
   let stat: fs.Stats;
   try {
     stat = fs.statSync(candidatePath);

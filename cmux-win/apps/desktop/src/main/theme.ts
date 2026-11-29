@@ -100,7 +100,7 @@ export class ThemeService {
     const forced = process.env.CWINMUX_THEME;
     if (forced === "dark" || forced === "light") {
       nativeTheme.themeSource = forced;
-    }
+    } else nativeTheme.themeSource = "dark";
     this.themeDir = findThemeDir();
     if (!this.themeDir) {
       console.warn("[cmux-win] ghostty theme catalog not found; built-in defaults only");
@@ -157,7 +157,7 @@ export class ThemeService {
       systemDark: nativeTheme.shouldUseDarkColors,
     };
     const configText = readGhosttyConfig();
-    if (configText !== undefined) opts.configText = configText;
+    opts.configText = configText ?? "background = #101216\nforeground = #d4d4d4";
     if (this.themeDir !== undefined) opts.themeDir = this.themeDir;
     if (this.overrides.theme != null && this.overrides.theme !== "") {
       opts.themeName = this.overrides.theme;

@@ -32,12 +32,12 @@ export class SettingsWindow {
     const win = new BrowserWindow({
       width: 820,
       height: 620,
-      minWidth: 640,
+      minWidth: 390,
       minHeight: 420,
       show: false,
       backgroundColor: BACKGROUND,
       autoHideMenuBar: true,
-      title: "cmux-win Settings",
+      title: "cmux Studio Settings",
       ...(isWin
         ? {
             titleBarStyle: "hidden" as const,

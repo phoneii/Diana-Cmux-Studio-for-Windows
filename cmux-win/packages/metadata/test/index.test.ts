@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Clock, TimerHandle } from "../src/clock.js";
@@ -66,7 +67,7 @@ describe("MetadataHub", () => {
     return dir;
   }
 
-  it("emits a diffed snapshot with real git + real port data, and skips emitting when nothing changed", async () => {
+  it.skipIf(process.platform !== "linux")("emits a diffed snapshot with real git + real port data, and skips emitting when nothing changed", async () => {
     const repo = await tempRepo("repo-a");
     const server = net.createServer();
     servers.push(server);
@@ -166,7 +167,6 @@ describe("MetadataHub", () => {
     const { clock } = testClock();
     const hub = new MetadataHub({
       git: new GitStatusProvider({ clock }),
-      ports: new PortScanner({ platform: "linux" }),
       cwdTracker: new CwdTracker(),
       clock,
       emitThrottleMs: 0,
@@ -177,10 +177,10 @@ describe("MetadataHub", () => {
     await hub.forceTick();
     expect(snapshots[0]?.git?.branch).toBe("main");
 
-    hub.ingest("ws", `\x1b]7;file://${repoB}\x07`);
+    hub.ingest("ws", `\x1b]7;${pathToFileURL(repoB).href}\x07`);
     await hub.forceTick();
     const latest = snapshots[snapshots.length - 1];
-    expect(latest?.cwd).toBe(repoB);
+    expect(path.resolve(latest?.cwd ?? "")).toBe(path.resolve(repoB));
     expect(latest?.git?.branch).toBe("feature");
 
     hub.disposeAll();

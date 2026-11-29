@@ -20,7 +20,7 @@ import { BrowserWindow } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-const BACKGROUND = "#1e1e1e";
+const BACKGROUND = "#101216";
 
 export interface AppWindow {
   readonly id: string;
@@ -50,9 +50,9 @@ export class WindowManager {
     this.nextIndex = Math.max(this.nextIndex, idx + 1);
     const isWin = process.platform === "win32";
     const win = new BrowserWindow({
-      width: 1100,
-      height: 720,
-      minWidth: 480,
+      width: 1200,
+      height: 840,
+      minWidth: 390,
       minHeight: 320,
       show: false,
       backgroundColor: BACKGROUND,
@@ -60,7 +60,7 @@ export class WindowManager {
       ...(isWin
         ? {
             titleBarStyle: "hidden" as const,
-            titleBarOverlay: { color: BACKGROUND, symbolColor: "#d4d4d4", height: 36 },
+            titleBarOverlay: { color: BACKGROUND, symbolColor: "#d4d4d4", height: 48 },
           }
         : {}),
       webPreferences: {

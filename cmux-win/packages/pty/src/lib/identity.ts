@@ -21,9 +21,15 @@ export function buildSpawnEnv(
   specEnv: Record<string, string> | undefined,
   surfaceId: SurfaceId,
 ): Record<string, string> {
+  const terminalEnv = { ...baseEnv };
+  // Automation flags must not turn a real interactive terminal monochrome or into Node mode.
+  delete terminalEnv.NO_COLOR;
+  delete terminalEnv.ELECTRON_RUN_AS_NODE;
   return {
-    ...baseEnv,
+    ...terminalEnv,
     ...(specEnv ?? {}),
+    TERM: "xterm-256color",
+    COLORTERM: "truecolor",
     CWINMUX: "1",
     CWINMUX_SURFACE_ID: surfaceId,
     CMUX_SURFACE_ID: surfaceId,

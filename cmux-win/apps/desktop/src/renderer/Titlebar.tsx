@@ -3,6 +3,7 @@ import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
 import { useNotificationStore } from "./store/notificationStore";
 import { useShellCatalogStore } from "./store/shellCatalogStore";
 import type { ShellCatalogEntry } from "../shared/ipc";
+import { PRODUCT_NAME, PRODUCT_TAGLINE } from "./product";
 
 /**
  * Custom titlebar strip (drag region). Left cluster: sidebar toggle, a
@@ -23,10 +24,16 @@ export function Titlebar() {
   const togglePanel = useNotificationStore((s) => s.togglePanel);
 
   const active = workspaces.find((w) => w.id === activeId);
-  const title = active ? workspaceTitle(active, surfaces) : "cmux-win";
+  const title = active ? workspaceTitle(active, surfaces) : PRODUCT_NAME;
 
   return (
     <div className="titlebar">
+      <div className="diana-brand" role="img" aria-label={`${PRODUCT_NAME} — ${PRODUCT_TAGLINE}`}>
+        <DianaMarkIcon />
+        <span className="diana-brand-name">{PRODUCT_NAME}</span>
+        <span className="diana-brand-product">Windows</span>
+      </div>
+
       <div className="titlebar-controls">
         <button
           type="button"
@@ -178,6 +185,15 @@ function FolderIcon() {
         fill="currentColor"
         opacity="0.75"
       />
+    </svg>
+  );
+}
+
+function DianaMarkIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
+      <path d="m4.5 6 2 2-2 2M8 10h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -28,7 +28,7 @@ function closeServer(server: net.Server): Promise<void> {
   return new Promise((resolve) => server.close(() => resolve()));
 }
 
-describe("PortScanner (linux, real /proc against real listeners)", () => {
+describe.skipIf(process.platform !== "linux")("PortScanner (linux, real /proc against real listeners)", () => {
   const servers: net.Server[] = [];
   const children: import("node:child_process").ChildProcess[] = [];
 

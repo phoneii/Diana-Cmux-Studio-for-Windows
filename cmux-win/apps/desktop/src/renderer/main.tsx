@@ -3,9 +3,11 @@ import { App } from "./App";
 import { SettingsApp } from "./settings/SettingsApp";
 import { installControlBridge } from "./control-bridge";
 import { restoreSessionBeforeRender } from "./session-restore";
+import { initializeDiana } from "./diana-state";
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
 import "./settings/settings.css";
+import "./diana.css";
 
 const container = document.getElementById("root");
 if (!container) throw new Error("root element missing");
@@ -26,7 +28,7 @@ if (window.location.hash.startsWith("#settings")) {
   // exactly once (no double-spawn) and writes scrollback before its PTY
   // attaches. On a fresh launch this is a no-op and the store keeps its seeded
   // single workspace.
-  void restoreSessionBeforeRender().finally(() => {
+  void restoreSessionBeforeRender().then(initializeDiana).finally(() => {
     // No StrictMode: its dev-only double-mount would double-attach terminal panes.
     createRoot(container).render(<App />);
   });

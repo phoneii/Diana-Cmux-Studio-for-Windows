@@ -1,150 +1,115 @@
-import { useCallback, useMemo, useRef } from "react";
-import { useWorkspaceStore, workspaceSurfaceCount, workspaceTitle } from "./store/workspaceStore";
+import { useCallback, useRef, useState } from "react";
+import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
 import { useNotificationStore } from "./store/notificationStore";
 import { useMetadataStore } from "./store/metadataStore";
 import { useAgentStore } from "./store/agentStore";
-import {
-  SidebarRow,
-  type SidebarRowActions,
-  type SidebarRowMeta,
-  type SidebarRowVM,
-} from "./SidebarRow";
-import type { MetadataSnapshot } from "../shared/ipc";
+import { collectSurfaces } from "./store/tree";
+import { useDianaStore } from "./diana-state";
+import { getPane } from "./pane-registry";
+import { AccountsPanel } from "./AccountsPanel";
+import { topActivity, useSurfaceActivity, type Activity } from "./project-activity";
+import { useProjectReorder } from "./project-reorder";
+import { BranchIcon, CloseIcon, FolderIcon, FolderPlusIcon, SearchIcon } from "./icons";
+import { paneName } from "./pane-name";
 
-/** Project a hub MetadataSnapshot into the sidebar row's value snapshot. */
-function toRowMeta(snap: MetadataSnapshot | undefined): SidebarRowMeta | null {
-  if (!snap) return null;
-  const git = snap.git ?? null;
-  const pr = snap.pr ?? null;
-  return {
-    branch: git ? git.branch : null,
-    detached: git ? git.detached : false,
-    dirty: git ? git.dirty : false,
-    ahead: git ? git.ahead : null,
-    behind: git ? git.behind : null,
-    pr: pr ? { number: pr.number, state: pr.state, checks: pr.checks } : null,
-    ports: snap.ports ?? [],
-  };
-}
-
-/**
- * Vertical workspace sidebar (cmux vertical tabs). Subscribes to the store
- * slices it needs, derives immutable row snapshots, and hands each memoized
- * row a value + a stable actions bundle so unrelated changes don't thrash the
- * list (cmux snapshot-boundary perf rule).
- */
 export function Sidebar() {
+  const [search, setSearch] = useState("");
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const surfaces = useWorkspaceStore((s) => s.surfaces);
   const activeId = useWorkspaceStore((s) => s.activeWorkspaceId);
-
-  const selectWorkspace = useWorkspaceStore((s) => s.selectWorkspace);
-  const closeWorkspace = useWorkspaceStore((s) => s.closeWorkspace);
-  const newWorkspace = useWorkspaceStore((s) => s.newWorkspace);
-  const reorderWorkspace = useWorkspaceStore((s) => s.reorderWorkspace);
-
-  // M3a: notification roll-up per workspace (unread badge + latest text).
+  const agents = useAgentStore((s) => s.view.surfaces);
   const summaries = useNotificationStore((s) => s.view.workspaceSummaries);
-  // M3b: per-workspace git/PR/ports metadata (mirror of main's hub).
   const metadata = useMetadataStore((s) => s.byWorkspace);
-  // M5: per-workspace agent roll-up (name + merged status) from main.
-  const agentWorkspaces = useAgentStore((s) => s.view.workspaces);
-
-  const dragFrom = useRef<number | null>(null);
-  const dragTo = useRef<number | null>(null);
-
-  const rows: SidebarRowVM[] = useMemo(
-    () =>
-      workspaces.map((ws, index) => {
-        const focused = surfaces[ws.focusedSurfaceId];
-        // M4: a WSL surface shows its distro ("Ubuntu (WSL)") instead of the
-        // resolved shell kind, so the sidebar keeps the distro identity even
-        // when a Linux-dev spawn fell back to posix bash.
-        const shell = focused?.distro
-          ? `${focused.distro} (WSL)`
-          : focused?.shell && focused.shell !== "auto"
-            ? focused.shell
-            : "shell";
-        const cwd = focused?.cwd ?? "~";
-        const summary = summaries[ws.id];
-        const latest = summary?.latest;
-        const latestText =
-          latest !== null && latest !== undefined
-            ? latest.body.trim() || latest.title.trim() || null
-            : null;
-        const agentState = agentWorkspaces[ws.id];
-        const agent =
-          agentState && (agentState.agentName || agentState.agentId)
-            ? {
-                name: agentState.agentName ?? agentState.agentId ?? "Agent",
-                status: agentState.status,
-              }
-            : null;
-        return {
-          id: ws.id,
-          index,
-          title: workspaceTitle(ws, surfaces),
-          subtitle: `${shell} · ${cwd}`,
-          active: ws.id === activeId,
-          unreadCount: summary?.unread ?? 0,
-          latestText,
-          meta: toRowMeta(metadata[ws.id]),
-          agent,
-        };
-      }),
-    [workspaces, surfaces, activeId, summaries, metadata, agentWorkspaces],
-  );
-
-  const actions: SidebarRowActions = useMemo(
-    () => ({
-      onSelect: (id) => selectWorkspace(id),
-      onClose: (id) => {
-        // Same gating as the Ctrl+Shift+W chord (shared-behavior policy):
-        // confirm when more than one pane is running.
-        const ws = useWorkspaceStore.getState().workspaces.find((w) => w.id === id);
-        if (ws && workspaceSurfaceCount(ws) > 1) {
-          const ok =
-            typeof window.confirm === "function"
-              ? window.confirm(
-                  `Close this workspace? ${workspaceSurfaceCount(ws)} panes are running.`,
-                )
-              : true;
-          if (!ok) return;
-        }
-        closeWorkspace(id);
-      },
-      onDragStart: (index) => {
-        dragFrom.current = index;
-      },
-      onDragOverRow: (index) => {
-        dragTo.current = index;
-      },
-      onDrop: () => {
-        if (dragFrom.current !== null && dragTo.current !== null) {
-          reorderWorkspace(dragFrom.current, dragTo.current);
-        }
-        dragFrom.current = null;
-        dragTo.current = null;
-      },
-    }),
-    [selectWorkspace, closeWorkspace, reorderWorkspace],
-  );
-
-  const onAdd = useCallback(() => newWorkspace(), [newWorkspace]);
+  const launched = useDianaStore((s) => s.launched);
+  const activity = useSurfaceActivity();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [announcement, setAnnouncement] = useState("");
+  // One reorder path for drag and keyboard; disabled while a search filters the list.
+  const moveProject = useCallback((from: number, to: number) => {
+    const state = useWorkspaceStore.getState();
+    const moved = state.workspaces[from];
+    if (!moved || to < 0 || to >= state.workspaces.length || to === from) return;
+    state.reorderWorkspace(from, to);
+    setAnnouncement(`ย้าย ${workspaceTitle(moved, state.surfaces)} ไปลำดับที่ ${to + 1}`);
+  }, []);
+  const reorder = useProjectReorder(scrollRef, search === "", moveProject);
 
   return (
-    <aside className="sidebar" data-testid="sidebar">
-      <div className="sidebar-scroll">
-        {rows.map((row) => (
-          <SidebarRow key={row.id} row={row} actions={actions} />
-        ))}
+    <aside className="sidebar" data-testid="sidebar" aria-label="Projects and accounts">
+      <div className="diana-sidebar-heading"><span>Projects</span><button type="button" aria-label="New project" title="New project (choose a folder)" onClick={() => useDianaStore.getState().setDialog("project")}><FolderPlusIcon /></button></div>
+      <label className="project-search"><SearchIcon /><input aria-label="Search projects" placeholder="ค้นหาโปรเจกต์" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      <div className={reorder.dragging === null ? "sidebar-scroll diana-project-scroll" : "sidebar-scroll diana-project-scroll reordering"} ref={scrollRef}>
+        <span className="visually-hidden" aria-live="polite">{announcement}</span>
+        {workspaces.filter((workspace) => workspaceTitle(workspace, surfaces).toLowerCase().includes(search.toLowerCase())).map((workspace, index) => {
+          const title = workspaceTitle(workspace, surfaces);
+          const active = workspace.id === activeId;
+          const ids = collectSurfaces(workspace.tree);
+          const branch = metadata[workspace.id]?.git?.branch;
+          const unread = summaries[workspace.id]?.unread ?? 0;
+          // Most important AI pane: waiting > working > done (unseen).
+          const top = topActivity(ids, activity);
+          return (
+            <section key={workspace.id} data-project-index={index} className={`diana-project${active ? " active" : ""}${reorder.dragging === index ? " dragging" : ""}`}>
+              <div className={active ? "sidebar-row active" : "sidebar-row"} data-workspace-id={workspace.id}>
+                <button type="button" className="project-select" aria-current={active ? "page" : undefined} {...reorder.sourceProps(index)}
+                  title={search === "" ? "ลากเพื่อย้ายลำดับ · Alt+↑/↓" : undefined}
+                  aria-keyshortcuts={search === "" ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+                  onKeyDown={(event) => {
+                    if (search !== "" || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+                    event.preventDefault();
+                    moveProject(index, index + (event.key === "ArrowUp" ? -1 : 1));
+                  }}
+                  onClick={() => {
+                  useDianaStore.getState().setZoom(null);
+                  const target = top?.surfaceId ?? workspace.focusedSurfaceId;
+                  useWorkspaceStore.getState().selectWorkspace(workspace.id);
+                  if (top) useWorkspaceStore.getState().focusSurface(workspace.id, target);
+                  requestAnimationFrame(() => getPane(target)?.focus());
+                }}>
+                  {search === "" && <span className="project-grip" aria-hidden />}<ProjectStatusIcon activity={top?.activity ?? null} /><span className="project-select-label">{title}</span>{unread > 0 && <span className="project-unread">{unread}</span>}
+                </button>
+                <button type="button" className="project-close" aria-label={`Close ${title} project`} title="Close workspace; project files are never deleted" onClick={() => {
+                  if (!window.confirm(`ปิด workspace “${title}” และ terminal ${ids.length} ช่อง? ไฟล์โปรเจกต์จะไม่ถูกลบ`)) return;
+                  useDianaStore.getState().setZoom(null);
+                  useWorkspaceStore.getState().closeWorkspace(workspace.id);
+                }}><CloseIcon /></button>
+              </div>
+              {active && <div className="diana-agent-list">
+                {ids.map((id) => {
+                  const surface = surfaces[id];
+                  const agent = agents[id];
+                  const shown = paneName({ name: surface?.name ?? null, title: surface?.title ?? null, label: surface?.diana?.label ?? null, agentName: agent?.agentName ?? null, role: null });
+                  const name = shown.title;
+                  const tone = surface?.diana?.provider ?? agent?.agentId ?? "terminal";
+                  const rowActivity = activity[id] ?? null;
+                  const status = agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
+                  return <button type="button" key={id} className={workspace.focusedSurfaceId === id ? "diana-agent-row selected" : "diana-agent-row"} onClick={() => {
+                    useDianaStore.getState().setZoom(null);
+                    useWorkspaceStore.getState().focusSurface(workspace.id, id);
+                    requestAnimationFrame(() => getPane(id)?.focus());
+                  }}><i className={`diana-agent-dot tone-${tone}${rowActivity ? ` ${rowActivity}` : ""}`} aria-hidden /><span><strong className={`provider-text tone-${tone}`} title={name}>{name}</strong><small>{shown.sub ? `${shown.sub} · ${status}` : status}</small></span></button>;
+                })}
+                {branch && <span className="project-branch" title={branch}><BranchIcon /> {branch}</span>}
+              </div>}
+            </section>
+          );
+        })}
+        {search && !workspaces.some((workspace) => workspaceTitle(workspace, surfaces).toLowerCase().includes(search.toLowerCase())) && <p className="sidebar-empty">ไม่พบโปรเจกต์ <button type="button" onClick={() => setSearch("")}>ล้างการค้นหา</button></p>}
+        <button type="button" className="sidebar-add" aria-label="Add project workspace" onClick={() => useDianaStore.getState().setDialog("project")}><FolderPlusIcon /> เพิ่มโปรเจกต์</button>
       </div>
-      <button type="button" className="sidebar-add" onClick={onAdd} title="New workspace (Ctrl+T)">
-        <span className="sidebar-add-plus" aria-hidden>
-          +
-        </span>
-        New workspace
-      </button>
+      <AccountsPanel />
     </aside>
   );
+}
+
+const ACTIVITY_LABEL: Record<Activity, string> = {
+  waiting: "รอคำตอบ",
+  working: "กำลังทำงาน",
+  done: "ทำเสร็จแล้ว — ยังไม่ได้อ่าน",
+};
+
+/** Folder icon, swapped for the project's most important AI state. */
+function ProjectStatusIcon({ activity }: { activity: Activity | null }) {
+  if (!activity) return <FolderIcon />;
+  return <span className={`project-activity ${activity}`} role="img" aria-label={`AI ${ACTIVITY_LABEL[activity]}`} title={`AI ${ACTIVITY_LABEL[activity]}`}>{activity === "done" ? "✓" : null}</span>;
 }

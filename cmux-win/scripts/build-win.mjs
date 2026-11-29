@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path";
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptsDir, "..");
 const desktopDir = join(repoRoot, "apps", "desktop");
-const distDir = join(repoRoot, "dist");
+const distDir = join(repoRoot, "dist", "cmux-studio-limits");
 const fetchScript = join(scriptsDir, "fetch-node-pty-win32.mjs");
 const stagingDir = join(repoRoot, "prebuilt-cache", "node-pty-win32");
 
@@ -41,7 +41,7 @@ function run(cmd, args, cwd) {
 
 async function main() {
   console.log("[build-win] 1/4 building renderer + main + preload");
-  await run("npm", ["run", "build"], desktopDir);
+  await run("npm", ["run", "build"], repoRoot);
 
   console.log("[build-win] 2/4 ensuring node-pty win32 prebuilds");
   if (existsSync(fetchScript)) {

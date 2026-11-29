@@ -8,3 +8,4 @@ prebuilt-cache/
 test-results/
 playwright-report/
 fetch-out/
+.ai-work/

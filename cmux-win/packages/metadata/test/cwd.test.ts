@@ -136,7 +136,7 @@ describe("OscCwdParser", () => {
   });
 });
 
-describe("pollProcCwd (real /proc against this process)", () => {
+describe.skipIf(process.platform !== "linux")("pollProcCwd (real /proc against this process)", () => {
   it("resolves the current process's own cwd via /proc/self", async () => {
     const cwd = await pollProcCwd(process.pid, { readlink: (p) => fs.readlink(p) });
     expect(cwd).toBe(process.cwd());
@@ -177,8 +177,10 @@ describe("CwdTracker", () => {
 
   it("pollProc resolves via /proc on linux and is null on other platforms", async () => {
     const tracker = new CwdTracker();
-    const linuxHint = await tracker.pollProc(process.pid, "linux");
-    expect(linuxHint).toEqual({ cwd: process.cwd(), source: "proc", host: null });
+    if (process.platform === "linux") {
+      const linuxHint = await tracker.pollProc(process.pid, "linux");
+      expect(linuxHint).toEqual({ cwd: process.cwd(), source: "proc", host: null });
+    }
 
     const winHint = await tracker.pollProc(process.pid, "win32");
     expect(winHint).toBeNull();

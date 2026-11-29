@@ -18,10 +18,8 @@ afterEach(async () => {
 });
 
 function socketPath(): string {
-  return path.join(
-    os.tmpdir(),
-    `cwinmux-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}.sock`,
-  );
+  const name = `cwinmux-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  return process.platform === "win32" ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`);
 }
 
 async function startServer(options: { password?: string } = {}) {

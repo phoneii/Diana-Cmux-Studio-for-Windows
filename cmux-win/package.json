@@ -13,6 +13,7 @@
   },
   "scripts": {
     "dev": "npm run dev --workspace @cmux-win/desktop",
+    "prebuild": "npm run build --workspace @cmux-win/control-protocol --workspace @cmux-win/wsl",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build:win": "node scripts/build-win.mjs",
@@ -25,6 +26,12 @@
     "e2e:m5": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m5.e2e.mjs'",
     "e2e:m6": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m6.e2e.mjs'",
     "e2e:m7": "bash -c 'source scripts/e2e-env.sh && start_xvfb && node apps/desktop/e2e/m7.e2e.mjs'",
+    "e2e:windows-phase1": "node apps/desktop/e2e/windows-phase1.e2e.mjs",
+    "e2e:diana-ui": "node apps/desktop/e2e/diana-ui.e2e.mjs",
+    "e2e:diana-native": "node apps/desktop/e2e/diana-native.e2e.mjs",
+    "e2e:terminal-layout": "node apps/desktop/e2e/terminal-layout.e2e.mjs",
+    "e2e:profile-binding": "node apps/desktop/e2e/profile-binding.e2e.mjs",
+    "test:daily-hello": "node --test scripts/daily-hello.test.mjs",
     "fetch:node-pty-win32": "node scripts/fetch-node-pty-win32.mjs"
   },
   "devDependencies": {

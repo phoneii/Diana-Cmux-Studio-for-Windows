@@ -5,6 +5,10 @@ import { WorkspaceView } from "./WorkspaceView";
 import { CommandPalette } from "./CommandPalette";
 import { NotificationPanel } from "./NotificationPanel";
 import { RightSidebar } from "./RightSidebar";
+import { DianaStatusBar } from "./DianaStatusBar";
+import { WorkspaceToolbar } from "./WorkspaceToolbar";
+import { DianaDialogs } from "./DianaDialogs";
+import { useDianaStore } from "./diana-state";
 import { useWorkspaceStore } from "./store/workspaceStore";
 import { installDockConfig } from "./store/rightSidebarStore";
 import { installFileExplorer } from "./store/fileExplorerStore";
@@ -20,6 +24,7 @@ import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
 import "./test-hook";
 import type { ThemePayload } from "../shared/ipc";
+import { ImageTray } from "./ImageTray";
 
 /** Apply the theme's CSS custom properties to :root. */
 function applyCssVars(vars: Record<string, string>): void {
@@ -31,6 +36,7 @@ function applyCssVars(vars: Record<string, string>): void {
 
 export function App() {
   const [theme, setTheme] = useState<ThemePayload | null>(null);
+  const error = useDianaStore((s) => s.error);
 
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const activeId = useWorkspaceStore((s) => s.activeWorkspaceId);
@@ -38,6 +44,27 @@ export function App() {
   const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
   const setSidebarWidth = useWorkspaceStore((s) => s.setSidebarWidth);
   const setSurfaceTitle = useWorkspaceStore((s) => s.setSurfaceTitle);
+
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 560px)");
+    let previousSidebar: boolean | null = null;
+    const adapt = () => {
+      const store = useWorkspaceStore.getState();
+      if (narrow.matches) {
+        previousSidebar ??= store.sidebarCollapsed;
+        store.setSidebarCollapsed(true);
+        const active = store.workspaces.find((workspace) => workspace.id === store.activeWorkspaceId);
+        if (active) useDianaStore.getState().setZoom(active.focusedSurfaceId);
+      } else if (previousSidebar !== null) {
+        store.setSidebarCollapsed(previousSidebar);
+        useDianaStore.getState().setZoom(null);
+        previousSidebar = null;
+      }
+    };
+    adapt();
+    narrow.addEventListener("change", adapt);
+    return () => narrow.removeEventListener("change", adapt);
+  }, []);
 
   // M7: config mirror — pane border CSS vars + rebuild the keyboard resolver
   // from cmux.json shortcuts on every reload. Installed before keybindings so
@@ -144,7 +171,10 @@ export function App() {
 
   return (
     <div className="app">
+      <ImageTray />
       <Titlebar />
+      <WorkspaceToolbar />
+      {error && <div className="diana-error" role="alert">{error}<button type="button" onClick={() => useDianaStore.getState().setError(null)}>ปิด</button></div>}
       <div className="app-body">
         {!sidebarCollapsed && (
           <>
@@ -174,8 +204,10 @@ export function App() {
         </main>
         <RightSidebar />
       </div>
+      <DianaStatusBar />
       <CommandPalette />
       <NotificationPanel />
+      <DianaDialogs />
     </div>
   );
 }

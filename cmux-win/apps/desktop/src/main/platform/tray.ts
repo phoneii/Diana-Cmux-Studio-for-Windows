@@ -36,7 +36,7 @@ export class TrayManager {
     try {
       const image = nativeImage.createFromDataURL(ICON_DATA_URL);
       this.tray = new Tray(image);
-      this.tray.setToolTip("cmux-win");
+      this.tray.setToolTip("cmux Studio");
       this.tray.on("click", () => this.actions.toggleWindow());
       this.rebuildMenu();
       this.registered = true;
@@ -56,12 +56,12 @@ export class TrayManager {
     if (!this.tray) return;
     const menu = Menu.buildFromTemplate([
       {
-        label: this.win.isVisible() ? "Hide cmux-win" : "Show cmux-win",
+        label: this.win.isVisible() ? "Hide cmux Studio" : "Show cmux Studio",
         click: () => this.actions.toggleWindow(),
       },
       { label: "New Workspace", click: () => this.actions.newWorkspace() },
       { type: "separator" },
-      { label: "Quit cmux-win", click: () => this.actions.quit() },
+      { label: "Quit cmux Studio", click: () => this.actions.quit() },
     ]);
     this.tray.setContextMenu(menu);
   }
