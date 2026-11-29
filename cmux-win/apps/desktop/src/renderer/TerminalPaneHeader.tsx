@@ -8,6 +8,8 @@ import { startAgent } from "./agent-launch";
 import { resolveSurfaceProfile } from "./account-form";
 import { cleanPaneName, paneName } from "./pane-name";
 import { PANE_MIME, usePaneDrag } from "./PaneDropOverlay";
+import { PaneImages } from "./ImageTray";
+import { useImageTray } from "./image-tray";
 import { CloseIcon, MaximizeIcon, PlayIcon, RestoreIcon, ReturnShellIcon } from "./icons";
 import type { AgentStatus } from "../shared/ipc";
 
@@ -61,6 +63,7 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
               onKeyDown={(e) => { if (e.key === "Enter") saveName(editing); else if (e.key === "Escape") setEditing(null); e.stopPropagation(); }}
               onBlur={() => saveName(editing)} />
           : <span className="diana-pane-title" title={`${shown.title} — ดับเบิลคลิกเพื่อเปลี่ยนชื่อ`} onDoubleClick={() => setEditing(surface?.name ?? shown.title)}>{shown.title}{shown.sub && <small> · {shown.sub}</small>}</span>}
+        <PaneImages surfaceId={surfaceId} />
         <span className="diana-pane-status">{surface?.diana?.provider ? status : "Shell"}</span>
         {!identified && !launched && <button type="button" className="pane-start" aria-label={`Start ${name}`} onClick={() => setLauncher(true)}><PlayIcon />เริ่ม</button>}
         {!identified && !launched && surface?.diana?.resumeSessionId && surface.diana.resumeProvider && <button type="button" className="pane-start" aria-label={`Resume ${name}`} onClick={() => {
@@ -78,6 +81,7 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
         <button type="button" aria-label={`Close ${name} pane`} title="Close pane (stops its terminal process)" className="pane-close" onClick={() => {
           if ((identified || launched) && !window.confirm("ปิด terminal นี้และหยุด process ที่กำลังทำงาน?")) return;
           if (zoomed) useDianaStore.getState().setZoom(null);
+          useImageTray.getState().clear(surfaceId);
           useWorkspaceStore.getState().closeSurface(surfaceId);
         }}><CloseIcon /></button>
       </div>

@@ -6,12 +6,18 @@
  * Ctrl+Shift+V, the Edit menu / context paste event, and drag-and-drop):
  *   - clipboard text pastes as text (bracketed paste via xterm),
  *   - files copied in Explorer paste their paths,
- *   - a screenshot/image is saved to %TEMP%/cmux-win-images and its path pasted.
+ *   - a screenshot/image is saved to %APPDATA%/DIANA/images and its path pasted.
  */
 import type { Terminal } from "@xterm/xterm";
 import type { ClipboardPaste } from "../shared/ipc";
 import { useWorkspaceStore } from "./store/workspaceStore";
 import { useImageTray } from "./image-tray";
+import { paneName } from "./pane-name";
+
+function paneTitle(surfaceId: string): string {
+  const s = useWorkspaceStore.getState().surfaces[surfaceId];
+  return paneName({ name: s?.name ?? null, title: s?.title ?? null, label: s?.diana?.label ?? null, agentName: null, role: s?.diana?.role ?? null }).title;
+}
 
 /** Render a Windows path the way the surface's shell expects it. */
 export function formatPathForShell(path: string, shell: string | undefined): string {
@@ -40,6 +46,8 @@ export function isPasteChord(ev: KeyboardEvent): boolean {
 }
 
 function insert(term: Terminal, surfaceId: string, result: ClipboardPaste): void {
+  // Pictures pasted or dropped into a pane are listed on that pane's header.
+  if (result.kind === "paths") useImageTray.getState().add(surfaceId, result.paths);
   const text = pasteText(result, useWorkspaceStore.getState().surfaces[surfaceId]?.shell);
   if (text) term.paste(text);
 }
@@ -90,7 +98,11 @@ export function installImageInput(hostEl: HTMLElement, term: Terminal, surfaceId
     if (hint) return;
     hint = document.createElement("div");
     hint.className = "terminal-drop-hint";
-    hint.innerHTML = '<strong>ปล่อยเพื่อส่งรูปเข้าช่องนี้</strong><span>path ของรูปจะถูกใส่ในช่อง แล้วกด Enter เพื่อส่งให้ AI · เก็บไว้ในกล่องรูปด้วย</span>';
+    const strong = document.createElement("strong");
+    strong.textContent = `ปล่อยรูปลงช่อง “${paneTitle(surfaceId)}”`;
+    const span = document.createElement("span");
+    span.textContent = "path ของรูปจะใส่ในช่องนี้ แล้วกด Enter เพื่อส่งให้ AI · ดูรูปของช่องนี้ได้ที่ปุ่มรูปบนหัวช่อง";
+    hint.append(strong, span);
     hostEl.appendChild(hint);
   };
   const hideHint = (): void => {
@@ -123,7 +135,6 @@ export function installImageInput(hostEl: HTMLElement, term: Terminal, surfaceId
     event.preventDefault();
     event.stopPropagation();
     void dropPaths(files).then((paths) => {
-      useImageTray.getState().add(paths); // images only; other files just go to the pane
       insert(term, surfaceId, { kind: "paths", paths });
       term.focus();
     }).catch((err: unknown) => reportError(term, err));

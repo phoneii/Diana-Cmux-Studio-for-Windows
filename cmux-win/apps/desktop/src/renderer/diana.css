@@ -244,33 +244,32 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 
 /* Image tray (owner 2026-11-29): floating box, bottom right. */
-.image-tray-pill { position: fixed; right: 16px; bottom: 16px; z-index: 900; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--diana-edge); background: var(--diana-panel); color: var(--diana-text); font-size: 12px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-.image-tray-pill:hover { background: var(--diana-panel-raised); }
-.image-tray-pill b { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--diana-claude); color: #1a1a1a; font-size: 11px; text-align: center; }
-.image-tray-pill.over, .image-tray.over { outline: 2px dashed var(--diana-claude); outline-offset: 2px; }
-.image-tray { position: fixed; right: 16px; bottom: 16px; z-index: 900; display: flex; flex-direction: column; width: min(380px, calc(100vw - 32px)); max-height: min(70vh, 560px); border: 1px solid var(--diana-edge); border-radius: 10px; background: var(--diana-panel); color: var(--diana-text); font-size: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); outline: none; }
-.image-tray header { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--diana-edge); }
-.image-tray header strong { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.image-tray-count { color: var(--diana-muted); font-weight: 400; }
-.image-tray button { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 3px 8px; border: 1px solid var(--diana-edge); border-radius: 5px; background: transparent; color: var(--diana-text); font-size: 12px; cursor: pointer; }
-.image-tray button:hover:not(:disabled) { background: var(--diana-panel-raised); }
-.image-tray button:disabled { opacity: .45; cursor: default; }
-.image-tray button.primary { background: var(--diana-claude); border-color: var(--diana-claude); color: #1a1a1a; font-weight: 600; }
-.image-tray .image-tray-x { border-color: transparent; }
-.image-tray-drop { margin: 8px 10px 0; padding: 12px; border: 1px dashed var(--diana-edge); border-radius: 8px; color: var(--diana-muted); text-align: center; }
-.image-tray-drop kbd { padding: 0 4px; border: 1px solid var(--diana-edge); border-radius: 3px; font-size: 11px; }
-.image-tray-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
-.image-tray-note { margin: 0 10px 6px; padding: 5px 8px; border-radius: 5px; background: var(--diana-panel-raised); }
-.image-tray-list { flex: 1; min-height: 0; margin: 0; padding: 0 10px 10px; list-style: none; overflow-y: auto; }
-.image-tray-list li { display: flex; gap: 8px; padding: 6px 0; border-top: 1px solid var(--diana-edge); }
-.image-tray-empty { justify-content: center; color: var(--diana-muted); }
-.image-tray-thumb { flex: none; width: 64px; height: 48px; border-radius: 4px; object-fit: cover; background: var(--diana-void); }
-.image-tray-thumb.missing { display: grid; place-items: center; color: var(--diana-muted); }
-.image-tray-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.image-tray-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.image-tray-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--diana-muted); font-size: 10.5px; direction: rtl; text-align: left; user-select: text; }
-.image-tray-row-actions { display: flex; gap: 4px; margin-top: 2px; }
-.image-tray-row-actions button { min-height: 22px; padding: 1px 6px; font-size: 11px; }
+/* Pane pictures: looks like the terminal it belongs to (owner 2026-11-29). */
+.image-tray { --t-bg: var(--cmux-terminal-bg, #1e1e1e); --t-fg: var(--cmux-terminal-fg, #ddd); --t-dim: color-mix(in srgb, var(--t-fg) 55%, var(--t-bg)); --t-line: color-mix(in srgb, var(--t-fg) 14%, var(--t-bg)); position: fixed; z-index: 900; display: flex; flex-direction: column; max-height: min(60vh, 460px); border: 1px solid var(--cmux-active-pane-border, var(--t-line)); border-radius: 6px; background: var(--t-bg); color: var(--t-fg); font: 12px/1.45 "JetBrains Mono", "Cascadia Mono", Consolas, monospace; box-shadow: 0 8px 24px rgba(0,0,0,.4); outline: none; }
+.image-tray header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--t-line); }
+.image-tray header strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.image-tray-count { color: var(--t-dim); font-weight: 400; }
+.image-tray-head-actions { display: inline-flex; gap: 2px; }
+.image-tray button { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 1px 6px; border: 0; border-radius: 3px; background: transparent; color: var(--t-dim); font: inherit; cursor: pointer; }
+.image-tray button:hover { background: var(--t-line); color: var(--t-fg); }
+.image-tray-note { margin: 6px 10px 0; color: var(--cmux-accent, var(--t-fg)); }
+.image-tray-note::before { content: "› "; }
+.image-tray-list { flex: 1; min-height: 0; margin: 0; padding: 2px 6px 6px; list-style: none; overflow-y: auto; }
+.image-tray-list li { display: flex; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--t-line); }
+.image-tray-list li:first-child { border-top: 0; }
+.image-tray-thumb { flex: none; width: 56px; height: 42px; border-radius: 3px; object-fit: cover; background: var(--t-line); }
+.image-tray-thumb.missing { display: grid; place-items: center; color: var(--t-dim); }
+.image-tray-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.image-tray-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.image-tray-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t-dim); font-size: 10.5px; direction: rtl; text-align: left; user-select: text; }
+.image-tray-row-actions { display: flex; gap: 2px; margin: 2px 0 0 -6px; }
+.image-tray-row-actions button { font-size: 11px; }
+.terminal-drop-hint { position: absolute; inset: 8px; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 6px; background: color-mix(in srgb, var(--cmux-terminal-bg, #000) 82%, transparent); color: var(--cmux-terminal-fg, #ddd); font: 13px/1.5 "JetBrains Mono", "Cascadia Mono", Consolas, monospace; text-align: center; pointer-events: none; }
+.terminal-drop-hint strong { font-size: 14px; font-weight: 600; }
+.terminal-drop-hint span { max-width: 380px; color: color-mix(in srgb, var(--cmux-terminal-fg, #ddd) 60%, transparent); font-size: 11.5px; }
+.diana-pane-header .pane-images { gap: 3px; padding: 1px 6px; color: var(--diana-muted); }
+.diana-pane-header .pane-images b { font-size: 11px; font-weight: 600; }
+.diana-pane-header .pane-images.open { background: var(--diana-panel-raised); color: var(--diana-text); }
 
 /* Drag panes to rearrange (owner 2026-11-29). */
 .diana-pane-grip { flex: none; padding: 0 2px; color: var(--diana-muted); cursor: grab; user-select: none; font-size: 13px; line-height: 1; }
@@ -283,8 +282,4 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 /* Dropping pictures on a terminal (owner 2026-11-29): say what the drop does. */
 .terminal-host { position: relative; }
-.terminal-host.drop-target { outline: 2px dashed var(--diana-claude); outline-offset: -4px; }
-.terminal-drop-hint { position: absolute; inset: 8px; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; background: color-mix(in srgb, var(--diana-claude) 16%, rgba(0,0,0,.55)); color: var(--diana-text); text-align: center; pointer-events: none; }
-.terminal-drop-hint strong { font-size: 16px; }
-.terminal-drop-hint span { max-width: 360px; color: var(--diana-muted); font-size: 12px; }
-.image-tray-pill.file-drag { height: 44px; padding: 0 16px; border: 2px dashed var(--diana-claude); font-size: 13px; font-weight: 600; }
+.terminal-host.drop-target { outline: 1px dashed color-mix(in srgb, var(--cmux-terminal-fg, #ddd) 50%, transparent); outline-offset: -6px; }

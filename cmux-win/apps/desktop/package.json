@@ -1,6 +1,6 @@
 {
   "name": "@cmux-win/desktop",
-  "version": "0.2.0",
+  "version": "0.3.0-beta.1",
   "private": true,
   "description": "cmux-win desktop app — Electron shell (main + preload + React renderer).",
   "license": "GPL-3.0-or-later",

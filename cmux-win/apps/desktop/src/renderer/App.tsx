@@ -24,7 +24,6 @@ import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
 import "./test-hook";
 import type { ThemePayload } from "../shared/ipc";
-import { ImageTray } from "./ImageTray";
 
 /** Apply the theme's CSS custom properties to :root. */
 function applyCssVars(vars: Record<string, string>): void {
@@ -171,7 +170,6 @@ export function App() {
 
   return (
     <div className="app">
-      <ImageTray />
       <Titlebar />
       <WorkspaceToolbar />
       {error && <div className="diana-error" role="alert">{error}<button type="button" onClick={() => useDianaStore.getState().setError(null)}>ปิด</button></div>}
