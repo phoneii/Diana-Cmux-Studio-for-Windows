@@ -17,12 +17,14 @@
  */
 import { create } from "zustand";
 import {
+  type DropZone,
   type Orientation,
   type TreeNode,
   collectSurfaces,
   equalize,
   firstLeaf,
   leaf,
+  movePane,
   removeLeaf,
   setRatio,
   splitLeaf,
@@ -30,6 +32,7 @@ import {
 } from "./tree";
 import type { SessionSnapshot } from "../../shared/ipc";
 import { emitLifecycle } from "../events-emitter";
+import type { DianaPane, DianaProfile } from "../../shared/diana";
 
 /**
  * M6: a surface is no longer terminal-only. Terminal surfaces run a PTY;
@@ -40,6 +43,10 @@ import { emitLifecycle } from "../events-emitter";
 export type SurfaceKind = "terminal" | "browser" | "markdown" | "diff";
 
 export interface SurfaceMeta {
+  diana?: DianaPane;
+  /** Name the owner or an AI gave this pane (header + sidebar); unset = auto topic. */
+  name?: string;
+  profile?: DianaProfile;
   id: string;
   /**
    * M6: what this surface hosts. Terminal (PTY) by default; a browser pane, a
@@ -82,6 +89,8 @@ export interface SurfaceMeta {
 
 /** Options for creating a new workspace/surface with a specific shell/kind. */
 export interface NewWorkspaceOptions {
+  diana?: DianaPane;
+  profile?: DianaProfile;
   /** M6 surface kind ("terminal" default). */
   kind?: SurfaceKind;
   /** M6 browser initial URL. */
@@ -127,6 +136,7 @@ export interface Workspace {
 
 /** A portable layout node for saved layouts (structural; no live surface ids). */
 export interface LayoutSurfaceDef {
+  diana?: DianaPane;
   kind: SurfaceKind;
   cwd?: string | null;
   shell?: string;
@@ -163,6 +173,10 @@ function persistSidebarWidth(w: number): void {
 }
 
 export interface WorkspaceStore {
+  setSurfacePresentation: (surfaceId: string, presentation: DianaPane) => void;
+  setSurfaceProfile: (surfaceId: string, profile: DianaProfile) => void;
+  /** Rename a pane; "" or null goes back to the automatic topic name. */
+  setSurfaceName: (surfaceId: string, name: string | null) => void;
   workspaces: Workspace[];
   activeWorkspaceId: string;
   surfaces: Record<string, SurfaceMeta>;
@@ -198,6 +212,8 @@ export interface WorkspaceStore {
   closeSurface: (surfaceId: string) => void;
   focusSurface: (workspaceId: string, surfaceId: string) => void;
   setRatio: (workspaceId: string, nodeId: string, ratio: number) => void;
+  /** Drag a pane to another spot in its project (swap, beside a pane, or a full side). */
+  movePane: (workspaceId: string, dragged: string, target: string | null, zone: DropZone) => void;
   equalizeSplits: (workspaceId?: string) => void;
 
   // --- M9 canvas layout ---
@@ -271,6 +287,8 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
   ): { id: string; nextSeq: number } {
     const id = `surface:${seq}`;
     surfaces[id] = {
+      ...(opts?.diana ? { diana: opts.diana } : {}),
+      ...(opts?.profile ? { profile: opts.profile } : {}),
       id,
       kind: opts?.kind ?? "terminal",
       shell: opts?.shell ?? "auto",
@@ -362,6 +380,21 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
   });
 
   return {
+    setSurfaceProfile: (surfaceId, profile) => {
+      const surface = get().surfaces[surfaceId];
+      if (surface) set({ surfaces: { ...get().surfaces, [surfaceId]: { ...surface, profile } } });
+    },
+    setSurfaceName: (surfaceId, name) => {
+      const surface = get().surfaces[surfaceId];
+      if (!surface) return;
+      const { name: _old, ...rest } = surface;
+      const next: SurfaceMeta = name && name.trim() ? { ...rest, name: name.trim() } : rest;
+      set({ surfaces: { ...get().surfaces, [surfaceId]: next } });
+    },
+    setSurfacePresentation: (surfaceId, presentation) => {
+      const surface = get().surfaces[surfaceId];
+      if (surface) set({ surfaces: { ...get().surfaces, [surfaceId]: { ...surface, diana: presentation } } });
+    },
     workspaces: [seed.workspace],
     activeWorkspaceId: seed.workspace.id,
     surfaces: seed.surfaces,
@@ -530,6 +563,18 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       emitLifecycle("surface.focused", "surface", { workspaceId, surfaceId });
     },
 
+    movePane: (workspaceId, dragged, target, zone) => {
+      const state = get();
+      const ws = state.workspaces.find((w) => w.id === workspaceId);
+      if (!ws) return;
+      const tree = movePane(ws.tree, dragged, target, zone, `node:${state.nodeSeq}`);
+      if (tree === ws.tree) return;
+      set({
+        workspaces: state.workspaces.map((w) => (w.id === workspaceId ? { ...w, tree, focusedSurfaceId: dragged } : w)),
+        nodeSeq: state.nodeSeq + 1,
+      });
+    },
+
     setRatio: (workspaceId, nodeId, ratio) => {
       set({
         workspaces: get().workspaces.map((w) =>
@@ -629,6 +674,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           surfaceSeq += 1;
           const def = node.surface;
           surfaces[id] = {
+            ...(def.diana ? { diana: def.diana } : {}),
             id,
             kind: def.kind ?? "terminal",
             shell: def.shell ?? "auto",
@@ -734,11 +780,24 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         // re-render their file/diff. `session-store` spreads unknown surface
         // keys through save + load, so no schema-package change is needed.
         const extra = s as typeof s & {
+          diana?: DianaPane;
+          profile?: DianaProfile;
+          name?: string;
           kind?: SurfaceKind;
           url?: string | null;
           filePath?: string | null;
         };
         surfaces[id] = {
+          ...(extra.diana || s.agentSessionId ? { diana: {
+            label: extra.diana?.label ?? s.agentId ?? "Agent",
+            role: extra.diana?.role ?? "Restored session",
+            provider: extra.diana?.provider ?? null,
+            profileId: extra.diana?.profileId ?? null,
+            resumeSessionId: s.agentSessionId ?? extra.diana?.resumeSessionId ?? null,
+            resumeProvider: s.agentId === "claude" || s.agentId === "codex" ? s.agentId : extra.diana?.resumeProvider ?? null,
+          } } : {}),
+          ...(extra.profile ? { profile: extra.profile } : {}),
+          ...(typeof extra.name === "string" && extra.name.trim() ? { name: extra.name } : {}),
           id,
           kind: extra.kind ?? "terminal",
           shell: s.shell,

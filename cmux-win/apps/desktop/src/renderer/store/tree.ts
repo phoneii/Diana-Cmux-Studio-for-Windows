@@ -146,3 +146,65 @@ export function equalize(node: TreeNode): TreeNode {
     second: equalize(node.second),
   };
 }
+
+/**
+ * Where a dragged pane lands (owner 2026-11-29: drag panes to swap them, or
+ * drop one along the bottom so it runs the full width):
+ *   - "swap": trade places with the target pane,
+ *   - "left" | "right" | "top" | "bottom": split the target pane on that side,
+ *   - "edge-left" | ... | "edge-bottom": span the whole side of the project.
+ */
+export type DropZone = "swap" | "left" | "right" | "top" | "bottom" | "edge-left" | "edge-right" | "edge-top" | "edge-bottom";
+
+function swapLeaves(node: TreeNode, a: string, b: string): TreeNode {
+  if (node.type === "leaf") {
+    if (node.surfaceId === a) return { ...node, surfaceId: b };
+    if (node.surfaceId === b) return { ...node, surfaceId: a };
+    return node;
+  }
+  return { ...node, first: swapLeaves(node.first, a, b), second: swapLeaves(node.second, a, b) };
+}
+
+function placeBeside(target: TreeNode, moved: LeafNode, side: "left" | "right" | "top" | "bottom", nodeId: string, ratio: number): SplitNode {
+  const orientation: Orientation = side === "left" || side === "right" ? "horizontal" : "vertical";
+  const movedFirst = side === "left" || side === "top";
+  return {
+    type: "split",
+    id: nodeId,
+    orientation,
+    ratio: movedFirst ? 1 - ratio : ratio,
+    first: movedFirst ? moved : target,
+    second: movedFirst ? target : moved,
+  };
+}
+
+function wrapLeaf(node: TreeNode, targetSurfaceId: string, wrap: (leaf: LeafNode) => TreeNode): TreeNode {
+  if (node.type === "leaf") return node.surfaceId === targetSurfaceId ? wrap(node) : node;
+  const first = wrapLeaf(node.first, targetSurfaceId, wrap);
+  if (first !== node.first) return { ...node, first };
+  const second = wrapLeaf(node.second, targetSurfaceId, wrap);
+  return second !== node.second ? { ...node, second } : node;
+}
+
+function findLeaf(node: TreeNode, surfaceId: string): LeafNode | null {
+  if (node.type === "leaf") return node.surfaceId === surfaceId ? node : null;
+  return findLeaf(node.first, surfaceId) ?? findLeaf(node.second, surfaceId);
+}
+
+/** Move pane `dragged` to `zone` of pane `target` (or of the whole project). Unchanged when it makes no sense. */
+export function movePane(tree: TreeNode, dragged: string, target: string | null, zone: DropZone, nodeId: string): TreeNode {
+  const moved = findLeaf(tree, dragged);
+  if (!moved) return tree;
+  if (zone === "swap") {
+    if (!target || target === dragged || !findLeaf(tree, target)) return tree;
+    return swapLeaves(tree, dragged, target);
+  }
+  const rest = removeLeaf(tree, dragged).tree;
+  if (!rest) return tree; // the only pane: nowhere to go
+  if (zone.startsWith("edge-")) {
+    const side = zone.slice(5) as "left" | "right" | "top" | "bottom";
+    return placeBeside(rest, moved, side, nodeId, side === "bottom" || side === "top" ? 0.68 : 0.6);
+  }
+  if (!target || target === dragged || !findLeaf(rest, target)) return tree;
+  return wrapLeaf(rest, target, (t) => placeBeside(t, moved, zone as "left" | "right" | "top" | "bottom", nodeId, 0.5));
+}
