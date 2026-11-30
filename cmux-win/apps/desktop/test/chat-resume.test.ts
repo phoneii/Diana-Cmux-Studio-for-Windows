@@ -35,6 +35,27 @@ describe("which chat is open in each pane", () => {
     expect(found.get(200)?.configDir).toBe(join(home, ".claude-accounts", "claude-b"));
   });
 
+  it("resumes in the folder that holds the chat, not where Claude was started (2026-11-30)", () => {
+    // Pane started in the home folder, then a workspace chat was resumed there:
+    // the session file says home, but the chat is saved under the workspace project.
+    home = mkdtempSync(join(tmpdir(), "chat-bind-"));
+    const dir = join(home, ".claude");
+    mkdirSync(join(dir, "sessions"), { recursive: true });
+    mkdirSync(join(dir, "projects", "d---work--my-app"), { recursive: true });
+    mkdirSync(join(dir, "projects", "C--Users-me"), { recursive: true });
+    writeFileSync(join(dir, "sessions", "100.json"), JSON.stringify({ pid: 100, sessionId: SID, cwd: String.raw`C:\Users\me`, kind: "interactive" }));
+    writeFileSync(join(dir, "projects", "d---work--my-app", `${SID}.jsonl`), [
+      JSON.stringify({ type: "user", cwd: String.raw`D:\.work\.my_app` }),
+      JSON.stringify({ type: "user", cwd: String.raw`C:\Users\me` }),
+    ].join("\n"));
+    const other = SID.replace("fa", "fc");
+    writeFileSync(join(dir, "sessions", "200.json"), JSON.stringify({ pid: 200, sessionId: other, cwd: String.raw`C:\Users\me` }));
+    writeFileSync(join(dir, "projects", "C--Users-me", `${other}.jsonl`), JSON.stringify({ cwd: String.raw`C:\Users\me` }));
+    const found = readSessionFiles(claudeConfigDirs(home));
+    expect(found.get(100)?.cwd).toBe(String.raw`D:\.work\.my_app`);
+    expect(found.get(200)?.cwd).toBe(String.raw`C:\Users\me`); // started where its chat lives: unchanged
+  });
+
   it("matches a chat to the pane whose shell started it, and drops dead processes", () => {
     const sessions = new Map([
       [10, { sessionId: SID, cwd: "D:\\a", configDir: null }],

@@ -10,7 +10,7 @@
  * these files after a restart.
  */
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export interface ChatBinding {
@@ -34,6 +34,45 @@ export function claudeConfigDirs(home: string): Array<{ dir: string; configDir: 
   return dirs;
 }
 
+/** Claude's project folder name for a cwd (`D:\a\.b_c` → `D--a--b-c`). */
+const projectSlug = (cwd: string): string => cwd.replace(/[^A-Za-z0-9]/g, "-").toLowerCase();
+const folderCache = new Map<string, string>();
+
+/**
+ * The folder `claude --resume <id>` must run in: the one whose project folder
+ * holds the chat. The session file's cwd is where Claude was started, which is
+ * wrong when a chat was resumed from another folder (seen 2026-11-30: pane
+ * started in the home folder, chat saved under the workspace; resume there hit
+ * the folder-trust prompt and "no conversation found").
+ */
+export function chatFolder(dir: string, sessionId: string, startCwd: string): string {
+  const key = `${dir}|${sessionId}`;
+  const cached = folderCache.get(key);
+  if (cached) return cached;
+  const projects = join(dir, "projects");
+  if (existsSync(join(projects, startCwd.replace(/[^A-Za-z0-9]/g, "-"), `${sessionId}.jsonl`))) { folderCache.set(key, startCwd); return startCwd; }
+  let project: string | undefined;
+  try { project = readdirSync(projects).find((p) => existsSync(join(projects, p, `${sessionId}.jsonl`))); } catch { /* no projects yet */ }
+  if (!project) return startCwd; // chat not written yet: look again next tick
+  let found = startCwd;
+  if (projectSlug(startCwd) !== project.toLowerCase()) {
+    // The chat records the folders it ran in; take the one that names its project folder.
+    let head = "";
+    try {
+      const fd = openSync(join(projects, project, `${sessionId}.jsonl`), "r");
+      try { const buf = Buffer.alloc(1 << 20); head = buf.toString("utf8", 0, readSync(fd, buf, 0, buf.length, 0)); } finally { closeSync(fd); }
+    } catch { /* unreadable: keep the start folder */ }
+    for (const m of head.matchAll(/"cwd":("(?:[^"\\]|\\.)*")/g)) {
+      let cwd: string;
+      try { cwd = JSON.parse(m[1]!) as string; } catch { continue; }
+      cwd = cwd.replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:").replace(/\//g, "\\"); // Git Bash form /d/x
+      if (projectSlug(cwd) === project.toLowerCase()) { found = cwd; break; }
+    }
+  }
+  folderCache.set(key, found);
+  return found;
+}
+
 /** pid → chat, from every account's live session files. */
 export function readSessionFiles(dirs: ReadonlyArray<{ dir: string; configDir: string | null }>): Map<number, ChatBinding> {
   const out = new Map<number, ChatBinding>();
@@ -48,7 +87,7 @@ export function readSessionFiles(dirs: ReadonlyArray<{ dir: string; configDir: s
         const s = JSON.parse(readFileSync(join(sessions, name), "utf8")) as Record<string, unknown>;
         if (typeof s.pid !== "number" || typeof s.sessionId !== "string" || !SESSION_ID.test(s.sessionId) || typeof s.cwd !== "string") continue;
         if (s.kind !== undefined && s.kind !== "interactive") continue;
-        out.set(s.pid, { sessionId: s.sessionId, cwd: s.cwd, configDir });
+        out.set(s.pid, { sessionId: s.sessionId, cwd: chatFolder(dir, s.sessionId, s.cwd), configDir });
       } catch { /* half-written or foreign file */ }
     }
   }
