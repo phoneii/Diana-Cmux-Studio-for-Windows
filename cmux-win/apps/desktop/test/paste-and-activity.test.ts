@@ -27,6 +27,12 @@ describe("terminal paste", () => {
     expect(isPasteChord(key({ ctrlKey: true, altKey: true }))).toBe(false);
     expect(isPasteChord(key({}))).toBe(false);
   });
+
+  it("pastes with Ctrl+V while the Thai keyboard is on (2026-12-02)", () => {
+    const thai = { ctrlKey: true, altKey: false, metaKey: false, key: "อ", code: "KeyV" } as KeyboardEvent;
+    expect(isPasteChord(thai)).toBe(true);
+    expect(isPasteChord({ ...thai, code: "KeyC" } as KeyboardEvent)).toBe(false);
+  });
 });
 
 describe("AI activity", () => {

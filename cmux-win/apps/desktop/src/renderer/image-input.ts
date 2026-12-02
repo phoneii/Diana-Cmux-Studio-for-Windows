@@ -40,9 +40,12 @@ export function pasteText(result: ClipboardPaste, shell: string | undefined): st
   return "";
 }
 
-/** Ctrl+V / Ctrl+Shift+V (Windows Terminal + VS Code paste chords). */
+/**
+ * Ctrl+V / Ctrl+Shift+V (Windows Terminal + VS Code paste chords). Match the
+ * physical key too: with the Thai layout on, Ctrl+V reports key "อ" (2026-12-02).
+ */
 export function isPasteChord(ev: KeyboardEvent): boolean {
-  return ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key === "v" || ev.key === "V");
+  return ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.code === "KeyV" || ev.key === "v" || ev.key === "V");
 }
 
 function insert(term: Terminal, surfaceId: string, result: ClipboardPaste): void {
