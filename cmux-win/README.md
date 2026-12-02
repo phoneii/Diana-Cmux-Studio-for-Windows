@@ -20,7 +20,10 @@ zero setup. Non-goals: mobile companion, cloud VMs, billing, telemetry.
 
 ## Install (Windows 10/11 x64)
 
-Grab `dist/cmux-win-<version>-win.zip`, extract, run `cmux-win.exe`.
+Download `Diana-Cmux-Studio-Setup-<version>-x64.exe` (installer) or
+`Diana-Cmux-Studio-<version>-win-x64.zip` (extract and run) from the
+[releases](https://github.com/phoneii/Diana-Cmux-Studio-for-Windows/releases/latest).
+AI workflow, pane rules and skills: [ai-kit/](ai-kit/README.md).
 Unsigned dev builds trigger SmartScreen: More info → Run anyway.
 
 ## Quick start

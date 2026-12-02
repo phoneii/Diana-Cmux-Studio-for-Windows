@@ -5,6 +5,9 @@
   <a href="https://github.com/hiesem/cmux-win/releases/latest">⬇ Download for Windows</a> · <a href="https://github.com/manaflow-ai/cmux">macOS original: manaflow-ai/cmux</a>
 </p>
 
+> **Diana Cmux Studio for Windows** (this fork): multi-account Claude panes, delegate work to another pane, chats that come back after a restart.
+> [Download the latest release](https://github.com/phoneii/Diana-Cmux-Studio-for-Windows/releases/latest) · [AI kit: workflow, pane rules and skills](cmux-win/ai-kit/README.md) · [Changelog](cmux-win/CHANGELOG.md)
+
 <p align="center">
   <img src="./cmux-win/docs/assets/m2-02-splits.png" alt="cmux-win screenshot: workspaces and split panes" width="900" />
 </p>
