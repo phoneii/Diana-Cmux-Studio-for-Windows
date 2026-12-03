@@ -72,6 +72,7 @@ describe("moving the chat to an account with room", () => {
     writeFileSync(join(project, `${SID}.jsonl`), `${userEntry}\n${limitEntry("hit-1", RESET)}\n`);
     writeFileSync(join(project, SID, "subagents", "agent-1.jsonl"), "{}\n");
     let alive = true;
+    const state = { configDir: dirA(), pid: 4242 };
     const writes: string[] = [];
     const notes: Array<string | null> = [];
     const presented: string[] = [];
@@ -79,7 +80,7 @@ describe("moving the chat to an account with room", () => {
       home,
       enabled: () => true,
       surfaces: () => ["surface:7"],
-      chatOf: () => ({ sessionId: SID, cwd: "D:\\work\\app", configDir: dirA(), pid: 4242 }),
+      chatOf: () => ({ sessionId: SID, cwd: "D:\\work\\app", configDir: state.configDir, pid: state.pid }),
       statusOf: () => "idle",
       shellOf: () => "powershell",
       write: (_id, data) => { writes.push(data); if (data === "\x03" && writes.filter((w) => w === "\x03").length === 3) alive = false; },
@@ -94,7 +95,7 @@ describe("moving the chat to an account with room", () => {
       sleep: async () => {},
       now: () => NOW,
     });
-    return { failover, writes, notes, presented };
+    return { failover, writes, notes, presented, state, revive: () => { alive = true; } };
   }
 
   afterEach(() => vi.useRealTimers());
@@ -130,6 +131,22 @@ describe("moving the chat to an account with room", () => {
     await vi.advanceTimersByTimeAsync(3600_000 + 61_000);
     expect(writes).toEqual([CONTINUE_PROMPT, "\r"]);
     expect(notes).toContain("limit รีเซ็ตแล้ว · ทำต่อบนบัญชีเดิม");
+  });
+
+  it("never bounces the chat back to an account that just ran out, even when its bars are unknown", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const { failover, writes, notes, state, revive } = setup(() => null);
+    await failover.check(); // A runs out: moves to B (unknown bars count as room)
+    expect(writes.at(-1)).toContain(`claude --resume ${SID}`);
+
+    // Now on B, B runs out too: A is still out until its own reset, so wait instead of moving back.
+    revive();
+    Object.assign(state, { configDir: dirB(), pid: 5151 });
+    writeFileSync(join(dirB(), "projects", PROJECT, `${SID}.jsonl`), `${limitEntry("hit-1", RESET)}\n${userEntry}\n${limitEntry("hit-2", RESET + 600)}\n`);
+    writes.length = 0;
+    await failover.check();
+    expect(writes).toEqual([]);
+    expect(notes.at(-1)).toMatch(/^limit หมดทุกบัญชี/);
   });
 
   it("does not move while the pane is working", async () => {

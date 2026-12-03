@@ -65,7 +65,9 @@ function readTail(file: string): string {
 
 /** Account config dir as Claude uses it (null = `~/.claude`). */
 export const accountDir = (configDir: string | null, home: string): string => configDir ?? join(home, ".claude");
-const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
+const pathKey = (p: string) => p.replace(/[\\/]+$/, "").toLowerCase();
+const samePath = (a: string, b: string) => pathKey(a) === pathKey(b);
+const accountKey = (configDir: string | null, home: string) => pathKey(accountDir(configDir, home));
 
 /**
  * Copy the chat (and its `<id>/` folder of subagent and tool output, if any)
@@ -110,6 +112,8 @@ export class LimitFailover {
   private readonly seen = new Map<string, number>();
   private readonly noteTimers = new Map<string, NodeJS.Timeout>();
   private readonly handled: string[];
+  /** Account dir (lowercase) -> epoch s its own limit hit says it is out until. Beats lagging usage bars. */
+  private readonly outUntil = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
   private checking = false;
 
@@ -151,8 +155,10 @@ export class LimitFailover {
         if (this.seen.get(file) === mtime) continue;
         const hit = readLimitHit(readTail(file), this.now() / 1000);
         if (hit && !this.handled.includes(hit.uuid)) {
-          // Never cut into a turn or a question on screen: wait for the plain prompt.
-          if (this.d.statusOf(surfaceId) !== "idle") continue;
+          // A new hit is this account's own (a moved chat still ends with the old account's, already handled).
+          this.outUntil.set(accountKey(chat.configDir, this.d.home), hit.resetsAt);
+          // The limit entry ends the turn, so no tool is writing; still never cut into a running one.
+          if (this.d.statusOf(surfaceId) === "running") continue;
           if (!/^(powershell|pwsh)$/.test(this.d.shellOf(surfaceId) ?? "")) continue;
           this.remember(hit.uuid);
           this.busy.add(surfaceId);
@@ -178,7 +184,15 @@ export class LimitFailover {
   private async choose(chat: ChatBinding): Promise<AccountChoice | null> {
     const from = accountDir(chat.configDir, this.d.home);
     const others = this.d.profiles().filter((p) => !samePath(accountDir(p.configDir, this.d.home), from));
-    const usage = await Promise.all(others.map((p) => this.d.usage(p).catch(() => null)));
+    const nowSec = this.now() / 1000;
+    const usage = await Promise.all(others.map((p): Promise<DianaUsage | null> => {
+      // An account that hit its limit is out until its reset, whatever its (up to 5 min old) bars say.
+      const until = this.outUntil.get(accountKey(p.configDir, this.d.home));
+      if (until !== undefined && until > nowSec) {
+        return Promise.resolve({ profileId: p.id, status: "available", source: "limit hit", message: "", checkedAt: this.now(), windows: [{ label: "5H", usedPercent: 100, resetsAt: until }] });
+      }
+      return this.d.usage(p).catch(() => null);
+    }));
     return chooseAccount(others.map((profile, i) => ({ profile, usage: usage[i] ?? null })));
   }
 
@@ -213,8 +227,8 @@ export class LimitFailover {
     const deadline = this.now() + EXIT_WAIT_MS;
     while (chat.pid !== undefined && this.d.alive(chat.pid) && this.now() < deadline) await this.sleep(500);
     if (chat.pid === undefined || this.d.alive(chat.pid)) {
-      this.log(surfaceId, from, to, "Claude did not exit; not moved");
-      this.note(surfaceId, `limit ${from} หมด · ย้ายบัญชีไม่สำเร็จ`, NOTE_MS);
+      this.log(surfaceId, from, to, "Claude did not exit; not moved, continuing here at the reset");
+      this.wait(surfaceId, chat, hit, null);
       return;
     }
     await this.sleep(1_500); // let PowerShell draw its prompt
@@ -247,7 +261,7 @@ export class LimitFailover {
     try { stillStuck = file !== null && readLimitHit(readTail(file), 0)?.uuid === hit.uuid; } catch { /* unreadable: treat as moved on */ }
     // Switched off, pane closed, or the owner already carried the chat on: nothing to do.
     if (!this.d.enabled() || !this.d.surfaces().includes(surfaceId) || !now || now.sessionId !== chat.sessionId || !file || !stillStuck) { this.note(surfaceId, null, null); return; }
-    if (this.d.statusOf(surfaceId) !== "idle") { this.wait(surfaceId, chat, hit, null); return; }
+    if (this.d.statusOf(surfaceId) === "running") { this.wait(surfaceId, chat, hit, null); return; }
     if (this.now() / 1000 >= hit.resetsAt) {
       this.d.write(surfaceId, CONTINUE_PROMPT);
       await this.sleep(800);
