@@ -167,6 +167,14 @@ function GeneralSection(): ReactElement {
           onChange={(e) => void writeConfig(["app", "closeToTray"], e.target.checked)}
         />
       </Row>
+      <Row label="ย้ายงานไปบัญชีที่ limit ยังเหลือ" hint="เมื่อบัญชี Claude ของช่องไหน limit หมด แอปย้ายแชตไปทำต่อบนบัญชีที่ยังมี limit ในช่องเดิมเอง ถ้าทุกบัญชีหมด จะรอแล้วทำต่อเมื่อรีเซ็ต">
+        <input
+          type="checkbox"
+          data-testid="auto-failover"
+          checked={config.app.autoFailover}
+          onChange={(e) => void writeConfig(["app", "autoFailover"], e.target.checked)}
+        />
+      </Row>
       <ThemePicker />
       <Row label="Pane border color" hint="Divider between split panes (#RRGGBB).">
         <ColorControl

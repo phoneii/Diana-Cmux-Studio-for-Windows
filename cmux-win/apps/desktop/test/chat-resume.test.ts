@@ -31,7 +31,7 @@ describe("which chat is open in each pane", () => {
     writeFileSync(join(home, ".claude", "sessions", "400.json"), JSON.stringify({ pid: 400, sessionId: "../../etc", cwd: "x" }));
     const found = readSessionFiles(claudeConfigDirs(home));
     expect([...found.keys()].sort()).toEqual([100, 200]);
-    expect(found.get(100)).toEqual({ sessionId: SID, cwd: "D:\\work", configDir: null });
+    expect(found.get(100)).toEqual({ sessionId: SID, cwd: "D:\\work", configDir: null, pid: 100 });
     expect(found.get(200)?.configDir).toBe(join(home, ".claude-accounts", "claude-b"));
   });
 

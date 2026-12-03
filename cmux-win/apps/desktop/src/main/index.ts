@@ -32,7 +32,9 @@ import { CDPProxy } from "./panels/cdp-proxy";
 import { FileService } from "./panels/file-service";
 import { TopService } from "./panels/top-service";
 import { ChatBindingTracker } from "./agents/chat-binding";
-import { watchTrustPrompt } from "./agents/delegate";
+import { claudeProfiles, watchTrustPrompt } from "./agents/delegate";
+import { LimitFailover } from "./agents/limit-failover";
+import { readDianaUsage } from "./diana-usage";
 import { FeedService } from "./panels/feed-service";
 import { LayoutService } from "./panels/layout-service";
 import { DockConfigService } from "./panels/dock-config";
@@ -61,6 +63,7 @@ let cdpProxy: CDPProxy | null = null;
 let files: FileService | null = null;
 let top: TopService | null = null;
 let chats: ChatBindingTracker | null = null;
+let failover: LimitFailover | null = null;
 let feed: FeedService | null = null;
 let layouts: LayoutService | null = null;
 let dockConfig: DockConfigService | null = null;
@@ -253,6 +256,26 @@ async function start(): Promise<void> {
   chats = new ChatBindingTracker(app.getPath("home"), () => registered.host.pids(), () => agents?.chatsChanged());
   agents.setChatSource((surfaceId) => chats?.get(surfaceId) ?? null);
   chats.start();
+  // Owner 2026-12-03: a pane whose account runs out carries on, by itself, on an account with room.
+  const userData = app.getPath("userData");
+  failover = new LimitFailover({
+    home: app.getPath("home"),
+    enabled: () => process.platform === "win32" && config?.current().app.autoFailover !== false,
+    surfaces: () => [...registered.host.pids().keys()],
+    chatOf: (id) => chats?.get(id) ?? null,
+    statusOf: (id) => agents?.statusOf(id) ?? null,
+    shellOf: (id) => registered.host.snapshot(id)?.shell,
+    write: (id, data) => registered.host.write(id, data),
+    setNote: (id, note) => agents?.setNote(id, note),
+    profiles: () => claudeProfiles(join(userData, "accounts.json")),
+    usage: (profile) => readDianaUsage(profile),
+    present: (id, profile) => void focusedBridge()?.call("surface.present", { surfaceId: id, profile, moved: true }).catch(() => null),
+    answerTrust: (id) => { if (agents) watchTrustPrompt(agents, (data) => registered.host.write(id, data), id); },
+    alive: (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } },
+    logPath: join(userData, "limit-failover.log"),
+    handledPath: join(userData, "limit-failover-handled.json"),
+  });
+  failover.start();
   ipcMain.on(Channels.agentAnswerTrust, (_e, surfaceId: unknown) => {
     if (typeof surfaceId === "string" && agents) watchTrustPrompt(agents, (data) => registered.host.write(surfaceId, data), surfaceId);
   });
@@ -314,6 +337,7 @@ app.on("before-quit", () => {
 
 app.on("will-quit", () => {
   chats?.stop();
+  failover?.stop();
   globalHotkey?.dispose();
   globalHotkey = null;
   tray?.dispose();

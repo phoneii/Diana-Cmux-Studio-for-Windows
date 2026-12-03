@@ -24,9 +24,9 @@ import { validateProfile } from "../diana-profile";
 import type { RendererBridge } from "../control/renderer-bridge";
 import type { AgentService } from "./agent-service";
 
-/** Above these, an account is too close to its limit to take new work. */
+/** At or above these, an account is too close to its limit to take new work (owner 2026-12-03). */
 const FIVE_HOUR_FULL = 90;
-const WEEK_FULL = 98;
+const WEEK_FULL = 95;
 const SHELL_WAIT_MS = 8_000;
 const TRUST_WATCH_MS = 40_000;
 const TRUST_KEY_DELAY_MS = 900;
@@ -34,40 +34,49 @@ const TRUST_KEY_DELAY_MS = 900;
 export interface AccountChoice {
   profile: DianaProfile;
   reason: string;
+  /** Every candidate is near a limit; `freeAt` (epoch s) is when this one frees up. */
+  full: boolean;
+  freeAt: number | null;
 }
 
 const pct = (u: DianaUsage | null, label: string): number | null =>
   u?.status === "available" ? (u.windows.find((w) => w.label === label)?.usedPercent ?? null) : null;
 const resetOf = (u: DianaUsage | null, label: string): number | null =>
   u?.status === "available" ? (u.windows.find((w) => w.label === label)?.resetsAt ?? null) : null;
+export const whenText = (s: number | null): string =>
+  s === null ? "?" : new Date(s * 1000).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /**
  * Use the account whose weekly window resets first while it still has room,
  * so its remaining quota is not lost at the reset. Accounts near a limit go
- * last; accounts with unknown usage come after every known one with room.
+ * last (`full`); accounts with unknown usage come after every known one with room.
  */
 export function chooseAccount(candidates: ReadonlyArray<{ profile: DianaProfile; usage: DianaUsage | null }>): AccountChoice | null {
   if (candidates.length === 0) return null;
   const rows = candidates.map(({ profile, usage }) => {
     const five = pct(usage, "5H");
     const week = pct(usage, "7D");
-    const known = five !== null || week !== null;
-    const full = (five !== null && five >= FIVE_HOUR_FULL) || (week !== null && week >= WEEK_FULL);
-    return { profile, five, week, weekReset: resetOf(usage, "7D"), fiveReset: resetOf(usage, "5H"), known, full };
+    const fiveFull = five !== null && five >= FIVE_HOUR_FULL;
+    const weekFull = week !== null && week >= WEEK_FULL;
+    // A full account frees up once every window it is full in has reset.
+    const freeAt = fiveFull || weekFull
+      ? Math.max(fiveFull ? (resetOf(usage, "5H") ?? Infinity) : 0, weekFull ? (resetOf(usage, "7D") ?? Infinity) : 0)
+      : null;
+    return { profile, five, week, weekReset: resetOf(usage, "7D"), known: five !== null || week !== null, full: fiveFull || weekFull, freeAt };
   });
   const rank = (r: (typeof rows)[number]) => (r.full ? 2 : r.known ? 0 : 1);
   rows.sort((a, b) =>
     rank(a) - rank(b) ||
-    (a.full ? (a.fiveReset ?? Infinity) - (b.fiveReset ?? Infinity) : (a.weekReset ?? Infinity) - (b.weekReset ?? Infinity)) ||
+    (a.full ? (a.freeAt ?? Infinity) - (b.freeAt ?? Infinity) : (a.weekReset ?? Infinity) - (b.weekReset ?? Infinity)) ||
     (a.five ?? 0) - (b.five ?? 0));
   const best = rows[0]!;
-  const when = (s: number | null) => (s === null ? "?" : new Date(s * 1000).toISOString().replace("T", " ").slice(0, 16) + "Z");
+  const freeAt = best.freeAt !== null && Number.isFinite(best.freeAt) ? best.freeAt : null;
   const reason = best.full
-    ? `every account is near its limit; ${best.profile.name} frees up first (5H resets ${when(best.fiveReset)})`
+    ? `every account is near its limit; ${best.profile.name} frees up first (${whenText(freeAt)})`
     : best.known
-      ? `${best.profile.name} has room (5H ${best.five ?? "?"}%, 7D ${best.week ?? "?"}%) and its week resets first (${when(best.weekReset)})`
+      ? `${best.profile.name} has room (5H ${best.five ?? "?"}%, 7D ${best.week ?? "?"}%) and its week resets first (${whenText(best.weekReset)})`
       : `${best.profile.name}: no limit data yet`;
-  return { profile: best.profile, reason };
+  return { profile: best.profile, reason, full: best.full, freeAt };
 }
 
 /** The account the caller named: "auto", a profile id, or a display name ("Claude B"). */
@@ -78,13 +87,14 @@ export function findAccount(profiles: readonly DianaProfile[], wanted: string): 
 
 const psQuote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
-/** One PowerShell line: account env, folder, then Claude with its first message. */
-export function delegateLaunchLine(profile: DianaProfile, cwd: string, prompt: string): string {
+/** One PowerShell line: account env, folder, then Claude (a new chat, or `resume`) with its first message. */
+export function delegateLaunchLine(profile: DianaProfile, cwd: string, prompt: string, resume?: string): string {
   if (/[\x00-\x1f]/.test(cwd + prompt + (profile.configDir ?? ""))) throw new Error("Control characters are not allowed in a delegate brief or path.");
   const env = profile.configDir
     ? `$env:CLAUDE_CONFIG_DIR = ${psQuote(profile.configDir)}`
     : "Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue";
-  return `${env}; Set-Location -LiteralPath ${psQuote(cwd)}; claude ${psQuote(prompt)}\r`;
+  const chat = resume && /^[0-9a-f-]{36}$/.test(resume) ? `--resume ${resume} ` : "";
+  return `${env}; Set-Location -LiteralPath ${psQuote(cwd)}; claude ${chat}${psQuote(prompt)}\r`;
 }
 
 /** First message for the delegated Claude. */
@@ -132,6 +142,16 @@ export function watchTrustPrompt(agents: AgentService, write: (data: string) => 
   setTimeout(() => { done = true; stop(); }, ms);
 }
 
+/** The Claude accounts in Settings > Accounts (accounts.json). */
+export function claudeProfiles(accountsPath: string): DianaProfile[] {
+  if (!existsSync(accountsPath)) return [];
+  try {
+    const raw: unknown = JSON.parse(readFileSync(accountsPath, "utf8"));
+    if (!Array.isArray(raw)) return [];
+    return raw.flatMap((v) => { try { const p = validateProfile(v); return p.provider === "claude" ? [p] : []; } catch { return []; } });
+  } catch { return []; }
+}
+
 export class DelegateService {
   constructor(
     private readonly resolveBridge: () => RendererBridge | null,
@@ -153,24 +173,15 @@ export class DelegateService {
     });
     server.register("agent.pick_account", async () => {
       const choice = await this.pick("auto");
-      return choice ? ok({ account: choice.profile.name, account_id: choice.profile.id, reason: choice.reason }) : err("not_found", "No Claude account is configured");
+      return choice ? ok({ account: choice.profile.name, account_id: choice.profile.id, reason: choice.reason, full: choice.full }) : err("not_found", "No Claude account is configured");
     });
   }
 
-  private profiles(): DianaProfile[] {
-    if (!existsSync(this.accountsPath)) return [];
-    try {
-      const raw: unknown = JSON.parse(readFileSync(this.accountsPath, "utf8"));
-      if (!Array.isArray(raw)) return [];
-      return raw.flatMap((v) => { try { const p = validateProfile(v); return p.provider === "claude" ? [p] : []; } catch { return []; } });
-    } catch { return []; }
-  }
-
   private async pick(wanted: string): Promise<AccountChoice | null> {
-    const profiles = this.profiles();
+    const profiles = claudeProfiles(this.accountsPath);
     if (wanted.toLowerCase() !== "auto") {
       const named = findAccount(profiles, wanted);
-      return named ? { profile: named, reason: "named by the caller" } : null;
+      return named ? { profile: named, reason: "named by the caller", full: false, freeAt: null } : null;
     }
     const usage = await Promise.all(profiles.map((p) => this.readUsage(p).catch(() => null)));
     return chooseAccount(profiles.map((profile, i) => ({ profile, usage: usage[i] ?? null })));
@@ -184,6 +195,8 @@ export class DelegateService {
     if (brief && (!isAbsolute(brief) || !existsSync(brief))) return err("invalid_params", "The brief must be an existing absolute path", { brief });
     const choice = await this.pick(str("account") ?? "auto");
     if (!choice) return err("not_found", "No matching Claude account in Accounts", { account: str("account") });
+    // New work never starts on an account that is nearly out (owner 2026-12-03).
+    if (choice.full) return err("limit", `Every Claude account is near its limit; ${choice.reason}`, { free_at: choice.freeAt });
 
     const bridge = this.resolveBridge();
     if (!bridge) return err("unavailable", "No cmux window");

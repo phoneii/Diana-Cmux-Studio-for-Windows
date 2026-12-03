@@ -374,6 +374,8 @@ export interface AgentSurfaceState {
   resumeCommand: string | null;
   /** The Claude chat open in this pane, read from Claude's own session files. */
   chat?: { sessionId: string; cwd: string; configDir: string | null } | null;
+  /** Limit failover: which account the chat moved to and why, or when it continues. */
+  note?: string | null;
 }
 
 /** Per-workspace roll-up (the most attention-worthy surface's agent). */

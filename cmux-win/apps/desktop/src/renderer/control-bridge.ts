@@ -167,7 +167,9 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       const id = typeof args.surfaceId === "string" ? args.surfaceId : "";
       const profile = args.profile as DianaProfile | undefined;
       if (!store.surfaces[id] || !profile || typeof profile.name !== "string") return null;
-      store.setSurfacePresentation(id, { label: profile.name, provider: profile.provider, role: "Delegated", profileId: profile.id });
+      // `moved`: limit failover switched the pane's account; keep its role and resume info.
+      const before = args.moved === true ? store.surfaces[id]?.diana : undefined;
+      store.setSurfacePresentation(id, { ...before, label: profile.name, provider: profile.provider, role: before?.role ?? "Delegated", profileId: profile.id });
       store.setSurfaceProfile(id, profile);
       useDianaStore.getState().markLaunched(id);
       return { surfaceId: id };

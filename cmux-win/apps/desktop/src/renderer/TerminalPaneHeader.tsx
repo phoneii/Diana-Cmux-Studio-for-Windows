@@ -63,6 +63,7 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
               onKeyDown={(e) => { if (e.key === "Enter") saveName(editing); else if (e.key === "Escape") setEditing(null); e.stopPropagation(); }}
               onBlur={() => saveName(editing)} />
           : <span className="diana-pane-title" title={`${shown.title} — ดับเบิลคลิกเพื่อเปลี่ยนชื่อ`} onDoubleClick={() => setEditing(surface?.name ?? shown.title)}>{shown.title}{shown.sub && <small> · {shown.sub}</small>}</span>}
+        {agent?.note && <span className="diana-pane-note" title={`${agent.note} — บันทึกอยู่ใน %APPDATA%/DIANA/limit-failover.log`}>{agent.note}</span>}
         <PaneImages surfaceId={surfaceId} />
         <span className="diana-pane-status">{surface?.diana?.provider ? status : "Shell"}</span>
         {!identified && !launched && <button type="button" className="pane-start" aria-label={`Start ${name}`} onClick={() => setLauncher(true)}><PlayIcon />เริ่ม</button>}

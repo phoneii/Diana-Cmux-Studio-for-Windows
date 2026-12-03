@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/). Releases are tagged `cmux-win-v<version>`; test builds
 between releases are `<next minor>-beta.N`.
 
+## [0.3.0-beta.4] - 2026-12-03
+
+Test build.
+
+### Added
+- **Work moves to an account that still has limit, by itself** (on by default; Settings > General to turn it off).
+  When a pane's Claude account hits its 5-hour or weekly limit, the app copies that chat to an account with room,
+  resumes it in the same pane and tells it to carry on. The pane header says where it moved and why. If every
+  account is out, the header shows when it continues, and the chat continues by itself at that reset. Each move is
+  logged in `%APPDATA%\DIANA\limit-failover.log`.
+
+### Changed
+- An account at 90% of its 5-hour window or 95% of its week no longer takes new work: `delegate` refuses with the
+  time the first account frees up instead of starting a helper that stops at once.
+
+### Fixed (earlier 0.3.0 betas)
+- Pictures belong to the pane they went to, with a picture button in that pane's header (beta.1).
+- After a restart each chat resumes in the folder that holds it, and the resume line is no longer typed into a
+  running Claude (beta.2).
+- Ctrl+V pastes pictures with the Thai keyboard layout on (beta.3).
+
 ## [0.2.0] - 2026-11-29
 
 First public release.

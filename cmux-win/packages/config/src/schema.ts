@@ -18,6 +18,8 @@ export interface CmuxWinConfig {
   app: {
     /** Keep running in the tray when the last window closes. Default false. */
     closeToTray: boolean;
+    /** Move a Claude chat to an account with room when its account hits a limit. Default true. */
+    autoFailover: boolean;
     /** Ghostty theme name override (bypasses OS/ghostty config). null = auto. */
     theme: string | null;
   };
@@ -60,7 +62,7 @@ export const DEFAULT_SIDEBAR_WIDTH = 240;
 export const DEFAULT_CONFIG: CmuxWinConfig = {
   paneBorderColor: null,
   activePaneBorderColor: null,
-  app: { closeToTray: false, theme: null },
+  app: { closeToTray: false, autoFailover: true, theme: null },
   session: { restoreOnLaunch: true },
   sidebar: { defaultWidth: DEFAULT_SIDEBAR_WIDTH },
   terminal: { fontFamily: null, fontSize: null, scrollback: null },
@@ -111,6 +113,7 @@ export function resolveConfig(raw: unknown): CmuxWinConfig {
     activePaneBorderColor: asHex(get(["activePaneBorderColor"])),
     app: {
       closeToTray: asBool(get(["app", "closeToTray"]), DEFAULT_CONFIG.app.closeToTray),
+      autoFailover: asBool(get(["app", "autoFailover"]), DEFAULT_CONFIG.app.autoFailover),
       theme: asString(get(["app", "theme"])) ?? asString(get(["theme"])),
     },
     session: {

@@ -147,6 +147,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .diana-pane-title { cursor: text; }
 .diana-pane-rename { min-width: 0; flex: 1; max-width: 360px; font: inherit; font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--accent, #6aa0ff); background: var(--bg, #111); color: inherit; outline: none; }
 .diana-pane-status { margin-left: auto; padding: 0; white-space: nowrap; font-size: 10px; color: var(--diana-muted); }
+.diana-pane-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--diana-provider); }
 .diana-pane-header button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: 0 0 auto; min-width: 24px; height: 24px; padding: 1px 5px; border: 0; border-radius: 4px; background: transparent; color: var(--diana-muted); font-size: 12px; cursor: pointer; }
 .diana-pane-header button:hover { color: var(--diana-text); background: var(--diana-panel-raised); }
 .diana-pane-header .pane-close:hover { color: #f4b49e; background: #38231e; }

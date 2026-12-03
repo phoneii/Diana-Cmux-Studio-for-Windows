@@ -19,6 +19,11 @@ Swift packaging, no xcstrings localization). Upstream code outside
   an entry in `THIRD_PARTY_NOTICES.md`.
 - v1 divergences (per PLAN.md): English-only strings, no telemetry, no
   mobile/cloud/billing, Windows-right window controls.
+- **Claude accounts** (owner 2026-12-03): new work and limit failover skip an account at >=90% of
+  its 5H window or >=95% of its 7D window (`chooseAccount`). Limit failover
+  (`main/agents/limit-failover.ts`, on by default, `app.autoFailover`) detects a limit from the
+  transcript's `"apiError":"usage_limit_reached"` entry, never from screen text, and types the
+  resume line only after the pane's claude.exe has exited.
 
 ## Build & test
 

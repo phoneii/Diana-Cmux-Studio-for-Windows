@@ -114,6 +114,7 @@ export class AgentService {
   /** Short-lived output watchers (delegate answers the trust prompt). */
   private readonly taps = new Map<string, Set<(chunk: string) => void>>();
   private readonly surfaces = new Map<string, SurfaceRec>();
+  private readonly notes = new Map<string, string>();
   private readonly activity = new ActivityMonitor();
   private pushTimer: NodeJS.Timeout | null = null;
   private sessionsCache: { key: string; at: number; entries: AgentSessionEntry[] } | null = null;
@@ -254,6 +255,7 @@ export class AgentService {
     if (rec.workingTimer) clearTimeout(rec.workingTimer);
     this.activity.stop(surfaceId);
     this.surfaces.delete(surfaceId);
+    this.notes.delete(surfaceId);
     this.schedulePush();
   }
 
@@ -565,6 +567,7 @@ export class AgentService {
       sessionId: rec.sessionId ?? chat?.sessionId ?? null,
       resumeCommand,
       chat,
+      note: this.notes.get(surfaceId) ?? null,
     };
   }
 
@@ -577,6 +580,18 @@ export class AgentService {
       set.delete(fn);
       if (set.size === 0) this.taps.delete(surfaceId);
     };
+  }
+
+  /** The pane's agent status as the header shows it (null: not tracked). */
+  statusOf(surfaceId: string): AgentStatus | null {
+    const rec = this.surfaces.get(surfaceId);
+    return rec ? this.effectiveStatus(rec) : null;
+  }
+
+  /** A short line for the pane header (limit-failover moves and waits); null clears it. */
+  setNote(surfaceId: string, note: string | null): void {
+    if (note === null) this.notes.delete(surfaceId); else this.notes.set(surfaceId, note);
+    this.schedulePush();
   }
 
   /** Source of the Claude chat open in each pane (see chat-binding.ts). */
