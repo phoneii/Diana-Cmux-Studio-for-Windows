@@ -87,14 +87,20 @@ export function findAccount(profiles: readonly DianaProfile[], wanted: string): 
 
 const psQuote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
-/** One PowerShell line: account env, folder, then Claude (a new chat, or `resume`) with its first message. */
+/** AIs `delegate` can start (owner 2026-12-04: Codex too), with the env var that picks their account. */
+export const DELEGATE_AGENTS = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" } as const;
+export type DelegateAgent = keyof typeof DELEGATE_AGENTS;
+
+/** One PowerShell line: account env, folder, then Claude or Codex (a new chat, or a Claude `resume`) with its first message. */
 export function delegateLaunchLine(profile: DianaProfile, cwd: string, prompt: string, resume?: string): string {
   if (/[\x00-\x1f]/.test(cwd + prompt + (profile.configDir ?? ""))) throw new Error("Control characters are not allowed in a delegate brief or path.");
+  const agent: DelegateAgent = profile.provider === "codex" ? "codex" : "claude";
+  const envName = DELEGATE_AGENTS[agent];
   const env = profile.configDir
-    ? `$env:CLAUDE_CONFIG_DIR = ${psQuote(profile.configDir)}`
-    : "Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue";
-  const chat = resume && /^[0-9a-f-]{36}$/.test(resume) ? `--resume ${resume} ` : "";
-  return `${env}; Set-Location -LiteralPath ${psQuote(cwd)}; claude ${chat}${psQuote(prompt)}\r`;
+    ? `$env:${envName} = ${psQuote(profile.configDir)}`
+    : `Remove-Item Env:${envName} -ErrorAction SilentlyContinue`;
+  const chat = agent === "claude" && resume && /^[0-9a-f-]{36}$/.test(resume) ? `--resume ${resume} ` : "";
+  return `${env}; Set-Location -LiteralPath ${psQuote(cwd)}; ${agent} ${chat}${psQuote(prompt)}\r`;
 }
 
 /** First message for the delegated Claude. */
@@ -142,14 +148,20 @@ export function watchTrustPrompt(agents: AgentService, write: (data: string) => 
   setTimeout(() => { done = true; stop(); }, ms);
 }
 
-/** The Claude accounts in Settings > Accounts (accounts.json). */
-export function claudeProfiles(accountsPath: string): DianaProfile[] {
+/** The accounts of one AI (default Claude) in Settings > Accounts (accounts.json). */
+export function claudeProfiles(accountsPath: string, provider: DelegateAgent = "claude"): DianaProfile[] {
   if (!existsSync(accountsPath)) return [];
   try {
     const raw: unknown = JSON.parse(readFileSync(accountsPath, "utf8"));
     if (!Array.isArray(raw)) return [];
-    return raw.flatMap((v) => { try { const p = validateProfile(v); return p.provider === "claude" ? [p] : []; } catch { return []; } });
+    return raw.flatMap((v) => { try { const p = validateProfile(v); return p.provider === provider ? [p] : []; } catch { return []; } });
   } catch { return []; }
+}
+
+/** Codex: no limit bars to rank by, so the named account, else the first one, else Codex's own default login. */
+export function codexAccount(profiles: readonly DianaProfile[], wanted: string): DianaProfile | null {
+  if (wanted.toLowerCase() !== "auto") return findAccount(profiles, wanted);
+  return profiles[0] ?? { id: "codex", name: "Codex", provider: "codex", configDir: null };
 }
 
 export class DelegateService {
@@ -193,8 +205,17 @@ export class DelegateService {
     const task = str("task");
     if (!brief && !task) return err("invalid_params", "Give --brief <file> or --task <text>");
     if (brief && (!isAbsolute(brief) || !existsSync(brief))) return err("invalid_params", "The brief must be an existing absolute path", { brief });
-    const choice = await this.pick(str("account") ?? "auto");
-    if (!choice) return err("not_found", "No matching Claude account in Accounts", { account: str("account") });
+    const agent = str("agent") ?? "claude";
+    if (!Object.hasOwn(DELEGATE_AGENTS, agent)) return err("invalid_params", "--agent must be claude or codex", { agent });
+    const wanted = str("account") ?? "auto";
+    let choice: AccountChoice | null;
+    if (agent === "codex") {
+      const profile = codexAccount(claudeProfiles(this.accountsPath, "codex"), wanted);
+      choice = profile ? { profile, reason: wanted.toLowerCase() === "auto" ? "first Codex account" : "named by the caller", full: false, freeAt: null } : null;
+    } else {
+      choice = await this.pick(wanted);
+    }
+    if (!choice) return err("not_found", `No matching ${agent === "codex" ? "Codex" : "Claude"} account in Accounts`, { account: str("account") });
     // New work never starts on an account that is nearly out (owner 2026-12-03).
     if (choice.full) return err("limit", `Every Claude account is near its limit; ${choice.reason}`, { free_at: choice.freeAt });
 
@@ -221,13 +242,15 @@ export class DelegateService {
 
     const cwd = str("cwd") ?? (brief ? dirname(brief) : process.cwd());
     this.host.write(surfaceId, delegateLaunchLine(choice.profile, cwd, delegatePrompt(brief, task, lead)));
-    this.agents?.noteTeammate(surfaceId, workspace.id, "claude");
-    this.answerTrust(surfaceId);
+    this.agents?.noteTeammate(surfaceId, workspace.id, agent);
+    // Codex's folder prompt is a permission choice (option 1 = no approvals), so the owner answers it.
+    if (agent === "claude") this.answerTrust(surfaceId);
 
     return ok({
       surface_id: surfaceId,
       surface_ref: surfaceId,
       workspace_id: workspace.id,
+      agent,
       account: choice.profile.name,
       account_id: choice.profile.id,
       reason: choice.reason,

@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 [Semantic Versioning](https://semver.org/). Releases are tagged `cmux-win-v<version>`; test builds
 between releases are `<next minor>-beta.N`.
 
+## [Unreleased]
+
+### Added
+- `cmux-win delegate --agent codex` opens the helper pane with Codex instead of Claude (`--account auto` = the
+  first Codex account in Settings > Accounts, or Codex's own login when there is none). Codex's folder prompt
+  is a permission choice, so the owner answers it; Claude's trust prompt is still answered by the app.
+
 ## [0.3.0-beta.4] - 2026-12-03
 
 Test build.

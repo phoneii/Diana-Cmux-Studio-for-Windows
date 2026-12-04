@@ -35,7 +35,7 @@ Commands:
   close-workspace            Close a workspace
   list-surfaces              List surfaces in a workspace
   send                       Send text to a terminal surface
-  delegate                   Hand work to another Claude in a new split (picks the account by limits)
+  delegate                   Hand work to another Claude or Codex in a new split (picks the account by limits)
   pick-account               Print which Claude account should take new work, and why
   close-surface              Close a pane (e.g. a finished delegate helper)
   rename-tab                 Name a pane by its topic (default: your own pane)
@@ -79,10 +79,11 @@ export function versionText(): string {
 export const USAGE: Record<string, string> = {
   ping: "Usage: cmux-win ping",
   delegate: [
-    "Usage: cmux-win delegate --brief <absolute path> [--account auto|<name>|<id>] [--down] [--cwd <dir>] [--json]",
-    "       cmux-win delegate --task <text> [--account ...] [--down] [--cwd <dir>]",
+    "Usage: cmux-win delegate --brief <absolute path> [--agent claude|codex] [--account auto|<name>|<id>] [--down] [--cwd <dir>] [--json]",
+    "       cmux-win delegate --task <text> [--agent ...] [--account ...] [--down] [--cwd <dir>]",
     "  Splits your pane, starts Claude there on the chosen account (auto = the account whose",
     "  weekly limit resets first and still has room), sends it the brief, accepts the folder-trust prompt.",
+    "  --agent codex starts Codex instead (auto = first Codex account); you answer Codex's folder prompt.",
   ].join("\n"),
   "pick-account": "Usage: cmux-win pick-account [--json]",
   "close-surface": "Usage: cmux-win close-surface --surface <id|ref>",
