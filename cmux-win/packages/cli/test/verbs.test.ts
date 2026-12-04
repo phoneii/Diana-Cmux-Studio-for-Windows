@@ -433,3 +433,15 @@ describe("rename-tab", () => {
     expect((await run(["rename-tab"], {})).code).not.toBe(0);
   });
 });
+
+describe("delegate", () => {
+  it("passes --agent codex through, and leaves it out by default", async () => {
+    const calls: JsonObject[] = [];
+    server.register("agent.delegate", (params) => { calls.push(params); return ok({ account: "Codex", surface_id: "surface:9", reason: "first Codex account" }); });
+    const codex = await run(["delegate", "--task", "fix it", "--agent", "codex", "--down"], {});
+    expect(codex.code).toBe(0);
+    expect(calls[0]).toEqual({ account: "auto", task: "fix it", agent: "codex", down: true });
+    await run(["delegate", "--task", "fix it"], {});
+    expect(calls[1]).toEqual({ account: "auto", task: "fix it" });
+  });
+});

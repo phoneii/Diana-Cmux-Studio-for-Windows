@@ -25,6 +25,8 @@ weekly limit resets first. No need to ask first.
    - Options: `--account "<profile name>"` to force one, `--down` to split below instead
      of right, `--cwd <dir>` for another working folder, `--task "<short text>"` instead
      of a brief for a small job.
+   - `--agent codex` starts Codex instead of Claude (`auto` = the first Codex account in
+     Accounts). Codex asks about the folder itself: the owner answers that prompt.
 3. Follow up: `cmux-win send --surface surface:N -- "<message>"` then
    `cmux-win send --surface surface:N '\r'`. Status: `cmux-win top`.
    Its screen: `%APPDATA%\DIANA\state\session\scrollback\surface-N.txt` (strip ANSI codes).

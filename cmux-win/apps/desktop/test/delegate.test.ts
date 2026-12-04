@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DianaProfile, DianaUsage } from "../src/shared/diana";
 
 vi.mock("electron", () => ({ ipcMain: { handle: vi.fn() } }));
-const { chooseAccount, delegateLaunchLine, delegatePrompt, findAccount, trustAnswer } = await import("../src/main/agents/delegate");
+const { chooseAccount, codexAccount, delegateLaunchLine, delegatePrompt, findAccount, trustAnswer } = await import("../src/main/agents/delegate");
 
 const A: DianaProfile = { id: "claude-default", name: "Claude A", provider: "claude", configDir: "C:\\Users\\me\\.claude-accounts\\claude-b" };
 const B: DianaProfile = { id: "claude-b", name: "Claude B", provider: "claude", configDir: "C:\\Users\\me\\.claude-accounts\\claude-personal" };
@@ -77,5 +77,27 @@ describe("starting the delegated Claude", () => {
     expect(trustAnswer(home)).toEqual(["\x1b[B", "\r"]);
     expect(trustAnswer("Is this a project you trust?\r\n❯ Yes, I trust this folder\r\n  No, exit\r\nEnter to confirm")).toEqual(["\r"]);
     expect(trustAnswer("Is this a project you trust?")).toBeNull(); // options not drawn yet
+  });
+});
+
+describe("starting a delegated Codex (owner 2026-12-04)", () => {
+  const X: DianaProfile = { id: "codex-work", name: "Codex Work", provider: "codex", configDir: "C:\\Users\\me\\.codex-work" };
+  const Y: DianaProfile = { id: "codex-home", name: "Codex Home", provider: "codex", configDir: "C:\\Users\\me\\.codex" };
+  const resume = "0123abcd-0123-4567-89ab-0123456789ab";
+
+  it("starts codex with CODEX_HOME and never adds --resume; the Claude line is unchanged", () => {
+    expect(delegateLaunchLine(X, "D:\\work", "Read it's brief", resume))
+      .toBe("$env:CODEX_HOME = 'C:\\Users\\me\\.codex-work'; Set-Location -LiteralPath 'D:\\work'; codex 'Read it''s brief'\r");
+    expect(delegateLaunchLine({ ...X, configDir: null }, "D:\\work", "go"))
+      .toBe("Remove-Item Env:CODEX_HOME -ErrorAction SilentlyContinue; Set-Location -LiteralPath 'D:\\work'; codex 'go'\r");
+    expect(delegateLaunchLine(B, "D:\\work", "go", resume))
+      .toBe(`$env:CLAUDE_CONFIG_DIR = 'C:\\Users\\me\\.claude-accounts\\claude-personal'; Set-Location -LiteralPath 'D:\\work'; claude --resume ${resume} 'go'\r`);
+  });
+
+  it("picks the named Codex account, else the first one, else Codex's own login", () => {
+    expect(codexAccount([X, Y], "codex home")?.id).toBe("codex-home");
+    expect(codexAccount([X, Y], "nobody")).toBeNull();
+    expect(codexAccount([X, Y], "Auto")?.id).toBe("codex-work");
+    expect(codexAccount([], "auto")).toEqual({ id: "codex", name: "Codex", provider: "codex", configDir: null });
   });
 });

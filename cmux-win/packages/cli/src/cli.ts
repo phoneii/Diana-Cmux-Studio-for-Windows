@@ -674,22 +674,24 @@ async function runClaudeTeams(args: string[], context: CommandContext): Promise<
 }
 
 /**
- * `cmux-win delegate --brief <file> | --task <text> [--account auto|<name>] [--down] [--cwd <dir>]`
- * — hand part of a job to another Claude in a new split of the caller's
+ * `cmux-win delegate --brief <file> | --task <text> [--agent claude|codex] [--account auto|<name>] [--down] [--cwd <dir>]`
+ * — hand part of a job to another Claude (or Codex) in a new split of the caller's
  * project. The app picks the account (auto: weekly reset soonest with room),
- * starts Claude there with the brief and accepts the folder-trust prompt.
+ * starts the AI there with the brief and accepts Claude's folder-trust prompt.
  */
 async function runDelegate(args: string[], context: CommandContext): Promise<void> {
   const { value: brief, rest: r0 } = parseOption(args, "--brief");
   const { value: task, rest: r1 } = parseOption(r0, "--task");
   const { value: account, rest: r2 } = parseOption(r1, "--account");
   const { value: cwd, rest: r3 } = parseOption(r2, "--cwd");
+  const { value: agent, rest: r4 } = parseOption(r3, "--agent");
   if (brief === undefined && task === undefined) throw new CLIError(USAGE["delegate"] ?? "delegate requires --brief or --task");
   const params: JsonObject = { account: account ?? "auto" };
+  if (agent !== undefined) params["agent"] = agent;
   if (brief !== undefined) params["brief"] = brief;
   if (task !== undefined) params["task"] = task;
   if (cwd !== undefined) params["cwd"] = cwd;
-  if (r3.includes("--down")) params["down"] = true;
+  if (r4.includes("--down")) params["down"] = true;
   const surface = context.io.env["CMUX_SURFACE_ID"];
   const workspace = context.io.env["CMUX_WORKSPACE_ID"];
   if (surface !== undefined) params["surface_id"] = surface;
