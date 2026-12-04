@@ -18,6 +18,8 @@ import { BrowserChrome } from "./BrowserChrome";
 import { registerPane, unregisterPane } from "./pane-registry";
 import { registerPanel, unregisterPanel } from "./panel-registry";
 import { scheduleSync } from "./panel-compositor";
+import { closePane } from "./pane-close";
+import { CloseIcon } from "./icons";
 import { useWorkspaceStore, type SurfaceKind } from "./store/workspaceStore";
 
 export interface PanelPaneProps {
@@ -49,6 +51,7 @@ function PanelPaneImpl({ surfaceId, workspaceId, kind, focused, onFocusRequest }
   // Header label follows the surface's title/filePath (cheap narrow selector).
   const title = useWorkspaceStore((s) => s.surfaces[surfaceId]?.title ?? null);
   const filePath = useWorkspaceStore((s) => s.surfaces[surfaceId]?.filePath ?? null);
+  const label = labelFor(kind, filePath, title);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -94,7 +97,22 @@ function PanelPaneImpl({ surfaceId, workspaceId, kind, focused, onFocusRequest }
         <BrowserChrome surfaceId={surfaceId} />
       ) : (
         <div className="panel-header" data-testid="panel-header">
-          {labelFor(kind, filePath, title)}
+          <span className="panel-header-label">{label}</span>
+          {/* A viewer has no process, so no confirm. mousedown is stopped so the
+              pane being closed is not focused first. */}
+          <button
+            type="button"
+            className="pane-close"
+            aria-label={`Close ${label} pane`}
+            title="Close pane"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              closePane(surfaceId);
+            }}
+          >
+            <CloseIcon />
+          </button>
         </div>
       )}
       {/* Native WebContentsView is composited over this region by main. */}

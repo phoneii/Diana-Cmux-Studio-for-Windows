@@ -579,10 +579,31 @@ body.resizing-sidebar .sidebar-resizer {
   color: color-mix(in srgb, var(--cmux-terminal-fg, #cfcfcf) 78%, transparent);
   background: color-mix(in srgb, var(--cmux-terminal-bg, #181818) 90%, black);
   border-bottom: 1px solid var(--divider);
+  gap: 6px;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
+.panel-header-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panel-header .pane-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.panel-header .pane-close:hover { color: #f4b49e; background: #38231e; }
 
 /* Mount slot owned by React; the cached instance's .terminal-host element is
    reparented into it across split restructures (see terminal-instance.ts). */
