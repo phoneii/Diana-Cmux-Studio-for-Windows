@@ -9,7 +9,7 @@ import { resolveSurfaceProfile } from "./account-form";
 import { cleanPaneName, paneName } from "./pane-name";
 import { PANE_MIME, usePaneDrag } from "./PaneDropOverlay";
 import { PaneImages } from "./ImageTray";
-import { useImageTray } from "./image-tray";
+import { closePane } from "./pane-close";
 import { CloseIcon, MaximizeIcon, PlayIcon, RestoreIcon, ReturnShellIcon } from "./icons";
 import type { AgentStatus } from "../shared/ipc";
 
@@ -81,9 +81,7 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
         <button type="button" aria-label={zoomed ? "Restore all panes" : `Maximize ${name}`} title={zoomed ? "Restore all panes" : "Maximize pane"} onClick={() => useDianaStore.getState().setZoom(zoomed ? null : surfaceId)}>{zoomed ? <RestoreIcon /> : <MaximizeIcon />}</button>
         <button type="button" aria-label={`Close ${name} pane`} title="Close pane (stops its terminal process)" className="pane-close" onClick={() => {
           if ((identified || launched) && !window.confirm("ปิด terminal นี้และหยุด process ที่กำลังทำงาน?")) return;
-          if (zoomed) useDianaStore.getState().setZoom(null);
-          useImageTray.getState().clear(surfaceId);
-          useWorkspaceStore.getState().closeSurface(surfaceId);
+          closePane(surfaceId);
         }}><CloseIcon /></button>
       </div>
       {launcher && <AgentLauncher surfaceId={surfaceId} onClose={() => setLauncher(false)} />}
