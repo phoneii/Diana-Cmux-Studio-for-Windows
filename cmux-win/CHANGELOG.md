@@ -7,7 +7,13 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.5] - 2026-12-05
+
+Test build.
+
 ### Added
+- Markdown and diff panes have a close (X) button in their header, like terminal panes. It closes at once (a
+  viewer runs no process, so there is no confirm) and leaves maximize first if that pane was maximized.
 - `cmux-win delegate --agent codex` opens the helper pane with Codex instead of Claude (`--account auto` = the
   first Codex account in Settings > Accounts, or Codex's own login when there is none). Codex's folder prompt
   is a permission choice, so the owner answers it; Claude's trust prompt is still answered by the app.
