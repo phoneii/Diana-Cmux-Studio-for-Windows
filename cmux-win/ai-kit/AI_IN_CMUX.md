@@ -32,6 +32,8 @@ weekly limit resets first. No need to ask first.
    typing in that pane, the app holds the message (`QUEUED`, "✉ รอส่ง" on the pane header)
    and sends it when they have sent or cleared their text. Plain `send` (no `--submit`) is
    for raw keys only, e.g. `'\e[B'` or Ctrl+U. Status: `cmux-win top`.
+   Sort the sidebar (e.g. most urgent first): `cmux-win reorder-workspaces --order 3,0,5`
+   (indexes or `workspace:N` refs from `cmux-win list-workspaces`; the rest keep their order).
    Its screen: `%APPDATA%\DIANA\state\session\scrollback\surface-N.txt` (strip ANSI codes).
 4. When the helper has reported and you merged its work: `cmux-win close-surface --surface surface:N`.
 

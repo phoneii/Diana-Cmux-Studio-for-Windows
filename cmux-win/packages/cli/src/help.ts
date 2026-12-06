@@ -33,6 +33,8 @@ Commands:
   new-workspace              Create a workspace
   select-workspace           Select a workspace
   close-workspace            Close a workspace
+  reorder-workspace          Move a workspace in the sidebar (--index, --before, --after)
+  reorder-workspaces         Put workspaces in this order: --order a,b,c (the rest follow)
   list-surfaces              List surfaces in a workspace
   send                       Send text to a terminal surface
   delegate                   Hand work to another Claude or Codex in a new split (picks the account by limits)
@@ -97,6 +99,10 @@ export const USAGE: Record<string, string> = {
     "Usage: cmux-win new-workspace [--title <text>] [--cwd <dir>] [--command <cmd>] [--description <text>] [--env KEY=VALUE ...]",
   "select-workspace": "Usage: cmux-win select-workspace --workspace <id|ref|index>",
   "close-workspace": "Usage: cmux-win close-workspace --workspace <id|ref|index>",
+  "reorder-workspace":
+    "Usage: cmux-win reorder-workspace [--workspace <id|ref|index> | <id|ref|index>] [--index <n> | --before <id|ref|index> | --after <id|ref|index>] [--window <id|ref|index>] [--dry-run]",
+  "reorder-workspaces":
+    "Usage: cmux-win reorder-workspaces --order <id|ref|index>,<id|ref|index>,... [--window <id|ref|index>] [--dry-run]",
   "list-surfaces": "Usage: cmux-win list-surfaces [--workspace <id|ref|index>] [--json]",
   send:
     "Usage: cmux-win send [--workspace <id|ref|index>] [--surface <id|ref|index>] [--submit] [--] <text>...\n" +

@@ -10,6 +10,7 @@ import { err, ok, type ControlCallResult } from "../wire/codec.js";
 import type { JsonObject, JsonValue } from "../wire/json.js";
 import { HandleRegistry } from "../wire/handle-registry.js";
 import type { AppFacade } from "./app-facade.js";
+import { planFromParams, reorderPayload } from "./workspace-order.js";
 import type { EventBus } from "../server/event-bus.js";
 
 export interface InMemorySurface {
@@ -276,7 +277,27 @@ export class InMemoryFacade implements AppFacade {
         workspace_ref: this.handles.ensureRef("workspace", workspace.id),
       });
     },
+    reorder: (params: JsonObject): ControlCallResult => this.reorderWorkspaces(params, false),
+    reorderMany: (params: JsonObject): ControlCallResult => this.reorderWorkspaces(params, true),
   };
+
+  private reorderWorkspaces(params: JsonObject, many: boolean): ControlCallResult {
+    const byLower = new Map(this.workspaces.map((ws) => [ws.id.toLowerCase(), ws.id]));
+    const resolve = (raw: string): string | undefined => {
+      const id = this.handles.resolveHandle(raw);
+      return id === undefined ? undefined : byLower.get(id.toLowerCase());
+    };
+    const outcome = planFromParams(params, this.workspaces.map((ws) => ws.id), resolve, many);
+    if (!outcome.ok) return err(outcome.error.code, outcome.error.message, outcome.error.data);
+    const dryRun = params["dry_run"] === true;
+    if (!dryRun) {
+      const selectedId = this.workspaces[this.selectedIndex]?.id;
+      const byId = new Map(this.workspaces.map((ws) => [ws.id, ws]));
+      this.workspaces = outcome.order.map((id) => byId.get(id)!);
+      this.selectedIndex = Math.max(0, this.workspaces.findIndex((ws) => ws.id === selectedId));
+    }
+    return ok(reorderPayload(outcome.plan, many, dryRun, (id) => this.handles.ensureRef("workspace", id), this.windowRefs()));
+  }
 
   // MARK: - surface
 

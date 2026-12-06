@@ -10,8 +10,11 @@
  * `OwnerInput` watches the owner's keystrokes (the renderer write path) and keeps, per pane,
  * a cheap "has unsent text" flag plus the time of the last key. `AiSendQueue` holds AI
  * messages per pane and delivers them one at a time, only when the owner's input is clear
- * and has been idle for `idleMs`: text, wait for the echo, '\r', then one screen check that
- * presses '\r' once more only if the text is still sitting in the input box.
+ * and has been idle for `idleMs`: text, wait until the whole text shows in the input box
+ * (a long message is taken in slowly), '\r', then look again a few times and press '\r'
+ * again only while the text is still sitting there. Claude's own hints in the box (e.g.
+ * "Press up to edit queued messages") are not the message and are not owner text: owner
+ * typing is read from keystrokes, never from the screen.
  *
  * Plain `send` (raw keys) does not come through here.
  */
@@ -120,14 +123,18 @@ export interface AiSendDeps {
 export interface AiSendTiming {
   /** The owner's input must have been idle this long before an AI message goes in. */
   idleMs: number;
-  /** How long to wait for the pane to echo the text before pressing Enter anyway. */
+  /** Longest wait for the whole text to show in the input box (a long message is taken in slowly). */
+  landCapMs: number;
+  /** How often to look at the screen while the text is landing. */
+  landPollMs: number;
+  /** No screen to look at: how long to wait for the pane to echo before going on. */
   echoMs: number;
-  /** After the echo starts, wait until output has been quiet this long. */
+  /** Once the text is in, wait until output has been quiet this long before Enter. */
   settleMs: number;
   /** Cap on the settle wait (a pane that never stops printing). */
   settleCapMs: number;
-  /** After Enter, wait this long before looking at the screen once. */
-  recheckMs: number;
+  /** After Enter, look again after each of these waits; Enter again while the text is still in the box. */
+  retryMs: readonly number[];
   /** While messages wait, how often to check whether the owner is done. */
   pollMs: number;
   /** Pause between two queued messages to the same pane. */
@@ -136,16 +143,19 @@ export interface AiSendTiming {
 
 export const DEFAULT_TIMING: AiSendTiming = {
   idleMs: 5_000,
+  landCapMs: 20_000,
+  landPollMs: 200,
   echoMs: 400,
-  settleMs: 150,
-  settleCapMs: 1_500,
-  recheckMs: 800,
+  settleMs: 300,
+  settleCapMs: 3_000,
+  // Owner repro 2026-12-06: a ~600-char message ignored Enters at 0.8 s and 3 s, took one at ~15 s.
+  retryMs: [1_500, 3_000, 6_000, 10_000],
   pollMs: 500,
   gapMs: 1_000,
 };
 
 export interface SubmitResult {
-  /** true: delivered now; false: queued behind the owner's typing or earlier messages. */
+  /** true: going in now; false: queued behind the owner's typing or earlier messages. */
   delivered: boolean;
   /** Messages waiting for this pane after this call (0 when delivered now). */
   waiting: number;
@@ -179,14 +189,15 @@ export function stillInInput(screen: string, text: string): boolean {
     if (i > start && /^[\s╰╭─━└┌]*$/.test(lines[i]!) && /[─━]/.test(lines[i]!)) break;
     box.push(lines[i]!.replace(/^[\s│|]*(?:[>❯›]\s?)?/, "").replace(/[\s│|]+$/, ""));
   }
-  const inBox = squash(box.join(" "));
+  // Compare without whitespace: a long message wraps over several box lines, mid-word.
+  const inBox = bare(box.join(""));
   if (inBox.length === 0) return false;
-  if (inBox.includes("[Pasted text")) return true;
-  const tail = squash(text).slice(-24);
+  if (inBox.includes("[Pastedtext")) return true;
+  const tail = bare(text).slice(-24);
   return tail.length > 0 && inBox.includes(tail);
 }
 
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+const bare = (s: string) => s.replace(/\s+/g, "");
 
 export class AiSendQueue {
   private readonly queues = new Map<string, PaneQueue>();
@@ -200,27 +211,31 @@ export class AiSendQueue {
   }
 
   /**
-   * Hand one AI message to a pane. Delivered right away (and awaited) when the owner is not
-   * typing there and nothing else is waiting; otherwise queued and delivered in order later.
+   * Hand one AI message to a pane. It starts going in right away when the owner is not typing
+   * there and nothing else is waiting (`delivered: true`); otherwise it is queued and goes in,
+   * in order, later. Either way this returns at once: a long message can take many seconds
+   * to land, longer than a socket request may wait.
    */
-  async submit(surfaceId: string, text: string): Promise<SubmitResult> {
+  submit(surfaceId: string, text: string): Promise<SubmitResult> {
     let q = this.queues.get(surfaceId);
     if (q === undefined) this.queues.set(surfaceId, (q = { items: [], running: false }));
-    if (!q.running && q.items.length === 0 && this.ownerClear(surfaceId)) {
-      q.running = true;
-      try { await this.deliver(surfaceId, text); } finally { q.running = false; }
-      if (q.items.length > 0) void this.drain(surfaceId);
-      return { delivered: true, waiting: q.items.length };
-    }
+    const now = !q.running && q.items.length === 0 && this.ownerClear(surfaceId);
     q.items.push(text);
-    this.d.setWaiting(surfaceId, q.items.length);
+    const waiting = now ? 0 : q.items.length;
+    if (!now) this.d.setWaiting(surfaceId, waiting);
     if (!q.running) void this.drain(surfaceId);
-    return { delivered: false, waiting: q.items.length };
+    return Promise.resolve({ delivered: now, waiting });
   }
 
-  /** Messages waiting for a pane (tests / identify). */
+  /** Messages for a pane not yet started (tests / identify). */
   waiting(surfaceId: string): number {
     return this.queues.get(surfaceId)?.items.length ?? 0;
+  }
+
+  /** Whether nothing is waiting or going in for this pane (tests). */
+  idle(surfaceId: string): boolean {
+    const q = this.queues.get(surfaceId);
+    return q === undefined || (!q.running && q.items.length === 0);
   }
 
   /** Drop a closed pane's queue. */
@@ -249,7 +264,7 @@ export class AiSendQueue {
         if (!this.ownerClear(surfaceId)) { await this.sleep(this.t.pollMs); continue; }
         const text = q.items.shift()!;
         this.d.setWaiting(surfaceId, q.items.length);
-        await this.deliver(surfaceId, text);
+        try { await this.deliver(surfaceId, text); } catch { /* pane went away mid-message */ }
         if (q.items.length > 0) await this.sleep(this.t.gapMs);
       }
     } finally {
@@ -257,17 +272,33 @@ export class AiSendQueue {
     }
   }
 
-  /** Text, wait for the echo, Enter, then one look at the screen. */
+  private async screenOf(surfaceId: string): Promise<string | null> {
+    try { return await this.d.screen(surfaceId); } catch { return null; }
+  }
+
+  /**
+   * Text; wait until all of it shows in the input box (or, with no screen, for the echo);
+   * wait for output to go quiet; Enter; then look again on the retry schedule and press
+   * Enter again only while the text is still sitting in the box.
+   */
   private async deliver(surfaceId: string, text: string): Promise<void> {
     const startedAt = this.now();
+    const ownerTyped = () => this.d.input.idleFor(surfaceId) < this.now() - startedAt;
     let lastOutput = 0;
     const stop = this.d.tap(surfaceId, () => { lastOutput = this.now(); });
     try {
       const wroteAt = this.now();
       this.d.write(surfaceId, pasteForm(text));
-      // Echo: first output after the write, or give up after echoMs.
-      while (lastOutput < wroteAt && this.now() - wroteAt < this.t.echoMs) await this.sleep(25);
-      // Settle: the target may still be taking a paste in; Enter during that is swallowed.
+      let screen = await this.screenOf(surfaceId);
+      if (screen === null) {
+        while (lastOutput < wroteAt && this.now() - wroteAt < this.t.echoMs) await this.sleep(25);
+      } else {
+        while (!stillInInput(screen, text) && this.now() - wroteAt < this.t.landCapMs) {
+          await this.sleep(this.t.landPollMs);
+          screen = (await this.screenOf(surfaceId)) ?? "";
+        }
+      }
+      // Settle: the target may still be taking the text in; an Enter during that is swallowed.
       const settleStart = this.now();
       while (lastOutput >= wroteAt && this.now() - lastOutput < this.t.settleMs &&
         this.now() - settleStart < this.t.settleCapMs) await this.sleep(25);
@@ -275,11 +306,13 @@ export class AiSendQueue {
       stop();
     }
     this.d.write(surfaceId, "\r");
-    await this.sleep(this.t.recheckMs);
-    let screen: string | null = null;
-    try { screen = await this.d.screen(surfaceId); } catch { /* no renderer: skip the check */ }
-    // The owner started typing meanwhile: a second Enter would send their text. Leave it.
-    const ownerTyped = this.d.input.idleFor(surfaceId) < this.now() - startedAt;
-    if (screen !== null && !ownerTyped && stillInInput(screen, text)) this.d.write(surfaceId, "\r");
+    for (const wait of this.t.retryMs) {
+      await this.sleep(wait);
+      // The owner started typing meanwhile: another Enter would send their text. Leave it.
+      if (ownerTyped() || !this.d.alive(surfaceId)) return;
+      const screen = await this.screenOf(surfaceId);
+      if (screen === null || !stillInInput(screen, text) || ownerTyped()) return;
+      this.d.write(surfaceId, "\r");
+    }
   }
 }

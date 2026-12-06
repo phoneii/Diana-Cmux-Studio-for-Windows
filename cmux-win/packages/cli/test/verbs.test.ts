@@ -299,6 +299,46 @@ describe("send", () => {
   });
 });
 
+describe("reorder-workspace(s) (sort the sidebar, e.g. by urgency)", () => {
+  const titles = () => facade.workspaces.map((ws) => ws.title);
+  beforeEach(() => {
+    facade.workspaces.push(
+      { ...facade.workspaces[1]!, id: "8C1E4F3A-0000-4000-8000-000000000003", title: "ops", surfaces: [] },
+    );
+  });
+
+  it("moves one workspace to an index, or after another, by index or ref", async () => {
+    await run(["list-workspaces"]); // mint refs
+    let r = await run(["reorder-workspace", "--workspace", "2", "--index", "0"]);
+    expect(r.code).toBe(0);
+    expect(titles()).toEqual(["ops", "main", "docs"]);
+    expect(r.out[0]).toMatch(/^OK workspace=workspace:\d+ window=window:\d+ index=0$/);
+    r = await run(["reorder-workspace", "0", "--after", "2"]);
+    expect(r.code).toBe(0);
+    expect(titles()).toEqual(["main", "docs", "ops"]);
+  });
+
+  it("puts the listed workspaces first, in order, and keeps the rest after them", async () => {
+    const r = await run(["reorder-workspaces", "--order", "2,1"]);
+    expect(r.code).toBe(0);
+    expect(titles()).toEqual(["ops", "docs", "main"]);
+    expect(r.out).toHaveLength(2);
+  });
+
+  it("--dry-run reports the plan without moving anything", async () => {
+    const r = await run(["reorder-workspaces", "--order", "2", "--dry-run"]);
+    expect(r.code).toBe(0);
+    expect(r.out[0]).toMatch(/^OK plan workspace=.* index=0$/);
+    expect(titles()).toEqual(["main", "docs", "ops"]);
+  });
+
+  it("rejects a workspace listed twice and a missing --order", async () => {
+    expect((await run(["reorder-workspaces", "--order", "1,1"])).code).toBe(1);
+    expect((await run(["reorder-workspaces"])).errs[0]).toMatch(/requires --order/);
+    expect(titles()).toEqual(["main", "docs", "ops"]);
+  });
+});
+
 describe("notify", () => {
   it("sends notification.create and surfaces method_not_found pre-M3", async () => {
     // Server handling lands M3; the CLI sends the request regardless.

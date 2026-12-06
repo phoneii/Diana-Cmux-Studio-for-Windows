@@ -159,6 +159,8 @@ const VERB_TABLE: Record<string, Verb> = {
   "new-workspace": runNewWorkspace,
   "select-workspace": runSelectWorkspace,
   "close-workspace": runCloseWorkspace,
+  "reorder-workspace": runReorderWorkspace,
+  "reorder-workspaces": runReorderWorkspaces,
   "list-surfaces": runListSurfaces,
   send: runSend,
   notify: runNotify,
@@ -330,6 +332,72 @@ async function runSelectWorkspace(args: string[], context: CommandContext): Prom
 
 async function runCloseWorkspace(args: string[], context: CommandContext): Promise<void> {
   await runWorkspaceMutation("workspace.close", "close-workspace", args, context);
+}
+
+// Upstream CLI/cmux.swift runReorderWorkspace / runReorderWorkspaces (`workspace.reorder`,
+// `workspace.reorder_many`): lets an AI sort the sidebar, e.g. by urgency.
+async function runReorderWorkspace(args: string[], context: CommandContext): Promise<void> {
+  const { value: workspaceArg, rest: r0 } = parseOption(args, "--workspace");
+  const { value: indexArg, rest: r1 } = parseOption(r0, "--index");
+  const { value: beforeArg, rest: r2 } = parseOption(r1, "--before");
+  const { value: beforeAlias, rest: r3 } = parseOption(r2, "--before-workspace");
+  const { value: afterArg, rest: r4 } = parseOption(r3, "--after");
+  const { value: afterAlias, rest: r5 } = parseOption(r4, "--after-workspace");
+  const { value: windowArg, rest: r6 } = parseOption(r5, "--window");
+  const { present: dryRun, rest: r7 } = parseFlag(r6, "--dry-run");
+  const raw = workspaceArg ?? r7.filter((t) => t !== "--")[0];
+  if (raw === undefined) throw new CLIError("reorder-workspace requires --workspace <id|ref|index>");
+  const windowHandle = windowArg ?? context.window;
+  const params: JsonObject = { workspace_id: (await normalizeWorkspaceHandle(raw, context.client, windowHandle)) ?? raw };
+  const before = await normalizeWorkspaceHandle(beforeArg ?? beforeAlias, context.client, windowHandle);
+  const after = await normalizeWorkspaceHandle(afterArg ?? afterAlias, context.client, windowHandle);
+  if (before !== undefined) params["before_workspace_id"] = before;
+  if (after !== undefined) params["after_workspace_id"] = after;
+  if (indexArg !== undefined) {
+    const index = Number(indexArg);
+    if (!Number.isInteger(index)) throw new CLIError("--index must be an integer");
+    params["index"] = index;
+  }
+  if (windowHandle !== undefined) params["window_id"] = windowHandle;
+  if (dryRun) params["dry_run"] = true;
+  const payload = await context.client.request("workspace.reorder", params);
+  printReorder(payload, dryRun, context);
+}
+
+async function runReorderWorkspaces(args: string[], context: CommandContext): Promise<void> {
+  const { value: orderArg, rest: r0 } = parseOption(args, "--order");
+  const { value: windowArg, rest: r1 } = parseOption(r0, "--window");
+  const { present: dryRun } = parseFlag(r1, "--dry-run");
+  if (orderArg === undefined) throw new CLIError("reorder-workspaces requires --order <id|ref|index>,<id|ref|index>,...");
+  const refs = orderArg.split(",").map((r) => r.trim());
+  if (refs.some((r) => r.length === 0)) throw new CLIError("reorder-workspaces --order cannot contain empty workspace refs");
+  const windowHandle = windowArg ?? context.window;
+  const ids: string[] = [];
+  for (const ref of refs) {
+    const id = await normalizeWorkspaceHandle(ref, context.client, windowHandle);
+    if (id === undefined) throw new CLIError(`Workspace not found: ${ref}`);
+    ids.push(id);
+  }
+  const params: JsonObject = { workspace_ids: ids };
+  if (windowHandle !== undefined) params["window_id"] = windowHandle;
+  if (dryRun) params["dry_run"] = true;
+  const payload = await context.client.request("workspace.reorder_many", params);
+  printReorder(payload, dryRun, context);
+}
+
+/** One line per moved workspace, upstream's `OK [plan ]workspace=… window=… index=…`. */
+function printReorder(payload: JsonObject, dryRun: boolean, context: CommandContext): void {
+  if (context.json) {
+    context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  const items = Array.isArray(payload["plan"]) ? (payload["plan"] as JsonObject[]) : [payload];
+  for (const item of items) {
+    const ws = textHandle(item, context.idFormat, "workspace") || "unknown";
+    const win = textHandle(item, context.idFormat, "window") || "unknown";
+    const index = item["to_index"] ?? item["index"] ?? "?";
+    context.io.stdout(`OK ${dryRun ? "plan " : ""}workspace=${ws} window=${win} index=${String(index)}`);
+  }
 }
 
 async function runWorkspaceMutation(
