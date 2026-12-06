@@ -35,6 +35,7 @@ import { terminalPreferences } from "./terminal-preferences";
 import { resolveSurfaceProfile } from "./account-form";
 import { installImageInput, isPasteChord, pasteFromClipboard } from "./image-input";
 import { keypressOnlyText } from "./keypress-keys";
+import { isCopyChord } from "./copy-chord";
 
 /** Pre-theme fallback so the first paint isn't a white flash. */
 const FALLBACK_THEME = {
@@ -136,6 +137,16 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
   // Paste chords bypass xterm (which would send ^V) and use the one clipboard
   // path: text, copied files, or a saved screenshot path for AI CLIs.
   term.attachCustomKeyEventHandler((ev) => {
+    // Ctrl+C with a selection (or Ctrl+Shift+C) copies instead of interrupting.
+    if (isCopyChord(ev, term.hasSelection())) {
+      if (ev.type === "keydown") {
+        ev.preventDefault();
+        const text = term.getSelection();
+        if (text) void navigator.clipboard.writeText(text).catch(() => undefined);
+        term.clearSelection();
+      }
+      return false;
+    }
     if (isPasteChord(ev)) {
       if (ev.type === "keydown") {
         ev.preventDefault();

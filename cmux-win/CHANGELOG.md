@@ -7,6 +7,14 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.8] - 2026-12-06
+
+Test build.
+
+### Fixed
+- Copy from a terminal pane: Ctrl+C copies the selected text (and does not interrupt the program); with nothing
+  selected it interrupts as before. Ctrl+Shift+C always copies. Same as Windows Terminal.
+
 ## [0.3.0-beta.7] - 2026-12-06
 
 Test build. Carries everything in 0.3.0-beta.6 (never installed on its own).
