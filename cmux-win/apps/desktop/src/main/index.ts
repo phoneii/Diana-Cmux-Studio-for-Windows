@@ -22,6 +22,7 @@ import { registerTerminalIpc } from "./ipc";
 import { initShellIntegration } from "./shell-integration";
 import { ensureCliShims } from "./cli-shims";
 import { startControlServer, resolveServerSocketRef, type ControlPlane } from "./control/server";
+import { AiSendQueue, OwnerInput } from "./control/ai-send";
 import { NotificationService } from "./notifications/notification-service";
 import { MetadataService } from "./metadata/metadata-service";
 import { SessionManager } from "./session/session-manager";
@@ -73,11 +74,23 @@ let settings: SettingsWindow | null = null;
 let tray: TrayManager | null = null;
 let globalHotkey: GlobalHotkey | null = null;
 let quitting = false;
+let aiSend: AiSendQueue | null = null;
 
 /** The FOCUSED window's control bridge (facade/team/browser target). */
 function focusedBridge(): RendererBridge | null {
   const w = wm.focused();
   return w ? bridges.get(w.id) ?? null : null;
+}
+
+/** A pane's visible screen as text, from whichever window holds it (null: none can say). */
+async function paneScreen(surfaceId: string): Promise<string | null> {
+  for (const bridge of bridges.values()) {
+    try {
+      const r = (await bridge.call("surface.screen", { surfaceId }, 2_000)) as { text?: unknown } | null;
+      if (r && typeof r.text === "string") return r.text;
+    } catch { /* that window is gone or busy: try the next */ }
+  }
+  return null;
 }
 
 function resolveRelayDir(): string {
@@ -209,6 +222,8 @@ async function start(): Promise<void> {
   agents.setEventService(events);
   agents.setFeedService(feed);
 
+  // Owner typing per pane: `send --submit` waits instead of typing over unsent input.
+  const ownerInput = new OwnerInput();
   // Terminal IPC (global handlers; broadcasts term events; binds surface→window).
   const registered = await registerTerminalIpc(
     wm,
@@ -221,7 +236,17 @@ async function start(): Promise<void> {
     notifications,
     metadata,
     agents,
+    ownerInput,
   );
+  const aiSendAgents = agents;
+  aiSend = new AiSendQueue({
+    write: (id, data) => registered.host.write(id, data),
+    tap: (id, fn) => aiSendAgents.tap(id, fn),
+    screen: (id) => paneScreen(id),
+    alive: (id) => registered.host.has(id),
+    setWaiting: (id, n) => aiSendAgents.setWaiting(id, n),
+    input: ownerInput,
+  });
 
   const themeDir = findThemeDir();
   config = new ConfigService(() => wm.all().map((w) => w.win), themeDir !== undefined ? { themeDir } : {});
@@ -253,7 +278,9 @@ async function start(): Promise<void> {
   files = new FileService();
   files.registerIpc();
   // Which Claude chat is open in each pane, so a restart resumes every chat.
-  chats = new ChatBindingTracker(app.getPath("home"), () => registered.host.pids(), () => agents?.chatsChanged());
+  const accountsPath = join(app.getPath("userData"), "accounts.json");
+  chats = new ChatBindingTracker(app.getPath("home"), () => registered.host.pids(), () => agents?.chatsChanged(), undefined,
+    () => claudeProfiles(accountsPath).flatMap((p) => (p.configDir ? [p.configDir] : [])));
   agents.setChatSource((surfaceId) => chats?.get(surfaceId) ?? null);
   chats.start();
   // Owner 2026-12-03: a pane whose account runs out carries on, by itself, on an account with room.
@@ -300,6 +327,7 @@ async function start(): Promise<void> {
     openSettings,
     top,
     layouts,
+    aiSend,
   );
 
   ipcMain.on(Channels.settingsOpen, (_e, section: string | null) => openSettings(section ?? undefined));
@@ -339,6 +367,7 @@ app.on("will-quit", () => {
   chats?.stop();
   failover?.stop();
   globalHotkey?.dispose();
+  aiSend?.dispose();
   globalHotkey = null;
   tray?.dispose();
   tray = null;

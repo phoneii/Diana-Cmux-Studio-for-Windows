@@ -35,6 +35,19 @@ describe("which chat is open in each pane", () => {
     expect(found.get(200)?.configDir).toBe(join(home, ".claude-accounts", "claude-b"));
   });
 
+  it("also reads accounts.json profiles kept outside ~/.claude-accounts, once per folder (2026-12-06)", () => {
+    // A profile whose config folder is the home folder itself.
+    home = mkdtempSync(join(tmpdir(), "chat-bind-"));
+    mkdirSync(join(home, ".claude", "sessions"), { recursive: true });
+    mkdirSync(join(home, ".claude-accounts", "claude-b", "sessions"), { recursive: true });
+    mkdirSync(join(home, "sessions"), { recursive: true });
+    writeFileSync(join(home, "sessions", "500.json"), JSON.stringify({ pid: 500, sessionId: SID, cwd: "D:\\work", kind: "interactive" }));
+    const dirs = claudeConfigDirs(home, [home, `${home}/`, join(home, ".claude-accounts", "claude-b"), join(home, ".claude"), ""]);
+    expect(dirs.map((d) => d.dir)).toEqual([join(home, ".claude"), join(home, ".claude-accounts", "claude-b"), home]);
+    const found = readSessionFiles(dirs);
+    expect(found.get(500)).toEqual({ sessionId: SID, cwd: "D:\\work", configDir: home, pid: 500 });
+  });
+
   it("resumes in the folder that holds the chat, not where Claude was started (2026-11-30)", () => {
     // Pane started in the home folder, then a workspace chat was resumed there:
     // the session file says home, but the chat is saved under the workspace project.

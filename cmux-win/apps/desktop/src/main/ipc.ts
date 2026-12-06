@@ -31,6 +31,7 @@ import type { MetadataService } from "./metadata/metadata-service";
 import type { AgentService } from "./agents/agent-service";
 import { registerDianaIpc } from "./diana-service";
 import { profileEnvironment } from "./diana-profile";
+import type { OwnerInput } from "./control/ai-send";
 
 const FLUSH_MS = 4;
 
@@ -83,6 +84,8 @@ export async function registerTerminalIpc(
   metadata?: MetadataService,
   /** M5: agent runtime detection + hook intake + raw-OSC suppression. */
   agents?: AgentService,
+  /** Owner typing per pane, so `send --submit` never types over unsent input. */
+  ownerInput?: OwnerInput,
 ): Promise<RegisteredIpc> {
   registerDianaIpc();
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
@@ -145,6 +148,7 @@ export async function registerTerminalIpc(
       notifications?.unbindSurface(surfaceId);
       metadata?.onExit(surfaceId);
       agents?.detachSurface(surfaceId);
+      ownerInput?.forget(surfaceId);
       windows.unbindSurface(surfaceId);
       send(Channels.exit, { surfaceId, exitCode });
     },
@@ -240,6 +244,7 @@ export async function registerTerminalIpc(
   });
 
   ipcMain.on(Channels.write, (_e, surfaceId: SurfaceId, data: string) => {
+    ownerInput?.observe(surfaceId, data);
     host.write(surfaceId, data);
   });
 

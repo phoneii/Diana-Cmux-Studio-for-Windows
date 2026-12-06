@@ -98,7 +98,9 @@ export const USAGE: Record<string, string> = {
   "select-workspace": "Usage: cmux-win select-workspace --workspace <id|ref|index>",
   "close-workspace": "Usage: cmux-win close-workspace --workspace <id|ref|index>",
   "list-surfaces": "Usage: cmux-win list-surfaces [--workspace <id|ref|index>] [--json]",
-  send: "Usage: cmux-win send [--workspace <id|ref|index>] [--surface <id|ref|index>] [--] <text>...",
+  send:
+    "Usage: cmux-win send [--workspace <id|ref|index>] [--surface <id|ref|index>] [--submit] [--] <text>...\n" +
+    "  --submit  send one message and press Enter for it (no separate '\\r'); waits while the owner is typing in that pane",
   notify:
     "Usage: cmux-win notify [--title <text>] [--subtitle <text>] [--body <text>] [--workspace <id|ref|index>] [--surface <id|ref|index>]",
   wsl:

@@ -11,7 +11,7 @@
  */
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 export interface ChatBinding {
   sessionId: string;
@@ -27,14 +27,25 @@ const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const MAX_PARENT_HOPS = 4;
 
 /** Every Claude config dir on this machine: the default plus each `~/.claude-accounts/*`. */
-export function claudeConfigDirs(home: string): Array<{ dir: string; configDir: string | null }> {
+export function claudeConfigDirs(home: string, profileDirs: readonly string[] = []): Array<{ dir: string; configDir: string | null }> {
   const dirs: Array<{ dir: string; configDir: string | null }> = [{ dir: join(home, ".claude"), configDir: null }];
   const accounts = join(home, ".claude-accounts");
   try {
     for (const name of readdirSync(accounts)) dirs.push({ dir: join(accounts, name), configDir: join(accounts, name) });
   } catch { /* no extra accounts */ }
+  // A profile in accounts.json may keep its config anywhere (one points at the home folder
+  // itself, 2026-12-06): without it here its panes get no chat and do not come back after a restart.
+  const seen = new Set(dirs.map((d) => dirKey(d.dir)));
+  for (const dir of profileDirs) {
+    if (dir.trim().length === 0 || seen.has(dirKey(dir))) continue;
+    seen.add(dirKey(dir));
+    dirs.push({ dir, configDir: dir });
+  }
   return dirs;
 }
+
+/** One key per folder however it is spelled (slashes, trailing slash, case on Windows). */
+const dirKey = (p: string): string => resolve(p).replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
 
 /** Claude's project folder name for a cwd (`D:\a\.b_c` → `D--a--b-c`). */
 const projectSlug = (cwd: string): string => cwd.replace(/[^A-Za-z0-9]/g, "-").toLowerCase();
@@ -171,6 +182,8 @@ export class ChatBindingTracker {
     private readonly surfaceRoots: () => ReadonlyMap<string, number>,
     private readonly onChange: () => void,
     private readonly parentsOf: () => Promise<Map<number, number>> = readParents,
+    /** Config folders of the Claude profiles in accounts.json (read every tick: profiles change). */
+    private readonly profileDirs: () => readonly string[] = () => [],
   ) {}
 
   start(intervalMs = 10_000): void {
@@ -192,7 +205,7 @@ export class ChatBindingTracker {
     if (this.busy) return;
     this.busy = true;
     try {
-      const sessions = readSessionFiles(claudeConfigDirs(this.home));
+      const sessions = readSessionFiles(claudeConfigDirs(this.home, this.profileDirs()));
       const pids = [...sessions.keys()].sort((a, b) => a - b).join(",");
       const roots = this.surfaceRoots();
       const rootsKey = [...roots].map(([s, p]) => `${s}:${p}`).sort().join(",");

@@ -282,6 +282,16 @@ describe("send", () => {
     expect(facade.sends[0]!.text).toBe("--json text");
   });
 
+  it("--submit asks the app to deliver one submitted AI message", async () => {
+    await run(["list-surfaces"]);
+    const { code, out } = await run(["send", "--surface", "surface:2", "--submit", "--", "review", "please"]);
+    expect(code).toBe(0);
+    expect(out).toEqual(["OK"]);
+    expect(facade.sends).toEqual([
+      { surfaceId: facade.workspaces[0]!.surfaces[1]!.id, text: "review please", raw: false, submit: true },
+    ]);
+  });
+
   it("requires text", async () => {
     const { code, errs } = await run(["send"]);
     expect(code).toBe(1);

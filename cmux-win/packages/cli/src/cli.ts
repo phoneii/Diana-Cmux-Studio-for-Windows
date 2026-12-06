@@ -391,7 +391,10 @@ async function runListSurfaces(args: string[], context: CommandContext): Promise
 async function runSend(args: string[], context: CommandContext): Promise<void> {
   const { value: workspaceArg, rest: rest0 } = parseOption(args, "--workspace");
   const { value: surfaceArg, rest: rest1 } = parseOption(rest0, "--surface");
-  const { value: windowArg, rest: rest2 } = parseOption(rest1, "--window");
+  const { value: windowArg, rest: rest1b } = parseOption(rest1, "--window");
+  // `--submit`: one AI message, submitted on its own (the app presses Enter once the text has
+  // landed) and held back while the owner has unsent text in that pane.
+  const { present: submit, rest: rest2 } = parseFlag(rest1b, "--submit");
 
   // Text = remaining tokens (after a bare `--`, everything is payload).
   const textTokens = rest2[0] === "--" ? rest2.slice(1) : rest2;
@@ -413,6 +416,7 @@ async function runSend(args: string[], context: CommandContext): Promise<void> {
       : undefined;
 
   const params: JsonObject = { text };
+  if (submit) params["submit"] = true;
   const windowHandle = windowArg ?? context.window;
   if (windowHandle !== undefined) params["window_id"] = windowHandle;
   const workspaceRaw = workspaceArg ?? envWorkspace;
@@ -431,6 +435,11 @@ async function runSend(args: string[], context: CommandContext): Promise<void> {
   const payload = await context.client.request("surface.send_text", params);
   if (context.json) {
     context.io.stdout(jsonString(formatIDs(payload, context.idFormat)));
+    return;
+  }
+  if (submit && payload["queued"] === true) {
+    const waiting = typeof payload["waiting"] === "number" ? payload["waiting"] : 1;
+    context.io.stdout(`QUEUED (${waiting} waiting): the owner is typing in that pane; it is sent when they finish`);
     return;
   }
   context.io.stdout("OK");

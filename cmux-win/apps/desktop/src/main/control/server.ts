@@ -107,6 +107,8 @@ export async function startControlServer(
   top?: import("../panels/top-service").TopService,
   /** M9: registers `layout.save/list/get/open/delete` (saved layouts). */
   layouts?: import("../panels/layout-service").LayoutService,
+  /** `send --submit`: AI messages delivered as one submit, held while the owner types. */
+  aiSend?: import("./app-facade").AiSubmitter,
 ): Promise<ControlPlane> {
   const socketRef = resolveServerSocketRef();
   // Local (unix/pipe) transports keep the upstream policy: filesystem trust
@@ -117,7 +119,7 @@ export async function startControlServer(
   const envPassword = resolveSocketPassword(process.env);
   const password = envPassword ?? randomBytes(24).toString("base64url");
 
-  const facade = new DesktopAppFacade(focusedBridge, host, () => windows.focused()?.id ?? null);
+  const facade = new DesktopAppFacade(focusedBridge, host, () => windows.focused()?.id ?? null, aiSend ?? null);
   const server = new ControlServer({
     password,
     // Only gate LOCAL transports when the user explicitly set a password.

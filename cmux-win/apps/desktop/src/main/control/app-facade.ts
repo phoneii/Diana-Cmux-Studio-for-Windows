@@ -30,6 +30,12 @@ import type {
   BridgeWorkspaceRow,
 } from "../../shared/ipc";
 import type { RendererBridge } from "./renderer-bridge";
+import type { SubmitResult } from "./ai-send";
+
+/** Delivers `send --submit` messages (see ai-send.ts). */
+export interface AiSubmitter {
+  submit(surfaceId: string, text: string): Promise<SubmitResult>;
+}
 
 const APP_VERSION = "0.1.0";
 const REF_RE = /^(workspace|surface):\d+$/;
@@ -61,6 +67,7 @@ export class DesktopAppFacade implements AppFacade {
     private readonly resolveBridge: () => RendererBridge | null,
     private readonly host: SessionHost,
     private readonly resolveWindowId: () => string | null = () => null,
+    private readonly submitter: AiSubmitter | null = null,
   ) {}
 
   /** The focused window's bridge (throws only when there is truly none). */
@@ -399,9 +406,18 @@ export class DesktopAppFacade implements AppFacade {
       }
       await sleep(SEND_SPAWN_POLL_MS);
     }
-    this.host.write(surface.id, text);
+    // `submit`: one AI message, submitted as its own message and never typed over the
+    // owner's unsent input (it waits instead). Without it, raw keys go straight in.
+    let delivery: JsonObject = {};
+    if (params["submit"] === true && this.submitter !== null) {
+      const result = await this.submitter.submit(surface.id, text);
+      delivery = { submitted: true, delivered: result.delivered, queued: !result.delivered, waiting: result.waiting };
+    } else {
+      this.host.write(surface.id, text);
+    }
 
     return ok({
+      ...delivery,
       workspace_id: owner.id,
       workspace_ref: owner.id,
       surface_id: surface.id,

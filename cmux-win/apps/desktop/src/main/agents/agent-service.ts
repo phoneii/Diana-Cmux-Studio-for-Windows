@@ -115,6 +115,8 @@ export class AgentService {
   private readonly taps = new Map<string, Set<(chunk: string) => void>>();
   private readonly surfaces = new Map<string, SurfaceRec>();
   private readonly notes = new Map<string, string>();
+  /** AI messages (`send --submit`) waiting for the owner to finish typing, per pane. */
+  private readonly waiting = new Map<string, number>();
   private readonly activity = new ActivityMonitor();
   private pushTimer: NodeJS.Timeout | null = null;
   private sessionsCache: { key: string; at: number; entries: AgentSessionEntry[] } | null = null;
@@ -256,6 +258,7 @@ export class AgentService {
     this.activity.stop(surfaceId);
     this.surfaces.delete(surfaceId);
     this.notes.delete(surfaceId);
+    this.waiting.delete(surfaceId);
     this.schedulePush();
   }
 
@@ -568,6 +571,7 @@ export class AgentService {
       resumeCommand,
       chat,
       note: this.notes.get(surfaceId) ?? null,
+      waitingMessages: this.waiting.get(surfaceId) ?? 0,
     };
   }
 
@@ -591,6 +595,13 @@ export class AgentService {
   /** A short line for the pane header (limit-failover moves and waits); null clears it. */
   setNote(surfaceId: string, note: string | null): void {
     if (note === null) this.notes.delete(surfaceId); else this.notes.set(surfaceId, note);
+    this.schedulePush();
+  }
+
+  /** How many AI messages wait for this pane (pane header badge); 0 clears it. */
+  setWaiting(surfaceId: string, count: number): void {
+    if ((this.waiting.get(surfaceId) ?? 0) === count) return;
+    if (count <= 0) this.waiting.delete(surfaceId); else this.waiting.set(surfaceId, count);
     this.schedulePush();
   }
 
