@@ -34,6 +34,8 @@ import { useConfigStore } from "./store/configStore";
 import { terminalPreferences } from "./terminal-preferences";
 import { resolveSurfaceProfile } from "./account-form";
 import { installImageInput, isPasteChord, pasteFromClipboard } from "./image-input";
+import { keypressOnlyText } from "./keypress-keys";
+import { isCopyChord } from "./copy-chord";
 
 /** Pre-theme fallback so the first paint isn't a white flash. */
 const FALLBACK_THEME = {
@@ -135,6 +137,16 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
   // Paste chords bypass xterm (which would send ^V) and use the one clipboard
   // path: text, copied files, or a saved screenshot path for AI CLIs.
   term.attachCustomKeyEventHandler((ev) => {
+    // Ctrl+C with a selection (or Ctrl+Shift+C) copies instead of interrupting.
+    if (isCopyChord(ev, term.hasSelection())) {
+      if (ev.type === "keydown") {
+        ev.preventDefault();
+        const text = term.getSelection();
+        if (text) void navigator.clipboard.writeText(text).catch(() => undefined);
+        term.clearSelection();
+      }
+      return false;
+    }
     if (isPasteChord(ev)) {
       if (ev.type === "keydown") {
         ev.preventDefault();
@@ -142,7 +154,15 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
       }
       return false;
     }
-    return !handleTerminalKeyEvent(ev);
+    if (handleTerminalKeyEvent(ev)) return false;
+    // Space and capitals go out on keydown, not on a keypress that some panes lose.
+    const text = keypressOnlyText(ev);
+    if (text !== null) {
+      ev.preventDefault();
+      term.input(text);
+      return false;
+    }
+    return true;
   });
 
   // The PTY host answers DA1 locally; suppress xterm's duplicate late reply.

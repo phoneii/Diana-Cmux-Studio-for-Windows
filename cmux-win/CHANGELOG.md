@@ -7,6 +7,23 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.8] - 2026-12-06
+
+Test build.
+
+### Fixed
+- Copy from a terminal pane: Ctrl+C copies the selected text (and does not interrupt the program); with nothing
+  selected it interrupts as before. Ctrl+Shift+C always copies. Same as Windows Terminal.
+
+## [0.3.0-beta.7] - 2026-12-06
+
+Test build. Carries everything in 0.3.0-beta.6 (never installed on its own).
+
+### Fixed
+- Space and Shift+A-Z no longer vanish in panes where Windows delivers the key press but not the follow-up
+  `keypress` event (seen with the Thai and en-US layouts installed). Those two kinds of key are now sent on
+  key down, like every other printable key; IME composition, Ctrl/Alt chords and AltGr are unchanged.
+
 ## [0.3.0-beta.6] - 2026-12-06
 
 Test build.
