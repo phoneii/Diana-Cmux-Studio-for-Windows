@@ -77,6 +77,14 @@ export {
   type FacadeResult,
 } from "./facade/app-facade.js";
 export {
+  planFromParams,
+  reorderPayload,
+  planReorderMany,
+  planReorderOne,
+  type ReorderOutcome,
+  type ReorderPlanItem,
+} from "./facade/workspace-order.js";
+export {
   InMemoryFacade,
   type InMemoryFacadeOptions,
   type InMemoryWorkspace,

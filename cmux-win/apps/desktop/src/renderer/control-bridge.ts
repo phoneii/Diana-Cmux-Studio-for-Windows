@@ -125,6 +125,16 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       return true;
     }
 
+    case "workspace.reorder": {
+      // One move at a time through the sidebar's own reorderWorkspace (drag/keyboard path).
+      const order = Array.isArray(args.order) ? args.order.filter((id): id is string => typeof id === "string") : [];
+      order.forEach((id, to) => {
+        const from = useWorkspaceStore.getState().workspaces.findIndex((ws) => ws.id === id);
+        if (from >= 0 && from !== to) useWorkspaceStore.getState().reorderWorkspace(from, to);
+      });
+      return { order: useWorkspaceStore.getState().workspaces.map((ws) => ws.id) };
+    }
+
     case "workspace.close": {
       const id = String(args.workspaceId ?? "");
       if (!store.workspaces.some((ws) => ws.id === id)) return false;

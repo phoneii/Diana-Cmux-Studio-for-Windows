@@ -13,13 +13,17 @@ Test build.
 
 ### Added
 - `cmux-win send --submit -- "<message>"`: one command for an AI to message another pane. The app types the
-  text, waits until the pane has taken it in, presses Enter, and checks the screen once: if the text is still in
-  the input box it presses Enter one more time. No separate `'\r'` and no stuck messages. Multi-line text goes
-  in as one paste.
+  text, waits until all of it shows in the pane's input box (a long message can take Claude 10+ seconds to take
+  in; an Enter before that is lost), presses Enter, then looks again at 1.5, 3, 6 and 10 seconds and presses Enter
+  once more only while the text is still in the box. No separate `'\r'` and no stuck messages. Multi-line text
+  goes in as one paste. The command returns at once (`OK` = going in now).
 - An AI message never lands on top of what the owner is typing. While the owner has unsent text in that pane, or
   typed there in the last 5 seconds, the message waits (the CLI prints `QUEUED`, the pane header shows
   "✉ รอส่ง N") and goes in once the owner has sent or cleared their text. Several waiting messages go in order,
   one at a time. Plain `send` still writes raw keys straight away.
+- `cmux-win reorder-workspace` (`--index`, `--before`, `--after`) and `cmux-win reorder-workspaces --order a,b,c`
+  (upstream commands, socket `workspace.reorder` / `workspace.reorder_many`, `--dry-run` supported): an AI can
+  sort the left sidebar, e.g. by urgency. They move projects the same way dragging in the sidebar does.
 
 ### Fixed
 - Panes of a Claude account whose config folder is outside `~/.claude-accounts` (a profile in Settings >

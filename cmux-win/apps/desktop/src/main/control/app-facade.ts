@@ -19,6 +19,8 @@ import {
   HandleRegistry,
   err,
   ok,
+  planFromParams,
+  reorderPayload,
   type AppFacade,
   type FacadeResult,
 } from "@cmux-win/control-protocol";
@@ -257,7 +259,27 @@ export class DesktopAppFacade implements AppFacade {
         workspace_ref: ref,
       });
     },
+
+    reorder: (params: JsonObject): Promise<ControlCallResult> => this.reorderWorkspaces(params, false),
+    reorderMany: (params: JsonObject): Promise<ControlCallResult> => this.reorderWorkspaces(params, true),
   };
+
+  /**
+   * `reorder-workspace(s)`: plan against the sidebar's current order, then apply it through
+   * the sidebar's own reorder path (the renderer store), so drag, keyboard and CLI agree.
+   */
+  private async reorderWorkspaces(params: JsonObject, many: boolean): Promise<ControlCallResult> {
+    const snapshot = await this.bridge.snapshot();
+    const order = [...snapshot.workspaces].sort((a, b) => a.index - b.index).map((ws) => ws.id);
+    const outcome = planFromParams(params, order, (raw) => {
+      const ref = this.normalizeRef(raw);
+      return ref !== undefined && order.includes(ref) ? ref : undefined;
+    }, many);
+    if (!outcome.ok) return err(outcome.error.code, outcome.error.message, outcome.error.data);
+    const dryRun = params["dry_run"] === true;
+    if (!dryRun) await this.bridge.call("workspace.reorder", { order: outcome.order });
+    return ok(reorderPayload(outcome.plan, many, dryRun, (id) => id, this.windowRefs()));
+  }
 
   // MARK: - surface
 

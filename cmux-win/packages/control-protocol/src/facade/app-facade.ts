@@ -27,6 +27,10 @@ export interface AppFacade {
     create(params: JsonObject): FacadeResult;
     select(params: JsonObject): FacadeResult;
     close(params: JsonObject): FacadeResult;
+    /** `workspace.reorder` — one workspace to an index or before/after another. */
+    reorder(params: JsonObject): FacadeResult;
+    /** `workspace.reorder_many` — the listed workspaces first, in that order. */
+    reorderMany(params: JsonObject): FacadeResult;
   };
   readonly surface: {
     list(params: JsonObject): FacadeResult;
@@ -56,6 +60,8 @@ export function attachFacade(server: ControlServer, facade: AppFacade): void {
   server.register("workspace.create", (params) => facade.workspace.create(params));
   server.register("workspace.select", (params) => facade.workspace.select(params));
   server.register("workspace.close", (params) => facade.workspace.close(params));
+  server.register("workspace.reorder", (params) => facade.workspace.reorder(params));
+  server.register("workspace.reorder_many", (params) => facade.workspace.reorderMany(params));
   server.register("surface.list", (params) => facade.surface.list(params));
   server.register("surface.create", (params) => facade.surface.create(params));
   server.register("surface.focus", (params) => facade.surface.focus(params));

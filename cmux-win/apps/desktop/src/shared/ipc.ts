@@ -531,6 +531,8 @@ export type ControlBridgeOp =
   | "workspace.create"
   | "workspace.select"
   | "workspace.close"
+  // Put the workspaces in this order (`reorder-workspace(s)`), via the sidebar's reorder path.
+  | "workspace.reorder"
   | "surface.create"
   | "surface.focus"
   | "surface.close"
