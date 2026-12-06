@@ -7,6 +7,16 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.9] - 2026-12-06
+
+Test build.
+
+### Added
+
+- A project with more than 4 panes shows them 4 at a time. The toolbar has ◀ 1/2 ▶ to change
+  page; panes on the other page keep running, and focusing one (from the sidebar, a
+  notification or an AI) switches to its page.
+
 ## [0.3.0-beta.8] - 2026-12-06
 
 Test build.
