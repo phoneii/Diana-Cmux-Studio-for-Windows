@@ -33,6 +33,8 @@ export interface RecordedSend {
   readonly surfaceId: string;
   readonly text: string;
   readonly raw: boolean;
+  /** `send --submit`: deliver as one submitted AI message (present only when asked). */
+  readonly submit?: true;
 }
 
 export interface InMemoryFacadeOptions {
@@ -431,7 +433,7 @@ export class InMemoryFacade implements AppFacade {
         return err("not_found", "No focused surface");
       }
     }
-    this.sends.push({ surfaceId: surface.id, text, raw });
+    this.sends.push(params["submit"] === true ? { surfaceId: surface.id, text, raw, submit: true } : { surfaceId: surface.id, text, raw });
     this.eventBus?.emit({
       name: "surface.input_sent",
       category: "surface",

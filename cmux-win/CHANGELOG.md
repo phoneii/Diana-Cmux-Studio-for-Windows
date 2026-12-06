@@ -7,6 +7,24 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.6] - 2026-12-06
+
+Test build.
+
+### Added
+- `cmux-win send --submit -- "<message>"`: one command for an AI to message another pane. The app types the
+  text, waits until the pane has taken it in, presses Enter, and checks the screen once: if the text is still in
+  the input box it presses Enter one more time. No separate `'\r'` and no stuck messages. Multi-line text goes
+  in as one paste.
+- An AI message never lands on top of what the owner is typing. While the owner has unsent text in that pane, or
+  typed there in the last 5 seconds, the message waits (the CLI prints `QUEUED`, the pane header shows
+  "✉ รอส่ง N") and goes in once the owner has sent or cleared their text. Several waiting messages go in order,
+  one at a time. Plain `send` still writes raw keys straight away.
+
+### Fixed
+- Panes of a Claude account whose config folder is outside `~/.claude-accounts` (a profile in Settings >
+  Accounts pointing anywhere, e.g. the home folder) now come back with their chat after a restart.
+
 ## [0.3.0-beta.5] - 2026-12-05
 
 Test build.

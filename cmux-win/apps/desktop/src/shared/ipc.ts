@@ -376,6 +376,8 @@ export interface AgentSurfaceState {
   chat?: { sessionId: string; cwd: string; configDir: string | null } | null;
   /** Limit failover: which account the chat moved to and why, or when it continues. */
   note?: string | null;
+  /** AI messages (`send --submit`) held until the owner finishes typing in this pane. */
+  waitingMessages?: number;
 }
 
 /** Per-workspace roll-up (the most attention-worthy surface's agent). */
@@ -541,6 +543,8 @@ export type ControlBridgeOp =
   | "surface.present"
   // Name a pane (`cmux-win rename-tab`).
   | "surface.rename"
+  // A terminal pane's visible screen as plain text (`send --submit` checks its Enter landed).
+  | "surface.screen"
   // M9 saved layouts: capture a workspace's split tree + surface kinds/cwds, and
   // apply a captured shape into a brand-new workspace (spawns shells at cwds).
   | "workspace.captureLayout"

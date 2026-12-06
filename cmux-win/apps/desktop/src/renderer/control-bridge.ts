@@ -25,6 +25,7 @@ import {
 } from "./store/workspaceStore";
 import { collectSurfaces, type TreeNode } from "./store/tree";
 import { getPane } from "./pane-registry";
+import { getInstance } from "./terminal-instance";
 import { useDianaStore } from "./diana-state";
 import type { DianaProfile } from "../shared/diana";
 import { cleanPaneName } from "./pane-name";
@@ -173,6 +174,16 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       store.setSurfaceProfile(id, profile);
       useDianaStore.getState().markLaunched(id);
       return { surfaceId: id };
+    }
+
+    case "surface.screen": {
+      // The bottom screen (not where the owner scrolled to): the input box lives there.
+      const term = getInstance(typeof args.surfaceId === "string" ? args.surfaceId : "")?.term;
+      if (!term) return null;
+      const buf = term.buffer.active;
+      const rows: string[] = [];
+      for (let y = buf.baseY; y < buf.baseY + term.rows; y++) rows.push(buf.getLine(y)?.translateToString(true) ?? "");
+      return { text: rows.join("\n") };
     }
 
     case "surface.rename": {

@@ -27,8 +27,11 @@ weekly limit resets first. No need to ask first.
      of a brief for a small job.
    - `--agent codex` starts Codex instead of Claude (`auto` = the first Codex account in
      Accounts). Codex asks about the folder itself: the owner answers that prompt.
-3. Follow up: `cmux-win send --surface surface:N -- "<message>"` then
-   `cmux-win send --surface surface:N '\r'`. Status: `cmux-win top`.
+3. Follow up: `cmux-win send --surface surface:N --submit -- "<message>"` (one command:
+   the app presses Enter once your text has landed, so no separate `'\r'`). If the owner is
+   typing in that pane, the app holds the message (`QUEUED`, "✉ รอส่ง" on the pane header)
+   and sends it when they have sent or cleared their text. Plain `send` (no `--submit`) is
+   for raw keys only, e.g. `'\e[B'` or Ctrl+U. Status: `cmux-win top`.
    Its screen: `%APPDATA%\DIANA\state\session\scrollback\surface-N.txt` (strip ANSI codes).
 4. When the helper has reported and you merged its work: `cmux-win close-surface --surface surface:N`.
 

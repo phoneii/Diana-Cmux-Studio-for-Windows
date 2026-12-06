@@ -63,6 +63,7 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
               onKeyDown={(e) => { if (e.key === "Enter") saveName(editing); else if (e.key === "Escape") setEditing(null); e.stopPropagation(); }}
               onBlur={() => saveName(editing)} />
           : <span className="diana-pane-title" title={`${shown.title} — ดับเบิลคลิกเพื่อเปลี่ยนชื่อ`} onDoubleClick={() => setEditing(surface?.name ?? shown.title)}>{shown.title}{shown.sub && <small> · {shown.sub}</small>}</span>}
+        {agent?.waitingMessages ? <span className="diana-pane-note diana-pane-waiting" role="status" title="ข้อความจาก AI ช่องอื่นรอส่งอยู่ จะส่งเองเมื่อคุณกด Enter หรือลบข้อความที่พิมพ์ค้าง แล้วไม่พิมพ์ต่อ 5 วินาที">✉ รอส่ง {agent.waitingMessages}</span> : null}
         {agent?.note && <span className="diana-pane-note" title={`${agent.note} — บันทึกอยู่ใน %APPDATA%/DIANA/limit-failover.log`}>{agent.note}</span>}
         <PaneImages surfaceId={surfaceId} />
         <span className="diana-pane-status">{surface?.diana?.provider ? status : "Shell"}</span>
