@@ -34,6 +34,7 @@ import { useConfigStore } from "./store/configStore";
 import { terminalPreferences } from "./terminal-preferences";
 import { resolveSurfaceProfile } from "./account-form";
 import { installImageInput, isPasteChord, pasteFromClipboard } from "./image-input";
+import { keypressOnlyText } from "./keypress-keys";
 
 /** Pre-theme fallback so the first paint isn't a white flash. */
 const FALLBACK_THEME = {
@@ -142,7 +143,15 @@ function createInstance(surfaceId: string, workspaceId: string): InternalInstanc
       }
       return false;
     }
-    return !handleTerminalKeyEvent(ev);
+    if (handleTerminalKeyEvent(ev)) return false;
+    // Space and capitals go out on keydown, not on a keypress that some panes lose.
+    const text = keypressOnlyText(ev);
+    if (text !== null) {
+      ev.preventDefault();
+      term.input(text);
+      return false;
+    }
+    return true;
   });
 
   // The PTY host answers DA1 locally; suppress xterm's duplicate late reply.
