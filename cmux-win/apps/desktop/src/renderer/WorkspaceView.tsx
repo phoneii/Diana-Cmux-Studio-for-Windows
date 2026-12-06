@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import type { SplitNode, TreeNode } from "./store/tree";
 import { TerminalPane } from "./TerminalPane";
 import { PanelPane } from "./PanelPane";
@@ -7,12 +7,14 @@ import { useWorkspaceStore, type CanvasPane, type LayoutMode } from "./store/wor
 import { useDianaStore } from "./diana-state";
 import { collectSurfaces } from "./store/tree";
 import { PaneDropOverlay } from "./PaneDropOverlay";
+import { pageOf } from "./pane-pages";
 
 interface NodeProps {
   node: TreeNode;
   workspaceId: string;
   focusedSurfaceId: string;
   onFocusRequest: (surfaceId: string) => void;
+  visibleSurfaces: ReadonlySet<string> | null;
 }
 
 /** Recursive split-node renderer with a draggable divider. */
@@ -23,9 +25,9 @@ const SplitNodeView = memo(function SplitNodeView({
   const containerRef = useRef<HTMLDivElement>(null);
   const setRatio = useWorkspaceStore((s) => s.setRatio);
   const horizontal = node.orientation === "horizontal";
-  const zoomed = useDianaStore((s) => s.zoomedSurface);
-  const zoomFirst = zoomed !== null && collectSurfaces(node.first).includes(zoomed);
-  const zoomSecond = zoomed !== null && collectSurfaces(node.second).includes(zoomed);
+  const visible = rest.visibleSurfaces;
+  const firstVisible = visible === null || collectSurfaces(node.first).some((id) => visible.has(id));
+  const secondVisible = visible === null || collectSurfaces(node.second).some((id) => visible.has(id));
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -59,7 +61,7 @@ const SplitNodeView = memo(function SplitNodeView({
       className={`split-container ${node.orientation}`}
       data-node-id={node.id}
     >
-      <div className="split-child" style={{ flexBasis: zoomFirst ? "100%" : pct, ...(zoomSecond ? { display: "none" } : {}) }}>
+      <div className="split-child" style={{ flexBasis: secondVisible ? pct : "100%", ...(!firstVisible ? { display: "none" } : {}) }}>
         <RenderNode {...rest} node={node.first} />
       </div>
       <div
@@ -67,10 +69,10 @@ const SplitNodeView = memo(function SplitNodeView({
         onPointerDown={onPointerDown}
         data-divider-for={node.id}
         role="separator"
-        style={zoomFirst || zoomSecond ? { display: "none" } : undefined}
+        style={!firstVisible || !secondVisible ? { display: "none" } : undefined}
         aria-orientation={horizontal ? "vertical" : "horizontal"}
       />
-      <div className="split-child grow" style={zoomFirst ? { display: "none" } : undefined}>
+      <div className="split-child grow" style={!secondVisible ? { display: "none" } : undefined}>
         <RenderNode {...rest} node={node.second} />
       </div>
     </div>
@@ -154,6 +156,24 @@ export const WorkspaceView = memo(function WorkspaceView({
   canvasPanes,
 }: WorkspaceViewProps) {
   const focusSurface = useWorkspaceStore((s) => s.focusSurface);
+  const zoomed = useDianaStore((s) => s.zoomedSurface);
+  const pageIndex = useDianaStore((s) => s.panePages[workspaceId] ?? 0);
+  const setPanePage = useDianaStore((s) => s.setPanePage);
+  const leaves = useMemo(() => collectSurfaces(tree), [tree]);
+  const { page, pages, visible } = useMemo(
+    () => pageOf(leaves, focusedSurfaceId, pageIndex),
+    [leaves, focusedSurfaceId, pageIndex],
+  );
+  const visibleSurfaces = useMemo(
+    () => zoomed !== null && leaves.includes(zoomed)
+      ? new Set([zoomed])
+      : pages > 1 ? new Set(visible) : null,
+    [zoomed, leaves, pages, visible],
+  );
+
+  useEffect(() => {
+    if (page !== pageIndex) setPanePage(workspaceId, page);
+  }, [workspaceId, page, pageIndex, setPanePage]);
 
   const onFocusRequest = useCallback(
     (surfaceId: string) => focusSurface(workspaceId, surfaceId),
@@ -184,6 +204,7 @@ export const WorkspaceView = memo(function WorkspaceView({
             workspaceId={workspaceId}
             focusedSurfaceId={focusedSurfaceId}
             onFocusRequest={onFocusRequest}
+            visibleSurfaces={visibleSurfaces}
           />
           <PaneDropOverlay workspaceId={workspaceId} tree={tree} />
         </>

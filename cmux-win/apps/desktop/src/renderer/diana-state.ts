@@ -18,11 +18,13 @@ interface DianaState {
   profiles: DianaProfile[];
   dialog: "project" | "accounts" | null;
   zoomedSurface: string | null;
+  panePages: Record<string, number>;
   error: string | null;
   launched: Record<string, number>;
   shellReturned: Record<string, boolean>;
   setDialog(value: DianaState["dialog"]): void;
   setZoom(value: string | null): void;
+  setPanePage(workspaceId: string, page: number): void;
   setError(value: string | null): void;
   addProfile(profile: DianaProfile): Promise<void>;
   markLaunched(surfaceId: string): void;
@@ -34,11 +36,13 @@ export const useDianaStore = create<DianaState>((set, get) => ({
   profiles: loadProfiles(),
   dialog: null,
   zoomedSurface: null,
+  panePages: {},
   error: null,
   launched: {},
   shellReturned: {},
   setDialog: (dialog) => set({ dialog }),
   setZoom: (zoomedSurface) => set({ zoomedSurface }),
+  setPanePage: (workspaceId, page) => set({ panePages: { ...get().panePages, [workspaceId]: page } }),
   setError: (error) => set({ error }),
   markLaunched: (surfaceId) => set({ launched: { ...get().launched, [surfaceId]: Date.now() }, shellReturned: { ...get().shellReturned, [surfaceId]: false } }),
   markShellReturned: (surfaceId) => {

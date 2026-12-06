@@ -5,6 +5,9 @@ import { useRightSidebarStore } from "./store/rightSidebarStore";
 import { AgentLauncher } from "./AgentLauncher";
 import { ActivityIcon, AgentPlusIcon, FolderPlusIcon, GridIcon, RestoreIcon, SettingsIcon, SplitDownIcon, SplitRightIcon } from "./icons";
 import { PRODUCT_NAME } from "./product";
+import { collectSurfaces } from "./store/tree";
+import { pageOf } from "./pane-pages";
+import { getPane } from "./pane-registry";
 
 /**
  * Action hierarchy, left to right: where you are (project) → the one primary
@@ -17,11 +20,24 @@ export function WorkspaceToolbar() {
   const activeId = useWorkspaceStore((s) => s.activeWorkspaceId);
   const active = workspaces.find((workspace) => workspace.id === activeId);
   const zoomed = useDianaStore((s) => s.zoomedSurface);
+  const pageIndex = useDianaStore((s) => s.panePages[activeId] ?? 0);
+  const leaves = active ? collectSurfaces(active.tree) : [];
+  const { page, pages } = pageOf(leaves, active?.focusedSurfaceId ?? null, pageIndex);
   const [launcher, setLauncher] = useState(false);
   const cwd = active ? surfaces[active.focusedSurfaceId]?.cwd ?? useDianaStore.getState().context?.cwd : undefined;
   const split = (direction: "horizontal" | "vertical") => {
     useDianaStore.getState().setZoom(null);
     useWorkspaceStore.getState().splitSurface(direction, cwd ? { cwd } : {});
+  };
+  const changePage = (index: number) => {
+    if (!active) return;
+    const next = pageOf(leaves, null, index);
+    const target = next.visible[0];
+    if (!target) return;
+    useDianaStore.getState().setZoom(null);
+    useWorkspaceStore.getState().focusSurface(active.id, target);
+    useDianaStore.getState().setPanePage(active.id, next.page);
+    requestAnimationFrame(() => getPane(target)?.focus());
   };
 
   return (
@@ -43,6 +59,13 @@ export function WorkspaceToolbar() {
       </div>
 
       <div className="toolbar-group" role="group" aria-label="Layout">
+        {active?.layoutMode === "splits" && pages > 1 && (
+          <>
+            <button type="button" className="tool-btn" aria-label="Previous panes" title="Previous panes" disabled={page === 0} onClick={() => changePage(page - 1)}>◀</button>
+            <span aria-live="polite" aria-atomic="true">{page + 1}/{pages}</span>
+            <button type="button" className="tool-btn" aria-label="Next panes" title="Next panes" disabled={page === pages - 1} onClick={() => changePage(page + 1)}>▶</button>
+          </>
+        )}
         <button type="button" className="tool-btn" aria-label="Split right" title="Split right (Alt+Shift+=)" onClick={() => split("horizontal")}>
           <SplitRightIcon /><span className="tool-label">Split right</span>
         </button>
