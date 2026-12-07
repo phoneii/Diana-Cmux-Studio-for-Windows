@@ -7,7 +7,21 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
-## [0.3.0-beta.9] - 2026-12-06
+## [0.3.0-beta.10] - 2026-12-07
+
+Test build. Carries 0.3.0-beta.9 (never installed on its own).
+
+### Added
+
+- A pane waiting on an answer (a question, plan approval or permission dialog) turns the project blue.
+  Read from the chat's own transcript; blue now means only "waiting".
+- A pane running a shell command (PowerShell, bash, zsh) shows a yellow spinner until the prompt returns.
+- Every Claude pane names the account whose limit its chat uses, also panes started by typing
+  `claude`, by delegate or moved by limit failover.
+
+### Fixed
+
+- A pane whose subagents still run no longer shows "done"; a SubagentStop hook no longer ends the turn.
 
 Test build.
 
