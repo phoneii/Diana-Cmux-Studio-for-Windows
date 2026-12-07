@@ -1,6 +1,6 @@
 param([string]$UserData = (Join-Path $env:APPDATA 'DIANA'))
 $ErrorActionPreference = 'Stop'
-if ((Get-TimeZone).Id -ne 'SE Asia Standard Time') { throw 'Set this machine to Bangkok time before installing the 04:00 schedule.' }
+if ((Get-TimeZone).Id -ne 'SE Asia Standard Time') { throw 'Set this machine to Bangkok time before installing the 05:00 schedule.' }
 $installDirectory = Join-Path $env:LOCALAPPDATA 'cmux Studio\daily-hello'
 $nodeExe = (Get-Command node.exe -ErrorAction Stop).Source
 $runner = Join-Path $installDirectory 'daily-hello.mjs'
@@ -21,11 +21,11 @@ WScript.Quit taskExit
 $launch = $launch.Replace('NODE_EXE', $nodeExe.Replace('"','""')).Replace('RUNNER_PATH', $runner.Replace('"','""')).Replace('USER_DATA', $UserData.Replace('"','""'))
 Set-Content -LiteralPath $wrapper -Value $launch -Encoding Unicode
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-$daily = New-ScheduledTaskTrigger -Daily -At '04:00'
-$daily.StartBoundary = (Get-Date).Date.AddHours(4).AddDays([int]((Get-Date).Hour -ge 4)).ToString("yyyy-MM-dd'T'HH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture) + '+07:00'
+$daily = New-ScheduledTaskTrigger -Daily -At '05:00'
+$daily.StartBoundary = (Get-Date).Date.AddHours(5).AddDays([int]((Get-Date).Hour -ge 5)).ToString("yyyy-MM-dd'T'HH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture) + '+07:00'
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
 $principal = New-ScheduledTaskPrincipal -UserId $identity.User.Value -LogonType Interactive -RunLevel Limited
 $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\wscript.exe') -Argument ('//nologo "' + $wrapper + '"') -WorkingDirectory $installDirectory
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1)
-Register-ScheduledTask -TaskName 'cmux Studio Daily Hello' -Action $action -Trigger @($daily, $logon) -Principal $principal -Settings $settings -Description 'Daily 04:00 Asia/Bangkok: say hello only to every cmux Studio account, including new profiles. Catch up after logon; once per profile per day.' -Force | Out-Null
+Register-ScheduledTask -TaskName 'cmux Studio Daily Hello' -Action $action -Trigger @($daily, $logon) -Principal $principal -Settings $settings -Description 'Daily 05:00 Asia/Bangkok: say hello only to every cmux Studio account, including new profiles. Catch up after logon; once per profile per day.' -Force | Out-Null
 Get-ScheduledTaskInfo -TaskName 'cmux Studio Daily Hello' | Select-Object TaskName,NextRunTime,LastTaskResult

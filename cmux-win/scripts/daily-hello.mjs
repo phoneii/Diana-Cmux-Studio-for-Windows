@@ -103,7 +103,7 @@ export async function sendHello(profile, cwd) {
 
 export async function runDailyHello({ userData, now = new Date(), dryRun = false, invoke = sendHello }) {
   const { date, hour } = bangkokTime(now);
-  if (!dryRun && hour < 4) return { date, status: 'before_04_00', results: [] };
+  if (!dryRun && hour < 5) return { date, status: 'before_05_00', results: [] }; // owner 2026-12-07: 05:00, was 04:00
   const profiles = [...new Map(readAccounts(userData).map(profile => [accountKey(profile), profile])).values()];
   const root = join(userData, 'daily-hello');
   const directory = join(root, 'runs', date);

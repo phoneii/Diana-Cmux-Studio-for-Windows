@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { PROMPT, accountKey, bangkokTime, childEnvironment, helloArguments, readAccounts, runCommand, runDailyHello } from './daily-hello.mjs';
 
-const atFour = new Date('2026-11-26T21:00:00.000Z');
+const atFive = new Date('2026-11-26T22:00:00.000Z');
 const completed = { status: 'completed', exitCode: 0, reply: 'hello' };
 
 function fixture(t) {
@@ -16,9 +16,9 @@ function fixture(t) {
   return { userData, save, profile };
 }
 
-test('04:00 Bangkok boundary follows UTC+7 and the Bangkok calendar date', () => {
+test('05:00 Bangkok boundary follows UTC+7 and the Bangkok calendar date', () => {
   assert.deepEqual(bangkokTime(new Date('2026-11-26T20:59:59.999Z')), { date: '2026-11-27', hour: 3 });
-  assert.deepEqual(bangkokTime(atFour), { date: '2026-11-27', hour: 4 });
+  assert.deepEqual(bangkokTime(atFive), { date: '2026-11-27', hour: 5 });
   assert.deepEqual(bangkokTime(new Date('2026-11-26T17:00:00.000Z')), { date: '2026-11-27', hour: 0 });
 });
 
@@ -116,29 +116,29 @@ test('daily discovery includes later-added accounts, sends once per unique accou
     calls.push(account.id);
     return completed;
   };
-  const first = await runDailyHello({ userData, now: atFour, invoke });
+  const first = await runDailyHello({ userData, now: atFive, invoke });
   assert.equal(first.status, 'completed');
   assert.equal(calls.length, 4);
   assert.ok(calls.includes(b.id) && calls.includes(alias.id));
-  await runDailyHello({ userData, now: atFour, invoke });
+  await runDailyHello({ userData, now: atFive, invoke });
   assert.equal(calls.length, 4);
   const added = profile('new-codex', 'codex');
   save([...profiles, added]);
-  await runDailyHello({ userData, now: new Date(atFour.getTime() + 60_000), invoke });
+  await runDailyHello({ userData, now: new Date(atFive.getTime() + 60_000), invoke });
   assert.equal(calls.length, 5);
   assert.equal(calls.at(-1), added.id);
-  await runDailyHello({ userData, now: new Date(atFour.getTime() + 86_400_000), invoke });
+  await runDailyHello({ userData, now: new Date(atFive.getTime() + 86_400_000), invoke });
   assert.equal(calls.length, 10);
 });
 
-test('before 04:00 and dry-run never invoke models or create run state', async t => {
+test('before 05:00 and dry-run never invoke models or create run state', async t => {
   const { userData, save, profile } = fixture(t);
   save([profile('company')]);
   const registry = readFileSync(join(userData, 'accounts.json'), 'utf8');
   const invoke = async () => { assert.fail('no provider may be invoked'); };
-  const early = await runDailyHello({ userData, now: new Date(atFour.getTime() - 1), invoke });
-  assert.equal(early.status, 'before_04_00');
-  const dry = await runDailyHello({ userData, now: atFour, dryRun: true, invoke });
+  const early = await runDailyHello({ userData, now: new Date(atFive.getTime() - 1), invoke });
+  assert.equal(early.status, 'before_05_00');
+  const dry = await runDailyHello({ userData, now: atFive, dryRun: true, invoke });
   assert.equal(dry.status, 'dry_run');
   assert.equal(dry.results[0].status, 'scheduled');
   assert.equal(existsSync(join(userData, 'daily-hello')), false);
@@ -158,13 +158,13 @@ test('a failed or ambiguous attempt does not block others and is never automatic
     if (account.id === timeout.id) return { status: 'timeout', exitCode: null };
     return completed;
   };
-  const first = await runDailyHello({ userData, now: atFour, invoke });
+  const first = await runDailyHello({ userData, now: atFive, invoke });
   assert.equal(first.status, 'partial_failure');
   assert.deepEqual(calls, [failed.id, timeout.id, healthy.id]);
   const recordPath = account => join(userData, 'daily-hello', 'runs', first.date, accountKey(account) + '.json');
   assert.equal(JSON.parse(readFileSync(recordPath(timeout), 'utf8')).status, 'timeout');
   assert.equal(JSON.parse(readFileSync(recordPath(healthy), 'utf8')).status, 'completed');
-  const repeated = await runDailyHello({ userData, now: atFour, invoke });
+  const repeated = await runDailyHello({ userData, now: atFive, invoke });
   assert.equal(repeated.status, 'partial_failure', 'a repeated logon must not disguise an earlier failed attempt');
   assert.equal(calls.length, 3);
   assert.equal(JSON.parse(readFileSync(recordPath(failed), 'utf8')).status, 'launch_error');
@@ -180,7 +180,7 @@ test('concurrent scheduler invocations claim an account before sending', async t
     await new Promise(resolve => setTimeout(resolve, 20));
     return completed;
   };
-  await Promise.all([runDailyHello({ userData, now: atFour, invoke }), runDailyHello({ userData, now: atFour, invoke })]);
+  await Promise.all([runDailyHello({ userData, now: atFive, invoke }), runDailyHello({ userData, now: atFive, invoke })]);
   assert.equal(calls, 1);
 });
 
