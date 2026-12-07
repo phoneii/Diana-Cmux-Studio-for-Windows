@@ -378,6 +378,8 @@ export interface AgentSurfaceState {
   note?: string | null;
   /** AI messages (`send --submit`) held until the owner finishes typing in this pane. */
   waitingMessages?: number;
+  /** A shell command (not an agent) is running in this pane (OSC 133 C until the next prompt). */
+  command?: boolean;
 }
 
 /** Per-workspace roll-up (the most attention-worthy surface's agent). */

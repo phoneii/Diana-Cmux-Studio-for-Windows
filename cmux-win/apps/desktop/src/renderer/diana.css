@@ -10,6 +10,9 @@
   --diana-hermes: #c29ae6;
   --diana-claude: #e4a385;
   --diana-codex: #89cbb4;
+  /* Pane states (owner 2026-12-07): waiting for an answer = blue, shell command running = yellow. */
+  --diana-waiting: #4a9eff;
+  --diana-command: #e6c84f;
   --diana-qwen: #9fb7f5;
   --titlebar-h: 48px;
   --ui-font: "Segoe UI", Tahoma, system-ui, sans-serif;
@@ -92,15 +95,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 @media (prefers-reduced-motion: reduce) { .diana-project { transition: none; } }
 .project-activity { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box; }
 .project-activity.working { border: 2px solid color-mix(in srgb, var(--diana-claude) 25%, transparent); border-top-color: var(--diana-claude); animation: project-spin 0.8s linear infinite; }
-.project-activity.waiting { background: #e8b44c; animation: project-wait 1.2s ease-in-out infinite; transform: scale(0.7); }
+.project-activity.command { border: 2px solid color-mix(in srgb, var(--diana-command) 25%, transparent); border-top-color: var(--diana-command); animation: project-spin 1.2s linear infinite; }
+.project-activity.waiting { background: var(--diana-waiting); animation: project-wait 1.2s ease-in-out infinite; transform: scale(0.7); }
 .project-activity.done { background: #3fa66b; color: #fff; font-size: 9px; font-weight: 700; line-height: 1; animation: project-wait 1.4s ease-in-out infinite; }
 .diana-agent-dot.working { animation: project-wait 1s ease-in-out infinite; }
-.diana-agent-dot.waiting { background: #e8b44c; animation: project-wait 1.2s ease-in-out infinite; }
+.diana-agent-dot.command { background: var(--diana-command); animation: project-wait 1s ease-in-out infinite; }
+.diana-agent-dot.waiting { background: var(--diana-waiting); animation: project-wait 1.2s ease-in-out infinite; }
 .diana-agent-dot.done { background: #3fa66b; animation: project-wait 1.4s ease-in-out infinite; }
 .terminal-host.drop-target { outline: 2px dashed var(--diana-hermes); outline-offset: -4px; }
 @keyframes project-spin { to { transform: rotate(360deg); } }
 @keyframes project-wait { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .project-activity.working { animation-duration: 2.4s; } .project-activity.waiting, .project-activity.done, .diana-agent-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .project-activity.working, .project-activity.command { animation-duration: 2.4s; } .project-activity.waiting, .project-activity.done, .diana-agent-dot { animation: none; } }
 .provider-text { color: var(--diana-provider, var(--diana-text)); }
 .project-branch { display: flex; align-items: center; gap: 5px; padding: 4px 10px; color: var(--diana-muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-add { display: flex; align-items: center; gap: 7px; min-height: 32px; margin: 7px 0; padding: 6px 8px; font-size: 12px; border: 1px dashed var(--diana-edge); border-radius: 6px; background: transparent; color: var(--diana-muted); cursor: pointer; }

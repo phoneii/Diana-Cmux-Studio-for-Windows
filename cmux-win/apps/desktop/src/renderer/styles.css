@@ -299,13 +299,13 @@ body.resizing-sidebar {
   border-radius: 50%;
   background: color-mix(in srgb, var(--sidebar-fg) 45%, transparent);
 }
-/* running: accent, pulsing; awaiting-input: amber; idle: dim. */
+/* Same colors as the sidebar: running = the working spinner, awaiting-input = blue; idle: dim. */
 .agent-status-running {
-  background: var(--cmux-accent, #3b82f6);
+  background: var(--diana-claude, #e4a385);
   animation: agent-pulse 1.4s ease-in-out infinite;
 }
 .agent-status-awaiting-input {
-  background: #f5a623;
+  background: var(--diana-waiting, #4a9eff);
 }
 .agent-status-idle {
   background: color-mix(in srgb, var(--sidebar-fg) 40%, transparent);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAbsoluteWindowsPath, mergeProfiles, parseStoredProfiles, resolveSurfaceProfile, validateAccountDraft } from "../src/renderer/account-form";
+import { chatAccountName, isAbsoluteWindowsPath, mergeProfiles, parseStoredProfiles, resolveSurfaceProfile, validateAccountDraft } from "../src/renderer/account-form";
 import { DEFAULT_PROFILES } from "../src/renderer/default-profiles";
 import type { DianaProfile } from "../src/shared/diana";
 
@@ -62,5 +62,18 @@ describe("stored profile parsing", () => {
     expect(saved.filter((profile) => profile.id === a.id)).toEqual([a]);
     expect(mergeProfiles(saved, [a, b])).toEqual(saved);
     expect(mergeProfiles(DEFAULT_PROFILES, parseStoredProfiles(JSON.stringify(saved)))).toEqual(saved);
+  });
+});
+
+describe("chatAccountName (which account's limit a pane uses)", () => {
+  const b: DianaProfile = { id: "claude-b", name: "Claude B", provider: "claude", configDir: String.raw`C:\Users\acer\.claude-accounts\claude-personal` };
+  const profiles = [...DEFAULT_PROFILES, b];
+  it("names the profile whose folder the chat runs in, however the path is spelled", () => {
+    expect(chatAccountName({ configDir: "c:/users/acer/.claude-accounts/claude-personal/" }, profiles)).toBe("Claude B");
+    expect(chatAccountName({ configDir: null }, profiles)).toBe("Claude A");
+  });
+  it("shows the folder name for an account with no profile, and nothing without a chat", () => {
+    expect(chatAccountName({ configDir: String.raw`C:\Users\acer\.claude-accounts\claude-b` }, profiles)).toBe("claude-b");
+    expect(chatAccountName(null, profiles)).toBe(null);
   });
 });

@@ -282,6 +282,7 @@ async function start(): Promise<void> {
   chats = new ChatBindingTracker(app.getPath("home"), () => registered.host.pids(), () => agents?.chatsChanged(), undefined,
     () => claudeProfiles(accountsPath).flatMap((p) => (p.configDir ? [p.configDir] : [])));
   agents.setChatSource((surfaceId) => chats?.get(surfaceId) ?? null);
+  agents.watchTranscripts(app.getPath("home"));
   chats.start();
   // Owner 2026-12-03: a pane whose account runs out carries on, by itself, on an account with room.
   const userData = app.getPath("userData");

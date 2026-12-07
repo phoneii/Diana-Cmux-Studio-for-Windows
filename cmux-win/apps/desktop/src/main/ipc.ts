@@ -106,6 +106,7 @@ export async function registerTerminalIpc(
           notifications.handleOscNotification(surfaceId, source, title, body);
         }
       : undefined,
+    (surfaceId, mark) => agents?.promptMark(surfaceId, mark),
   );
 
   // M1: theme engine — resolve once, push again whenever the OS scheme flips.

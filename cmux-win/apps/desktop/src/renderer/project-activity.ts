@@ -1,9 +1,10 @@
 /**
- * Sidebar AI activity, tracked per terminal surface and rolled up per project.
+ * Sidebar activity, tracked per terminal surface and rolled up per project.
  *
- *   waiting  — an agent needs input        (highest priority)
+ *   waiting  — an agent needs input        (highest priority, blue)
  *   working  — an agent is running         (spinner)
  *   done     — an agent finished, unseen   (green blink until that pane is viewed)
+ *   command  — a shell command is running  (yellow spinner; owner 2026-12-07)
  *
  * The project icon shows its most important surface, and clicking the project
  * jumps to exactly that surface. A surface counts as viewed when it is the
@@ -14,9 +15,9 @@ import type { AgentStatus } from "../shared/ipc";
 import { useAgentStore } from "./store/agentStore";
 import { useWorkspaceStore } from "./store/workspaceStore";
 
-export type Activity = "waiting" | "working" | "done";
+export type Activity = "waiting" | "working" | "done" | "command";
 
-const PRIORITY: Record<Activity, number> = { waiting: 3, working: 2, done: 1 };
+const PRIORITY: Record<Activity, number> = { waiting: 4, working: 3, done: 2, command: 1 };
 
 /** Pure transition of the unseen-done set; `viewed` is the pane the owner is looking at. */
 export function nextDoneSet(
@@ -35,10 +36,11 @@ export function nextDoneSet(
   return next;
 }
 
-export function activityOf(status: AgentStatus | undefined, done: boolean): Activity | null {
+export function activityOf(status: AgentStatus | undefined, done: boolean, command = false): Activity | null {
   if (status === "awaiting-input") return "waiting";
   if (status === "running") return "working";
-  return done ? "done" : null;
+  if (done) return "done";
+  return command ? "command" : null;
 }
 
 /** The project's most important surface (ties keep pane order). */
@@ -84,6 +86,6 @@ export function useSurfaceActivity(): Record<string, Activity | null> {
   }, []);
 
   const result: Record<string, Activity | null> = {};
-  for (const [id, agent] of Object.entries(agents)) result[id] = activityOf(agent.status, done.has(id));
+  for (const [id, agent] of Object.entries(agents)) result[id] = activityOf(agent.status, done.has(id), agent.command === true);
   return result;
 }

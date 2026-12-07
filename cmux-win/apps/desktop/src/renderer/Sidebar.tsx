@@ -11,6 +11,7 @@ import { topActivity, useSurfaceActivity, type Activity } from "./project-activi
 import { useProjectReorder } from "./project-reorder";
 import { BranchIcon, CloseIcon, FolderIcon, FolderPlusIcon, SearchIcon } from "./icons";
 import { paneName } from "./pane-name";
+import { chatAccountName } from "./account-form";
 
 export function Sidebar() {
   const [search, setSearch] = useState("");
@@ -21,6 +22,7 @@ export function Sidebar() {
   const summaries = useNotificationStore((s) => s.view.workspaceSummaries);
   const metadata = useMetadataStore((s) => s.byWorkspace);
   const launched = useDianaStore((s) => s.launched);
+  const profiles = useDianaStore((s) => s.profiles);
   const activity = useSurfaceActivity();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -46,7 +48,7 @@ export function Sidebar() {
           const ids = collectSurfaces(workspace.tree);
           const branch = metadata[workspace.id]?.git?.branch;
           const unread = summaries[workspace.id]?.unread ?? 0;
-          // Most important AI pane: waiting > working > done (unseen).
+          // Most important pane: waiting > working > done (unseen) > shell command.
           const top = topActivity(ids, activity);
           return (
             <section key={workspace.id} data-project-index={index} className={`diana-project${active ? " active" : ""}${reorder.dragging === index ? " dragging" : ""}`}>
@@ -78,11 +80,11 @@ export function Sidebar() {
                 {ids.map((id) => {
                   const surface = surfaces[id];
                   const agent = agents[id];
-                  const shown = paneName({ name: surface?.name ?? null, title: surface?.title ?? null, label: surface?.diana?.label ?? null, agentName: agent?.agentName ?? null, role: null });
+                  const shown = paneName({ name: surface?.name ?? null, title: surface?.title ?? null, label: chatAccountName(agent?.chat, profiles) ?? surface?.diana?.label ?? null, agentName: agent?.agentName ?? null, role: null });
                   const name = shown.title;
                   const tone = surface?.diana?.provider ?? agent?.agentId ?? "terminal";
                   const rowActivity = activity[id] ?? null;
-                  const status = agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
+                  const status = rowActivity === "command" ? ACTIVITY_LABEL.command : agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
                   return <button type="button" key={id} className={workspace.focusedSurfaceId === id ? "diana-agent-row selected" : "diana-agent-row"} onClick={() => {
                     useDianaStore.getState().setZoom(null);
                     useWorkspaceStore.getState().focusSurface(workspace.id, id);
@@ -106,10 +108,12 @@ const ACTIVITY_LABEL: Record<Activity, string> = {
   waiting: "รอคำตอบ",
   working: "กำลังทำงาน",
   done: "ทำเสร็จแล้ว — ยังไม่ได้อ่าน",
+  command: "คำสั่งกำลังรัน",
 };
 
 /** Folder icon, swapped for the project's most important AI state. */
 function ProjectStatusIcon({ activity }: { activity: Activity | null }) {
   if (!activity) return <FolderIcon />;
-  return <span className={`project-activity ${activity}`} role="img" aria-label={`AI ${ACTIVITY_LABEL[activity]}`} title={`AI ${ACTIVITY_LABEL[activity]}`}>{activity === "done" ? "✓" : null}</span>;
+  const label = activity === "command" ? ACTIVITY_LABEL.command : `AI ${ACTIVITY_LABEL[activity]}`;
+  return <span className={`project-activity ${activity}`} role="img" aria-label={label} title={label}>{activity === "done" ? "✓" : null}</span>;
 }

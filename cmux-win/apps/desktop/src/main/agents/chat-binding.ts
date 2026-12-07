@@ -21,6 +21,8 @@ export interface ChatBinding {
   configDir: string | null;
   /** The running claude.exe (gone once Claude exits). */
   pid?: number;
+  /** When that claude.exe started (ms epoch), from its session file. */
+  startedAt?: number;
 }
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -110,7 +112,9 @@ export function readSessionFiles(dirs: ReadonlyArray<{ dir: string; configDir: s
         const s = JSON.parse(readFileSync(join(sessions, name), "utf8")) as Record<string, unknown>;
         if (typeof s.pid !== "number" || typeof s.sessionId !== "string" || !SESSION_ID.test(s.sessionId) || typeof s.cwd !== "string") continue;
         if (s.kind !== undefined && s.kind !== "interactive") continue;
-        out.set(s.pid, { sessionId: s.sessionId, cwd: chatFolder(dir, s.sessionId, s.cwd), configDir, pid: s.pid });
+        const chat: ChatBinding = { sessionId: s.sessionId, cwd: chatFolder(dir, s.sessionId, s.cwd), configDir, pid: s.pid };
+        if (typeof s.startedAt === "number") chat.startedAt = s.startedAt;
+        out.set(s.pid, chat);
       } catch { /* half-written or foreign file */ }
     }
   }

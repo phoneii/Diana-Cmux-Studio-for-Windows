@@ -29,6 +29,18 @@ export function resolveSurfaceProfile(
   return profiles.find(profile => profile.id === id) ?? (surface.profile?.id === id ? surface.profile : undefined);
 }
 
+/**
+ * The account whose limit a pane's Claude chat is using, from the chat's config folder
+ * (owner 2026-12-07: every pane shows it, also panes started by typing `claude`, by
+ * delegate or moved by limit failover). Unknown folders show their folder name.
+ */
+export function chatAccountName(chat: { configDir: string | null } | null | undefined, profiles: readonly DianaProfile[]): string | null {
+  if (!chat) return null;
+  const dir = chat.configDir;
+  const profile = profiles.find((p) => p.provider === "claude" && (dir === null ? p.configDir === null : p.configDir !== null && samePath(p.configDir, dir)));
+  return profile?.name ?? (dir === null ? null : dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? null);
+}
+
 export function isAbsoluteWindowsPath(value: string): boolean {
   return /^[a-zA-Z]:[\\/]/.test(value) || /^\\\\[^\\]+\\[^\\]+/.test(value);
 }

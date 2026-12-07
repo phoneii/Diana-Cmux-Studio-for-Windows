@@ -66,7 +66,9 @@ import {
 } from "../../shared/ipc";
 import type { NotificationService } from "../notifications/notification-service";
 import { WorkingMarker } from "./working-marker";
-import type { ChatBinding } from "./chat-binding";
+import { transcriptPath, type ChatBinding } from "./chat-binding";
+import { accountDir } from "./limit-failover";
+import { TranscriptWork, type PaneWork } from "./transcript-work";
 
 const PUSH_COALESCE_MS = 100;
 /** How long a hook-reported status stays authoritative over detector/activity. */
@@ -98,6 +100,12 @@ interface SurfaceRec {
   publishedStatus: AgentStatus;
   /** Agent session id bound by a SessionStart hook (for resume-on-restore). */
   sessionId: string | null;
+  /** Open questions and running subagents from the pane's Claude transcript. */
+  work: PaneWork | null;
+  /** When the shell started the command now running (OSC 133 C), or null at a prompt. */
+  commandAt: number | null;
+  /** Last time an agent showed itself here (title, footer, detector, hook). */
+  agentSeenAt: number;
 }
 
 function nowMs(): number {
@@ -118,6 +126,10 @@ export class AgentService {
   /** AI messages (`send --submit`) waiting for the owner to finish typing, per pane. */
   private readonly waiting = new Map<string, number>();
   private readonly activity = new ActivityMonitor();
+  /** Per pane: the transcript reader of the Claude chat open there. */
+  private readonly readers = new Map<string, { key: string; work: TranscriptWork }>();
+  private home: string | null = null;
+  private workTimer: NodeJS.Timeout | null = null;
   private pushTimer: NodeJS.Timeout | null = null;
   private sessionsCache: { key: string; at: number; entries: AgentSessionEntry[] } | null = null;
   private events: import("../events/event-service").EventService | null = null;
@@ -177,6 +189,9 @@ export class AgentService {
       hookActive: false,
       publishedStatus: "idle",
       sessionId: null,
+      work: null,
+      commandAt: null,
+      agentSeenAt: 0,
     };
     rec.offs.push(detector.onEvent((e) => this.onDetectorEvent(surfaceId, e)));
     rec.offs.push(detector.onCritical((c) => this.onDetectorCritical(surfaceId, c)));
@@ -214,6 +229,7 @@ export class AgentService {
     const promptedNow = rec.runtimeStatus === "awaiting-input" && before !== "awaiting-input";
     const now = nowMs();
     const signal = rec.marker.feed(chunk, now);
+    if (signal !== null) this.agentSeen(surfaceId, rec, now);
     if (signal === "working" && !promptedNow) this.markWorking(surfaceId, rec);
     else if (!rec.marker.working(now)) this.markIdle(surfaceId, rec);
   }
@@ -224,7 +240,62 @@ export class AgentService {
     rec.workingTimer = null;
     if (rec.runtimeStatus !== "running") return;
     rec.runtimeStatus = "idle";
+    this.refreshWork(surfaceId, rec); // an answered tool must not flash as a question
     this.recompute(surfaceId);
+  }
+
+  /** A shell prompt mark (OSC 133): C = a command started, A/D = back at the prompt. */
+  promptMark(surfaceId: string, mark: string): void {
+    const rec = this.surfaces.get(surfaceId);
+    if (!rec || (mark !== "C" && mark !== "A" && mark !== "D")) return;
+    const next = mark === "C" ? nowMs() : null;
+    if ((next === null) === (rec.commandAt === null)) return;
+    rec.commandAt = next;
+    this.schedulePush();
+  }
+
+  private agentSeen(surfaceId: string, rec: SurfaceRec, now = nowMs()): void {
+    const wasCommand = this.commandRunning(surfaceId, rec);
+    rec.agentSeenAt = now;
+    if (wasCommand) this.schedulePush();
+  }
+
+  /** A shell command runs here and it is not an agent (claude itself is a command too). */
+  private commandRunning(surfaceId: string, rec: SurfaceRec): boolean {
+    return rec.commandAt !== null && rec.agentSeenAt < rec.commandAt && !this.chatOf?.(surfaceId);
+  }
+
+  /** Read Claude transcripts every `intervalMs` (questions and subagents, see transcript-work.ts). */
+  watchTranscripts(home: string, intervalMs = 2_000): void {
+    this.home = home;
+    if (this.workTimer) return;
+    this.workTimer = setInterval(() => {
+      for (const [id, rec] of this.surfaces) if (this.refreshWork(id, rec)) this.recompute(id);
+    }, intervalMs);
+  }
+
+  /** Bring `rec.work` up to date with the pane's chat; true when it changed. */
+  private refreshWork(surfaceId: string, rec: SurfaceRec): boolean {
+    const chat = this.home === null ? null : this.chatOf?.(surfaceId) ?? null;
+    let next: PaneWork | null = null;
+    if (chat) {
+      const key = `${chat.configDir}|${chat.sessionId}|${chat.pid}`;
+      let reader = this.readers.get(surfaceId);
+      if (reader?.key !== key) {
+        const file = transcriptPath(accountDir(chat.configDir, this.home!), chat.sessionId, chat.cwd);
+        reader = file ? { key, work: new TranscriptWork(file, (chat.startedAt ?? nowMs()) - 5_000) } : undefined;
+        if (reader) this.readers.set(surfaceId, reader); else this.readers.delete(surfaceId);
+      }
+      if (reader) {
+        reader.work.read();
+        next = reader.work.state();
+      }
+    } else {
+      this.readers.delete(surfaceId);
+    }
+    const same = next === null ? rec.work === null : rec.work !== null && rec.work.asking === next.asking && rec.work.agents === next.agents;
+    rec.work = next;
+    return !same;
   }
 
   /** The agent says it is working: running until the marker says it stopped. */
@@ -232,6 +303,7 @@ export class AgentService {
     this.scheduleMarkerExpiry(surfaceId, rec);
     if (rec.runtimeStatus !== "running") {
       rec.runtimeStatus = "running";
+      this.refreshWork(surfaceId, rec); // an answered question turns from blue at once
       this.recompute(surfaceId);
     }
   }
@@ -257,6 +329,7 @@ export class AgentService {
     if (rec.workingTimer) clearTimeout(rec.workingTimer);
     this.activity.stop(surfaceId);
     this.surfaces.delete(surfaceId);
+    this.readers.delete(surfaceId);
     this.notes.delete(surfaceId);
     this.waiting.delete(surfaceId);
     this.schedulePush();
@@ -275,6 +348,7 @@ export class AgentService {
     if (!rec) return;
     rec.runtimeAgentName = e.agent;
     rec.runtimeAgentId = agentDisplayToSlug(e.agent) ?? rec.runtimeAgentId;
+    this.agentSeen(surfaceId, rec);
     switch (e.status) {
       case "running":
         // Banner/start text is not a turn in progress; the marker decides.
@@ -352,6 +426,7 @@ export class AgentService {
     const rec = this.surfaces.get(surfaceId)!;
     if (workspaceId) rec.workspaceId = workspaceId;
     rec.hookActive = true;
+    rec.agentSeenAt = nowMs();
     rec.hookAgentId = agentId;
     rec.hookAgentName = displayName;
 
@@ -367,8 +442,10 @@ export class AgentService {
         rec.hookStatus = "running";
         rec.hookAt = nowMs();
         break;
-      case "stop":
-      case "subagent-stop": {
+      case "subagent-stop":
+        // A subagent finished; the main agent is still working (owner 2026-12-07).
+        break;
+      case "stop": {
         rec.hookStatus = "idle";
         rec.hookAt = nowMs();
         const title = this.finishedTitle(displayName, payload);
@@ -413,7 +490,7 @@ export class AgentService {
     payload: JsonObject,
     workspaceId: string | null,
   ): void {
-    if (kind === "stop" || kind === "subagent-stop") {
+    if (kind === "stop") {
       this.notify(null, workspaceId, this.finishedTitle(displayName, payload), `${displayName} finished this turn`);
     } else if (kind === "approval-request") {
       this.notify(null, workspaceId, `${displayName} needs input`, "Waiting for your response");
@@ -520,9 +597,21 @@ export class AgentService {
 
   // ── effective-status merge + coalesced push ────────────────────────────────
 
-  private effectiveStatus(rec: SurfaceRec): AgentStatus {
+  /** What the agent's own signals say (hooks, else title/footer/detector). */
+  private baseStatus(rec: SurfaceRec): AgentStatus {
     if (rec.hookStatus !== null && nowMs() - rec.hookAt < HOOK_TTL_MS) return rec.hookStatus;
     return rec.runtimeStatus;
+  }
+
+  /** The base status, corrected by the transcript: open questions, running subagents. */
+  private effectiveStatus(rec: SurfaceRec): AgentStatus {
+    const base = this.baseStatus(rec);
+    const work = rec.work;
+    if (work === null || base === "awaiting-input") return base;
+    // A tool call left open while the title is idle is a permission dialog.
+    if (work.asking === "question" || (work.asking === "tool" && base === "idle")) return "awaiting-input";
+    if (base === "idle" && work.agents > 0) return "running";
+    return base;
   }
 
   private recompute(surfaceId: string): void {
@@ -572,6 +661,7 @@ export class AgentService {
       chat,
       note: this.notes.get(surfaceId) ?? null,
       waitingMessages: this.waiting.get(surfaceId) ?? 0,
+      command: this.commandRunning(surfaceId, rec),
     };
   }
 
@@ -586,10 +676,10 @@ export class AgentService {
     };
   }
 
-  /** The pane's agent status as the header shows it (null: not tracked). */
+  /** Is the pane's agent itself busy (null: not tracked)? Subagents left running do not count. */
   statusOf(surfaceId: string): AgentStatus | null {
     const rec = this.surfaces.get(surfaceId);
-    return rec ? this.effectiveStatus(rec) : null;
+    return rec ? this.baseStatus(rec) : null;
   }
 
   /** A short line for the pane header (limit-failover moves and waits); null clears it. */
@@ -621,7 +711,7 @@ export class AgentService {
     for (const [id, rec] of this.surfaces) {
       // A surface with no identified agent and idle status carries no UI signal.
       const state = this.surfaceState(id, rec);
-      if (state.agentId === null && state.status === "idle" && state.agentName === null) continue;
+      if (state.agentId === null && state.status === "idle" && state.agentName === null && !state.command) continue;
       surfaces[id] = state;
       const wsId = rec.workspaceId;
       if (wsId === null) continue;
@@ -887,6 +977,8 @@ export class AgentService {
   }
 
   dispose(): void {
+    if (this.workTimer) clearInterval(this.workTimer);
+    this.workTimer = null;
     if (this.pushTimer !== null) {
       clearTimeout(this.pushTimer);
       this.pushTimer = null;

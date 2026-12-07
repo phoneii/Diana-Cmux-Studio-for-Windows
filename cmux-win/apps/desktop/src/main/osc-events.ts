@@ -65,6 +65,8 @@ export class OscEventHub {
     private readonly send: SendFn,
     /** M3a: forward notifications to the NotificationService (state machine). */
     private readonly onNotification?: OscNotificationSink,
+    /** OSC 133 marks also tell the agent service when a shell command runs. */
+    private readonly onPromptMark?: (surfaceId: SurfaceId, mark: string) => void,
   ) {}
 
   /** Create the surface's parser (idempotent). Call at spawn. */
@@ -160,6 +162,7 @@ export class OscEventHub {
         };
         if (event.exitCode !== undefined) payload.exitCode = event.exitCode;
         this.send(Channels.promptMark, payload);
+        this.onPromptMark?.(surfaceId, event.mark);
         return;
       }
       case "notification": {

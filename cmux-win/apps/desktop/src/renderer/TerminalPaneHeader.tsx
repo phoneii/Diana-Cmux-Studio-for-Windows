@@ -5,7 +5,7 @@ import { useDianaStore } from "./diana-state";
 import { AgentLauncher } from "./AgentLauncher";
 import { getPane } from "./pane-registry";
 import { startAgent } from "./agent-launch";
-import { resolveSurfaceProfile } from "./account-form";
+import { chatAccountName, resolveSurfaceProfile } from "./account-form";
 import { cleanPaneName, paneName } from "./pane-name";
 import { PANE_MIME, usePaneDrag } from "./PaneDropOverlay";
 import { PaneImages } from "./ImageTray";
@@ -36,9 +36,10 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
   const launched = useDianaStore((s) => s.launched[surfaceId] ?? null);
   const returned = useDianaStore((s) => s.shellReturned[surfaceId] ?? false);
   const zoomed = useDianaStore((s) => s.zoomedSurface === surfaceId);
+  const account = useDianaStore((s) => chatAccountName(agent?.chat, s.profiles));
   const name = surface?.diana?.label || agent?.agentName?.trim() || surface?.title?.trim() || "PowerShell";
   const tone = surface?.diana?.provider ?? toneFor(agent?.agentId ?? null, name);
-  const shown = paneName({ name: surface?.name ?? null, title: surface?.title ?? null, label: surface?.diana?.label ?? null, agentName: agent?.agentName ?? null, role: surface?.diana?.role ?? null });
+  const shown = paneName({ name: surface?.name ?? null, title: surface?.title ?? null, label: account ?? surface?.diana?.label ?? null, agentName: agent?.agentName ?? null, role: surface?.diana?.role ?? null });
   const saveName = (value: string) => {
     useWorkspaceStore.getState().setSurfaceName(surfaceId, cleanPaneName(value) || null);
     setEditing(null);
