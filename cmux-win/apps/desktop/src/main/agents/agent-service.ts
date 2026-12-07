@@ -127,7 +127,7 @@ export class AgentService {
   private readonly waiting = new Map<string, number>();
   private readonly activity = new ActivityMonitor();
   /** Per pane: the transcript reader of the Claude chat open there. */
-  private readonly readers = new Map<string, { key: string; work: TranscriptWork }>();
+  private readonly readers = new Map<string, { key: string; work: TranscriptWork | null; retryAt: number }>();
   private home: string | null = null;
   private workTimer: NodeJS.Timeout | null = null;
   private pushTimer: NodeJS.Timeout | null = null;
@@ -281,12 +281,13 @@ export class AgentService {
     if (chat) {
       const key = `${chat.configDir}|${chat.sessionId}|${chat.pid}`;
       let reader = this.readers.get(surfaceId);
-      if (reader?.key !== key) {
+      // A fresh chat has no transcript until its first message: look again every 10 s, not every poll.
+      if (reader?.key !== key || (reader.work === null && nowMs() >= reader.retryAt)) {
         const file = transcriptPath(accountDir(chat.configDir, this.home!), chat.sessionId, chat.cwd);
-        reader = file ? { key, work: new TranscriptWork(file, (chat.startedAt ?? nowMs()) - 5_000) } : undefined;
-        if (reader) this.readers.set(surfaceId, reader); else this.readers.delete(surfaceId);
+        reader = { key, work: file ? new TranscriptWork(file, (chat.startedAt ?? nowMs()) - 5_000) : null, retryAt: nowMs() + 10_000 };
+        this.readers.set(surfaceId, reader);
       }
-      if (reader) {
+      if (reader.work) {
         reader.work.read();
         next = reader.work.state();
       }

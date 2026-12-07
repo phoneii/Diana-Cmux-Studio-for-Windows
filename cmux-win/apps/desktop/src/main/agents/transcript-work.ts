@@ -73,11 +73,17 @@ export class TranscriptWork {
   /** Feed one transcript line (exposed for tests). */
   line(raw: string): void {
     if (raw.includes("<task-notification>")) for (const m of raw.matchAll(TOOL_USE_ID)) this.background.delete(m[1]!);
-    if (!raw.includes('"tool_use')) return; // cheap skip: most lines are text or big request shapes
+    if (!raw.includes('"tool_use') && !raw.includes('"type":"user"')) return; // cheap skip: big request shapes, text
     let entry: Record<string, unknown>;
     try { entry = JSON.parse(raw) as Record<string, unknown>; } catch { return; }
     if (entry.isSidechain === true) return;
     const content = (entry.message as { content?: unknown } | undefined)?.content;
+    // A new message (not a tool result) means no dialog is open any more. Seen 2026-12-07: 3 of
+    // 80 chats left a call without a result (Esc, a message sent mid-tool); it would stay blue.
+    if (entry.type === "user" && entry.isMeta !== true && (typeof content === "string" || (Array.isArray(content) && !content.some((b: { type?: unknown }) => b?.type === "tool_result")))) {
+      for (const [id, name] of this.open) if (!AGENT_TOOLS.has(name)) this.open.delete(id);
+      return;
+    }
     if (!Array.isArray(content)) return;
     const at = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
     const fresh = at >= this.since;

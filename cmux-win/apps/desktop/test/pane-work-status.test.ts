@@ -42,6 +42,14 @@ describe("TranscriptWork: what the transcript says the pane is doing", () => {
     expect(w.state(START + 6 * 60_000).agents).toBe(0);
   });
 
+  it("a call left without a result stops counting once a new message arrives", () => {
+    const w = new TranscriptWork("x", START);
+    w.line(use("toolu_b", "Bash", T(1)));
+    w.line(use("toolu_a", "Agent", T(1)));
+    w.line(JSON.stringify({ isSidechain: false, type: "user", timestamp: T(2), message: { role: "user", content: "ทำต่อเลย" } }));
+    expect(w.state(START + 3 * 60_000)).toEqual({ asking: null, agents: 1 });
+  });
+
   it("calls from before this claude process started do not count", () => {
     const w = new TranscriptWork("x", START + 30 * 60_000);
     w.line(use("toolu_old", "AskUserQuestion", T(1)));
