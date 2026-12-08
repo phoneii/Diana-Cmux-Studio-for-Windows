@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PROMPT, accountKey, bangkokTime, childEnvironment, helloArguments, readAccounts, runCommand, runDailyHello } from './daily-hello.mjs';
+import { PROMPT, accountKey, bangkokTime, childEnvironment, helloArguments, readAccounts, runCommand, runDailyHello, sendHello } from './daily-hello.mjs';
 
 const atFive = new Date('2026-11-26T22:00:00.000Z');
 const completed = { status: 'completed', exitCode: 0, reply: 'hello' };
@@ -197,4 +197,19 @@ test('runCommand captures a harmless real child and distinguishes exit/launch er
   const bounded = await runCommand(process.execPath, ['-e', 'process.stdout.write("x".repeat(100000) + "TAIL")'], options);
   assert.ok(bounded.output.length <= 65_536);
   assert.ok(bounded.output.endsWith('TAIL'));
+});
+
+test('Hermes hello stops the gateway it started, and leaves one that was already running', async () => {
+  const hermes = { id: 'h', name: 'h', provider: 'hermes', configDir: null };
+  const reply = JSON.stringify({ type: 'result', exit_code: 0, text: 'hello' });
+  for (const [wasRunning, stops] of [[false, true], [true, false]]) {
+    const calls = [];
+    const run = async (command, args) => { calls.push(args); return { status: 'completed', exitCode: 0, output: reply }; };
+    const result = await sendHello(hermes, '.', { executable: () => 'hermes.exe', run, gatewayRunning: () => wasRunning });
+    assert.equal(result.reply, 'hello');
+    assert.deepEqual(calls.slice(1), stops ? [['gateway', 'stop', '-y']] : []);
+  }
+  const calls = [];
+  await sendHello({ ...hermes, provider: 'codex' }, '.', { executable: () => 'codex.exe', run: async (c, args) => { calls.push(args); return { status: 'completed', exitCode: 0, output: '' }; }, gatewayRunning: () => false });
+  assert.equal(calls.length, 1, 'other providers never touch the gateway');
 });

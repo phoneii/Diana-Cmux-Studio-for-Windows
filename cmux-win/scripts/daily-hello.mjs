@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -91,11 +91,22 @@ function responseText(provider, output) {
   return typeof text === 'string' ? text : '';
 }
 
-export async function sendHello(profile, cwd) {
+// shortcut: default task name only; a Hermes profile with its own gateway task (Hermes_Gateway_<suffix>) needs its name here.
+export function hermesGatewayRunning() {
+  const query = spawnSync('schtasks.exe', ['/query', '/tn', 'Hermes_Gateway', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
+  return /"Running"/.test(query.stdout ?? '');
+}
+
+export async function sendHello(profile, cwd, { executable = nativeExecutable, run = runCommand, gatewayRunning = hermesGatewayRunning } = {}) {
   if (profile.provider === 'qwen') return { status: 'unsupported_provider', exitCode: null };
-  const command = nativeExecutable(profile.provider);
+  const command = executable(profile.provider);
   if (!command) return { status: 'cli_missing', exitCode: null };
-  const result = await runCommand(command, helloArguments(profile.provider), { cwd, env: childEnvironment(profile) });
+  const options = { cwd, env: childEnvironment(profile) };
+  // owner 2026-12-08: hermes chat starts the Hermes_Gateway task and leaves it up all day, its git calls flashing
+  // windows; stop it after the hello unless it was already running before.
+  const stopGateway = profile.provider === 'hermes' && !gatewayRunning();
+  const result = await run(command, helloArguments(profile.provider), options);
+  if (stopGateway) await run(command, ['gateway', 'stop', '-y'], options);
   const reply = responseText(profile.provider, result.output).trim();
   return { status: result.status === 'completed' && !reply ? 'no_reply' : result.status, exitCode: result.exitCode,
     ...(reply ? { reply: reply.slice(0, 500) } : {}) };
