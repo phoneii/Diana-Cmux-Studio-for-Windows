@@ -7,6 +7,16 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.11] - 2026-12-09
+
+Test build. Carries 0.3.0-beta.10.
+
+### Added
+
+- Start agent: the account box starts on "อัตโนมัติ" (auto). Pressing start picks the Claude account by its
+  limits, the same rule as `cmux-win delegate` (room left, weekly reset first). A pane that already has an
+  account keeps it.
+
 ## [0.3.0-beta.10] - 2026-12-07
 
 Test build. Carries 0.3.0-beta.9 (never installed on its own).

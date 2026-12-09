@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DianaProfile, DianaUsage } from "../src/shared/diana";
 
 vi.mock("electron", () => ({ ipcMain: { handle: vi.fn() } }));
-const { chooseAccount, codexAccount, delegateLaunchLine, delegatePrompt, findAccount, trustAnswer } = await import("../src/main/agents/delegate");
+const { chooseAccount, codexAccount, pickClaudeAccount, delegateLaunchLine, delegatePrompt, findAccount, trustAnswer } = await import("../src/main/agents/delegate");
 
 const A: DianaProfile = { id: "claude-default", name: "Claude A", provider: "claude", configDir: "C:\\Users\\me\\.claude-accounts\\claude-b" };
 const B: DianaProfile = { id: "claude-b", name: "Claude B", provider: "claude", configDir: "C:\\Users\\me\\.claude-accounts\\claude-personal" };
@@ -51,6 +51,22 @@ describe("which account takes new work", () => {
     expect(findAccount([A, B], "claude b")?.id).toBe("claude-b");
     expect(findAccount([A, B], "claude-default")?.name).toBe("Claude A");
     expect(findAccount([A, B], "nobody")).toBeNull();
+  });
+});
+
+describe("auto account for the pane launcher (owner 2026-12-09)", () => {
+  it("reads each account's limits; one that fails to read goes after the known ones", async () => {
+    const read = vi.fn(async (p: DianaProfile) => {
+      if (p.id === A.id) throw new Error("not logged in");
+      return usage(10, 20, "2026-12-01T16:00:00Z");
+    });
+    const pick = await pickClaudeAccount([A, B], read);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(pick?.profile.id).toBe(B.id);
+  });
+
+  it("gives nothing when there is no Claude account", async () => {
+    expect(await pickClaudeAccount([], vi.fn())).toBeNull();
   });
 });
 

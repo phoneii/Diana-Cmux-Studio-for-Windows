@@ -42,6 +42,7 @@ export const Channels = {
   dianaSaveProfiles: "diana:save-profiles",
   dianaPickDirectory: "diana:pick-directory",
   dianaUsage: "diana:usage",
+  dianaPickAccount: "diana:pick-account",
   dianaReadClipboard: "diana:read-clipboard",
   dianaSaveImage: "diana:save-image",
   dianaImageThumb: "diana:image-thumb",
@@ -660,6 +661,8 @@ export interface CmuxWinApi {
   saveDianaProfiles(profiles: DianaProfile[]): Promise<DianaProfile[]>;
   pickDirectory(): Promise<string | null>;
   getDianaUsage(profile: DianaProfile): Promise<DianaUsage>;
+  /** The Claude account new work should use (limits, same rule as `cmux-win delegate`). */
+  pickDianaAccount(): Promise<DianaProfile | null>;
   /** Read the OS clipboard for a terminal paste (image saved to a temp file). */
   readClipboard(): Promise<ClipboardPaste>;
   /** Image tray: save image bytes (a picture dragged from a browser) and return its path. */

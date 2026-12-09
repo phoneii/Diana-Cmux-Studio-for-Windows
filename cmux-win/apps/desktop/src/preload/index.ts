@@ -60,6 +60,7 @@ const api: CmuxWinApi = {
   saveDianaProfiles: (profiles) => ipcRenderer.invoke(Channels.dianaSaveProfiles, profiles),
   pickDirectory: () => ipcRenderer.invoke(Channels.dianaPickDirectory),
   getDianaUsage: (profile) => ipcRenderer.invoke(Channels.dianaUsage, profile),
+  pickDianaAccount: () => ipcRenderer.invoke(Channels.dianaPickAccount),
   readClipboard: () => ipcRenderer.invoke(Channels.dianaReadClipboard),
   saveImage: (bytes, mime) => ipcRenderer.invoke(Channels.dianaSaveImage, bytes, mime),
   imageThumb: (path) => ipcRenderer.invoke(Channels.dianaImageThumb, path),

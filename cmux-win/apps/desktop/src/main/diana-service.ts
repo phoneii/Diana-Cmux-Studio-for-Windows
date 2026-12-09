@@ -6,6 +6,7 @@ import { saveAccountProfiles } from "./account-registry";
 import { delimiter, join } from "node:path";
 import { Channels } from "../shared/ipc";
 import { disposeDianaUsage, readDianaUsage } from "./diana-usage";
+import { claudeProfiles, pickClaudeAccount } from "./agents/delegate";
 import type { DianaContext } from "../shared/diana";
 import type { ClipboardPaste } from "../shared/ipc";
 
@@ -28,6 +29,8 @@ export function registerDianaIpc(): void {
   });
   ipcMain.handle(Channels.dianaImageThumb, (_event, path: unknown): string | null => imageThumb(path));
   ipcMain.handle(Channels.dianaUsage, (_event, profile: unknown) => readDianaUsage(profile));
+  ipcMain.handle(Channels.dianaPickAccount, async () =>
+    (await pickClaudeAccount(claudeProfiles(join(app.getPath("userData"), "accounts.json")), readDianaUsage))?.profile ?? null);
   ipcMain.handle(Channels.dianaSaveProfiles, (_event, values: unknown) => saveAccountProfiles(join(app.getPath("userData"), "accounts.json"), values));
   ipcMain.handle(Channels.dianaContext, (): DianaContext => ({
     profiles: registeredProfiles(),

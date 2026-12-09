@@ -158,6 +158,12 @@ export function claudeProfiles(accountsPath: string, provider: DelegateAgent = "
   } catch { return []; }
 }
 
+/** "auto": read every Claude account's limits and choose (delegate and the pane launcher share this). */
+export async function pickClaudeAccount(profiles: readonly DianaProfile[], readUsage: (profile: DianaProfile) => Promise<DianaUsage>): Promise<AccountChoice | null> {
+  const usage = await Promise.all(profiles.map((p) => readUsage(p).catch(() => null)));
+  return chooseAccount(profiles.map((profile, i) => ({ profile, usage: usage[i] ?? null })));
+}
+
 /** Codex: no limit bars to rank by, so the named account, else the first one, else Codex's own default login. */
 export function codexAccount(profiles: readonly DianaProfile[], wanted: string): DianaProfile | null {
   if (wanted.toLowerCase() !== "auto") return findAccount(profiles, wanted);
@@ -195,8 +201,7 @@ export class DelegateService {
       const named = findAccount(profiles, wanted);
       return named ? { profile: named, reason: "named by the caller", full: false, freeAt: null } : null;
     }
-    const usage = await Promise.all(profiles.map((p) => this.readUsage(p).catch(() => null)));
-    return chooseAccount(profiles.map((profile, i) => ({ profile, usage: usage[i] ?? null })));
+    return pickClaudeAccount(profiles, this.readUsage);
   }
 
   private async delegate(params: JsonObject) {
