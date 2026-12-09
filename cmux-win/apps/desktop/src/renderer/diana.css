@@ -62,7 +62,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .sidebar-row { gap: 0; align-items: center; padding: 0; border-radius: 6px; }
 .sidebar-row.active, .diana-project .sidebar-row.active { background: transparent; color: var(--diana-text); }
 .project-select .ui-icon { color: var(--diana-muted); }
-.project-select { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 34px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--diana-text); font-size: 12px; text-align: left; cursor: pointer; }
+.project-select { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 34px; padding: 8px 8px 8px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--diana-text); font-size: 12px; text-align: left; cursor: pointer; }
 .project-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-select[aria-current] { font-weight: 600; }
 .project-close { display: inline-flex; align-items: center; justify-content: center; opacity: 0; width: 24px; height: 24px; padding: 0; margin-right: 3px; border: 0; border-radius: 4px; background: transparent; color: var(--diana-muted); cursor: pointer; }
@@ -115,8 +115,26 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .sidebar-empty button { color: var(--diana-hermes); background: transparent; border: 0; cursor: pointer; }
 .sidebar-resizer { flex: 0 0 8px; width: 8px; background: transparent; }
 .sidebar-resizer:hover { background: color-mix(in srgb, var(--diana-hermes) 12%, transparent); }
-.diana-accounts { flex: 0 0 auto; margin: 0 8px 4px; padding-top: 4px; border-top: 1px solid var(--diana-edge); max-height: 48%; overflow: hidden; display: flex; flex-direction: column; }
-.accounts-scroll { overflow-y: auto; min-height: 0; }
+.diana-accounts { flex: 0 0 auto; margin: 0 0 4px; max-height: 48%; overflow: hidden; display: flex; flex-direction: column; }
+.accounts-scroll { overflow-y: auto; min-height: 0; padding: 0 8px; }
+/* Both lists scroll with the same thin bar on the same right edge (owner 2026-12-09). */
+.sidebar-scroll, .accounts-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--diana-muted) 45%, transparent) transparent; scrollbar-gutter: stable; }
+.sidebar-hsplit { flex: 0 0 9px; position: relative; margin: 0 8px; cursor: row-resize; outline: none; }
+.sidebar-hsplit::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--diana-edge); }
+.sidebar-hsplit::after { content: ""; position: absolute; left: 50%; top: 2px; width: 28px; height: 5px; margin-left: -14px; border-radius: 3px; background: var(--diana-edge); opacity: 0; transition: opacity .12s; }
+.sidebar-hsplit:hover::after, .sidebar-hsplit:focus-visible::after { opacity: 1; background: var(--diana-hermes); }
+.sidebar-hsplit:hover::before, .sidebar-hsplit:focus-visible::before { background: color-mix(in srgb, var(--diana-hermes) 50%, transparent); }
+.project-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 18px; width: 18px; height: 24px; margin-left: 3px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--diana-muted); cursor: pointer; }
+.project-toggle:hover { color: var(--diana-text); background: var(--diana-panel-raised); }
+.project-toggle .ui-icon { transition: transform .12s; }
+.project-toggle.open .ui-icon { transform: rotate(90deg); }
+.sidebar-resizer { position: relative; }
+.sidebar-edge-btn, .sidebar-reveal { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--diana-edge); background: var(--diana-panel); color: var(--diana-muted); cursor: pointer; }
+.sidebar-edge-btn { position: absolute; top: 50%; left: -4px; z-index: 2; width: 16px; height: 40px; margin-top: -20px; border-radius: 8px; opacity: .6; transition: opacity .12s, color .12s; }
+.sidebar-edge-btn .ui-icon { transform: rotate(180deg); }
+.sidebar-resizer:hover .sidebar-edge-btn, .sidebar-edge-btn:focus-visible { opacity: 1; }
+.sidebar-edge-btn:hover, .sidebar-reveal:hover { color: var(--diana-text); border-color: var(--diana-hermes); }
+.sidebar-reveal { flex: 0 0 16px; align-self: center; width: 16px; height: 40px; margin: 0 2px; border-radius: 8px; }
 .diana-account-row { padding: 5px 0 8px; font-size: 11px; color: var(--diana-muted); }
 .diana-account-row .account-name { display: flex; gap: 6px; justify-content: space-between; margin-bottom: 5px; color: var(--diana-provider); font-size: 11px; }
 .account-name strong { font-weight: 500; }

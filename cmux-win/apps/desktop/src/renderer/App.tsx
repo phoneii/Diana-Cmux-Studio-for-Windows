@@ -10,6 +10,7 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import { DianaDialogs } from "./DianaDialogs";
 import { useDianaStore } from "./diana-state";
 import { useWorkspaceStore } from "./store/workspaceStore";
+import { ChevronIcon } from "./icons";
 import { installDockConfig } from "./store/rightSidebarStore";
 import { installFileExplorer } from "./store/fileExplorerStore";
 import { installFeed } from "./store/feedStore";
@@ -184,8 +185,19 @@ export function App() {
               onPointerDown={onResizeDown}
               role="separator"
               aria-orientation="vertical"
-            />
+            >
+              <button type="button" className="sidebar-edge-btn" aria-label="ซ่อนแถบด้านซ้าย" title="ซ่อนแถบด้านซ้าย (Ctrl+B)"
+                onPointerDown={(event) => event.stopPropagation()} onClick={() => useWorkspaceStore.getState().setSidebarCollapsed(true)}>
+                <ChevronIcon size={11} />
+              </button>
+            </div>
           </>
+        )}
+        {sidebarCollapsed && (
+          <button type="button" className="sidebar-reveal" aria-label="แสดงแถบด้านซ้าย" title="แสดงแถบด้านซ้าย (Ctrl+B)"
+            onClick={() => useWorkspaceStore.getState().setSidebarCollapsed(false)}>
+            <ChevronIcon size={11} />
+          </button>
         )}
         <main className="main-area">
           {workspaces.map((ws) => (

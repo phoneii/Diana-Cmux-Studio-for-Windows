@@ -13,7 +13,7 @@ export function isNativeDefault(profile: DianaProfile): boolean {
   return profile.configDir === null;
 }
 
-export function AccountsPanel() {
+export function AccountsPanel({ height = null }: { height?: number | null }) {
   const profiles = useDianaStore((s) => s.profiles);
   const [usage, setUsage] = useState<Record<string, DianaUsage>>({});
   const [loading, setLoading] = useState(false);
@@ -42,7 +42,7 @@ export function AccountsPanel() {
 
   const shown = profiles.filter((profile) => profile.provider !== "hermes").sort((a, b) => a.provider.localeCompare(b.provider));
   return (
-    <section className="diana-accounts" aria-label="Accounts & limits" aria-busy={loading}>
+    <section className="diana-accounts" aria-label="Accounts & limits" aria-busy={loading} style={height ? { height, maxHeight: "none" } : undefined}>
       <div className="diana-sidebar-heading"><span>Accounts <small>/ limits</small></span><div>
         <button type="button" aria-label="Refresh usage limits" title="Refresh usage limits (read-only, no model call)" disabled={loading} onClick={() => void refresh()}><RefreshIcon /></button>
         <button type="button" aria-label="Manage accounts" title="Add or review accounts" onClick={() => useDianaStore.getState().setDialog("accounts")}><UserPlusIcon /></button>

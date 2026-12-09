@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { clampAccountsHeight, loadAccountsHeight, loadExpanded, paneListOpen, saveAccountsHeight, saveExpanded } from "./sidebar-layout";
 import { useWorkspaceStore, workspaceTitle } from "./store/workspaceStore";
 import { useNotificationStore } from "./store/notificationStore";
 import { useMetadataStore } from "./store/metadataStore";
@@ -9,7 +10,7 @@ import { getPane } from "./pane-registry";
 import { AccountsPanel } from "./AccountsPanel";
 import { topActivity, useSurfaceActivity, type Activity } from "./project-activity";
 import { useProjectReorder } from "./project-reorder";
-import { BranchIcon, CloseIcon, FolderIcon, FolderPlusIcon, SearchIcon } from "./icons";
+import { BranchIcon, ChevronIcon, CloseIcon, FolderIcon, FolderPlusIcon, SearchIcon } from "./icons";
 import { paneName } from "./pane-name";
 import { chatAccountName } from "./account-form";
 
@@ -35,9 +36,36 @@ export function Sidebar() {
     setAnnouncement(`ย้าย ${workspaceTitle(moved, state.surfaces)} ไปลำดับที่ ${to + 1}`);
   }, []);
   const reorder = useProjectReorder(scrollRef, search === "", moveProject);
+  const [expanded, setExpanded] = useState(loadExpanded);
+  const toggleList = (id: string, open: boolean) => setExpanded((prev) => { const next = { ...prev, [id]: !open }; saveExpanded(next); return next; });
+  const asideRef = useRef<HTMLElement>(null);
+  const [accountsHeight, setAccountsHeight] = useState(loadAccountsHeight);
+  const resizeAccounts = (height: number) => {
+    const total = asideRef.current?.getBoundingClientRect().height ?? 0;
+    const next = clampAccountsHeight(height, total);
+    setAccountsHeight(next);
+    return next;
+  };
+  const onSplitDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const bottom = asideRef.current?.getBoundingClientRect().bottom ?? 0;
+    handle.setPointerCapture(event.pointerId);
+    let last = accountsHeight ?? 0;
+    const move = (ev: PointerEvent) => { last = resizeAccounts(bottom - ev.clientY); };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      if (last > 0) saveAccountsHeight(last);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
 
   return (
-    <aside className="sidebar" data-testid="sidebar" aria-label="Projects and accounts">
+    <aside className="sidebar" data-testid="sidebar" aria-label="Projects and accounts" ref={asideRef}>
       <div className="diana-sidebar-heading"><span>Projects</span><button type="button" aria-label="New project" title="New project (choose a folder)" onClick={() => useDianaStore.getState().setDialog("project")}><FolderPlusIcon /></button></div>
       <label className="project-search"><SearchIcon /><input aria-label="Search projects" placeholder="ค้นหาโปรเจกต์" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <div className={reorder.dragging === null ? "sidebar-scroll diana-project-scroll" : "sidebar-scroll diana-project-scroll reordering"} ref={scrollRef}>
@@ -50,9 +78,11 @@ export function Sidebar() {
           const unread = summaries[workspace.id]?.unread ?? 0;
           // Most important pane: waiting > working > done (unseen) > shell command.
           const top = topActivity(ids, activity);
+          const open = paneListOpen(expanded, workspace.id, active, reorder.dragging !== null);
           return (
             <section key={workspace.id} data-project-index={index} className={`diana-project${active ? " active" : ""}${reorder.dragging === index ? " dragging" : ""}`}>
               <div className={active ? "sidebar-row active" : "sidebar-row"} data-workspace-id={workspace.id}>
+                <button type="button" className={open ? "project-toggle open" : "project-toggle"} aria-expanded={open} aria-label={`${open ? "หุบ" : "แสดง"}รายการช่องของ ${title}`} title={open ? "หุบรายการช่อง" : `แสดงรายการช่อง (${ids.length})`} onClick={() => toggleList(workspace.id, open)}><ChevronIcon /></button>
                 <button type="button" className="project-select" aria-current={active ? "page" : undefined} {...reorder.sourceProps(index)}
                   title={search === "" ? "ลากเพื่อย้ายลำดับ · Alt+↑/↓" : undefined}
                   aria-keyshortcuts={search === "" ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
@@ -76,7 +106,7 @@ export function Sidebar() {
                   useWorkspaceStore.getState().closeWorkspace(workspace.id);
                 }}><CloseIcon /></button>
               </div>
-              {active && <div className="diana-agent-list">
+              {open && <div className="diana-agent-list">
                 {ids.map((id) => {
                   const surface = surfaces[id];
                   const agent = agents[id];
@@ -87,6 +117,7 @@ export function Sidebar() {
                   const status = rowActivity === "command" ? ACTIVITY_LABEL.command : agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
                   return <button type="button" key={id} className={workspace.focusedSurfaceId === id ? "diana-agent-row selected" : "diana-agent-row"} onClick={() => {
                     useDianaStore.getState().setZoom(null);
+                    useWorkspaceStore.getState().selectWorkspace(workspace.id);
                     useWorkspaceStore.getState().focusSurface(workspace.id, id);
                     requestAnimationFrame(() => getPane(id)?.focus());
                   }}><i className={`diana-agent-dot tone-${tone}${rowActivity ? ` ${rowActivity}` : ""}`} aria-hidden /><span><strong className={`provider-text tone-${tone}`} title={name}>{name}</strong><small>{shown.sub ? `${shown.sub} · ${status}` : status}</small></span></button>;
@@ -99,7 +130,16 @@ export function Sidebar() {
         {search && !workspaces.some((workspace) => workspaceTitle(workspace, surfaces).toLowerCase().includes(search.toLowerCase())) && <p className="sidebar-empty">ไม่พบโปรเจกต์ <button type="button" onClick={() => setSearch("")}>ล้างการค้นหา</button></p>}
         <button type="button" className="sidebar-add" aria-label="Add project workspace" onClick={() => useDianaStore.getState().setDialog("project")}><FolderPlusIcon /> เพิ่มโปรเจกต์</button>
       </div>
-      <AccountsPanel />
+      <div className="sidebar-hsplit" role="separator" aria-orientation="horizontal" tabIndex={0}
+        aria-label="ลากเพื่อปรับความสูงของ Projects และ Accounts" title="ลากขึ้นลงเพื่อปรับขนาด · ↑/↓"
+        onPointerDown={onSplitDown}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          const current = accountsHeight ?? asideRef.current?.querySelector<HTMLElement>(".diana-accounts")?.offsetHeight ?? 0;
+          saveAccountsHeight(resizeAccounts(current + (event.key === "ArrowUp" ? 24 : -24)));
+        }} />
+      <AccountsPanel height={accountsHeight} />
     </aside>
   );
 }

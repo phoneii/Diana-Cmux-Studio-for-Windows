@@ -7,6 +7,21 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.12] - 2026-12-09
+
+Test build.
+
+### Added
+
+- Each project has an arrow to fold or unfold its list of panes; the choice is kept. While a project is dragged,
+  every pane list folds so only projects move.
+- The line between Projects and Accounts can be dragged up and down (or moved with ↑/↓); the height is kept.
+- An arrow on the sidebar edge hides the left sidebar; an arrow at the left edge brings it back (Ctrl+B still works).
+
+### Fixed
+
+- The Projects and Accounts scroll bars are the same thin bar on the same right edge.
+
 ## [0.3.0-beta.11] - 2026-12-09
 
 Test build. Carries 0.3.0-beta.10.

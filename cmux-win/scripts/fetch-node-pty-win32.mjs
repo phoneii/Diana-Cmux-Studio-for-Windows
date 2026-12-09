@@ -125,7 +125,9 @@ function extractTarball(tgzFile, destDir) {
   // System `tar` is used deliberately: npm tarballs can contain pax/GNU
   // long-name headers that a hand-rolled ustar parser would mishandle.
   // `tar` is present on effectively every Linux dev/CI box.
-  execFileSync('tar', ['xzf', tgzFile, '-C', destDir]);
+  // Windows' own bsdtar: Git Bash's GNU tar (often first on PATH) reads "D:\..." as a remote host.
+  const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  execFileSync(tar, ['xzf', tgzFile, '-C', destDir]);
 }
 
 const PE_MACHINE = { 0x8664: 'x64', 0xaa64: 'ARM64', 0x14c: 'x86', 0x1c0: 'ARM' };

@@ -68,3 +68,6 @@ export const BranchIcon = (): ReactElement => (
 export const CheckIcon = (): ReactElement => (
   <Svg><path d="m3.2 8.4 3 3 6.6-6.8" /></Svg>
 );
+export const ChevronIcon = ({ size = 12 }: { size?: number }): ReactElement => (
+  <Svg size={size}><path d="m6 3.5 4.5 4.5L6 12.5" /></Svg>
+);
