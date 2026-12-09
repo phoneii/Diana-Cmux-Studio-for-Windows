@@ -7,6 +7,14 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.13] - 2026-12-09
+
+Test build.
+
+### Changed
+
+- The fold arrow before a project name shows only while the row is pointed at or focused, like a tree view.
+
 ## [0.3.0-beta.12] - 2026-12-09
 
 Test build.

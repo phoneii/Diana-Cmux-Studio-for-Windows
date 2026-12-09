@@ -62,7 +62,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .sidebar-row { gap: 0; align-items: center; padding: 0; border-radius: 6px; }
 .sidebar-row.active, .diana-project .sidebar-row.active { background: transparent; color: var(--diana-text); }
 .project-select .ui-icon { color: var(--diana-muted); }
-.project-select { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 34px; padding: 8px 8px 8px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--diana-text); font-size: 12px; text-align: left; cursor: pointer; }
+.project-select { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 34px; padding: 8px 8px 8px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--diana-text); font-size: 12px; text-align: left; cursor: pointer; }
 .project-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-select[aria-current] { font-weight: 600; }
 .project-close { display: inline-flex; align-items: center; justify-content: center; opacity: 0; width: 24px; height: 24px; padding: 0; margin-right: 3px; border: 0; border-radius: 4px; background: transparent; color: var(--diana-muted); cursor: pointer; }
@@ -124,8 +124,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .sidebar-hsplit::after { content: ""; position: absolute; left: 50%; top: 2px; width: 28px; height: 5px; margin-left: -14px; border-radius: 3px; background: var(--diana-edge); opacity: 0; transition: opacity .12s; }
 .sidebar-hsplit:hover::after, .sidebar-hsplit:focus-visible::after { opacity: 1; background: var(--diana-hermes); }
 .sidebar-hsplit:hover::before, .sidebar-hsplit:focus-visible::before { background: color-mix(in srgb, var(--diana-hermes) 50%, transparent); }
-.project-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 18px; width: 18px; height: 24px; margin-left: 3px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--diana-muted); cursor: pointer; }
-.project-toggle:hover { color: var(--diana-text); background: var(--diana-panel-raised); }
+/* Fold arrow like a tree view: hidden until the row is pointed at or focused (owner 2026-12-09: "เกะกะ"). */
+.project-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 14px; width: 14px; height: 24px; margin-left: 2px; padding: 0; border: 0; background: transparent; color: var(--diana-muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.sidebar-row:hover .project-toggle, .project-toggle:focus-visible { opacity: 1; }
+.project-toggle:hover { color: var(--diana-text); }
 .project-toggle .ui-icon { transition: transform .12s; }
 .project-toggle.open .ui-icon { transform: rotate(90deg); }
 .sidebar-resizer { position: relative; }
