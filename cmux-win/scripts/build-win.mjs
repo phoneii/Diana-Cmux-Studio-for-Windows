@@ -11,7 +11,8 @@
 // Tolerant by design: a missing fetch script prints a clear TODO and continues,
 // so the pipeline shape is testable before the PTY workstream lands.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { newestFirst } from "./build-order.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
@@ -88,9 +89,22 @@ async function main() {
     );
   }
 
+  pruneOldBuilds();
   console.log("[build-win] 4/4 done. Artifacts expected under:");
   console.log(`           ${distDir}`);
   console.log("           (reachable from Windows via \\\\wsl$)");
+}
+
+/** Owner 2026-12-12: keep the newest builds only (each is ~640 MB). A build that is open stays (delete fails). */
+function pruneOldBuilds(keep = 2) {
+  const root = join(repoRoot, "dist");
+  for (const name of newestFirst(readdirSync(root)).slice(keep)) {
+    // Rename first: Windows refuses while any file in it is open, so a running build is never half-deleted.
+    const doomed = join(root, `.removing-${name}`);
+    try { renameSync(join(root, name), doomed); } catch { console.log(`[build-win] kept ${name} (open)`); continue; }
+    rmSync(doomed, { recursive: true, force: true });
+    console.log(`[build-win] removed old build ${name}`);
+  }
 }
 
 main().catch((err) => {

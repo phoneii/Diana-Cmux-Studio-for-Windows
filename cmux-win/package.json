@@ -33,6 +33,7 @@
     "e2e:profile-binding": "node apps/desktop/e2e/profile-binding.e2e.mjs",
     "test:daily-hello": "node --test scripts/daily-hello.test.mjs",
     "test:version": "node --test scripts/version.test.mjs",
+    "test:build-order": "node --test scripts/build-order.test.mjs",
     "version:beta": "node scripts/version.mjs beta",
     "version:release": "node scripts/version.mjs release",
     "fetch:node-pty-win32": "node scripts/fetch-node-pty-win32.mjs"
