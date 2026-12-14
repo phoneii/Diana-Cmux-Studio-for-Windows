@@ -115,7 +115,7 @@ export function Sidebar() {
                   const name = shown.title;
                   const tone = surface?.diana?.provider ?? agent?.agentId ?? (sleeping ? "claude" : "terminal");
                   const rowActivity = sleeping ? "sleeping" : activity[id] ?? null;
-                  const status = sleeping ? "พักอยู่ · กด Enter ในช่องเพื่อคุยต่อ" : rowActivity === "command" ? ACTIVITY_LABEL.command : agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity as Activity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
+                  const status = sleeping ? "พักอยู่" : rowActivity === "command" ? ACTIVITY_LABEL.command : agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity as Activity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
                   return <button type="button" key={id} className={workspace.focusedSurfaceId === id ? "diana-agent-row selected" : "diana-agent-row"} onClick={() => {
                     useDianaStore.getState().setZoom(null);
                     useWorkspaceStore.getState().selectWorkspace(workspace.id);

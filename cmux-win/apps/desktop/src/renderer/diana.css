@@ -318,6 +318,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .sleeping-card dd { margin: 0; overflow-wrap: anywhere; }
 .sleeping-card code { padding: 6px 8px; border-radius: 4px; background: var(--diana-void); color: var(--diana-muted); font-size: 11px; overflow-wrap: anywhere; }
 .sleeping-cta { margin: 0; color: var(--diana-claude); font-weight: 600; }
-.sleeping-shell { align-self: flex-start; padding: 3px 8px; border: 1px solid var(--diana-edge); border-radius: 4px; color: var(--diana-muted); }
+.sleeping-shell { align-self: flex-start; padding: 3px 8px; background: transparent; border: 1px solid var(--diana-muted); border-radius: 4px; color: var(--diana-muted); }
 .sleeping-shell:hover { border-color: var(--diana-muted); color: var(--diana-text); }
 .sleeping-card small { color: var(--diana-muted); font-size: 11px; }
