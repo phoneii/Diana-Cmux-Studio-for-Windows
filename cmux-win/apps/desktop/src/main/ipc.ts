@@ -86,6 +86,8 @@ export async function registerTerminalIpc(
   agents?: AgentService,
   /** Owner typing per pane, so `send --submit` never types over unsent input. */
   ownerInput?: OwnerInput,
+  /** Keys for a sleeping pane (pane-sleep.ts): true = taken there, not sent to the shell. */
+  heldInput?: (surfaceId: SurfaceId, data: string) => boolean,
 ): Promise<RegisteredIpc> {
   registerDianaIpc();
   const pending = new Map<SurfaceId, { chunks: string[]; timer: NodeJS.Timeout | null }>();
@@ -245,6 +247,7 @@ export async function registerTerminalIpc(
   });
 
   ipcMain.on(Channels.write, (_e, surfaceId: SurfaceId, data: string) => {
+    if (heldInput?.(surfaceId, data)) return;
     ownerInput?.observe(surfaceId, data);
     host.write(surfaceId, data);
   });

@@ -309,3 +309,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 /* Dropping pictures on a terminal (owner 2026-11-29): say what the drop does. */
 .terminal-host { position: relative; }
 .terminal-host.drop-target { outline: 1px dashed color-mix(in srgb, var(--cmux-terminal-fg, #ddd) 50%, transparent); outline-offset: -6px; }
+/* Pane sleep (owner 2026-12-14): a Claude pane put to sleep to free RAM; click or Enter resumes it. */
+.diana-agent-dot.sleeping { background: transparent; box-shadow: inset 0 0 0 1px var(--diana-muted); }
+.sleeping-pane { position: absolute; inset: 36px 0 0 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 12px; background: color-mix(in srgb, var(--diana-void) 82%, transparent); cursor: pointer; }
+.sleeping-card { display: flex; flex-direction: column; gap: 8px; max-width: min(520px, 100%); padding: 14px 16px; border: 1px solid var(--diana-edge); border-radius: 8px; background: var(--diana-panel); color: var(--diana-text); font: 13px var(--ui-font); }
+.sleeping-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; }
+.sleeping-card dt { color: var(--diana-muted); }
+.sleeping-card dd { margin: 0; overflow-wrap: anywhere; }
+.sleeping-card code { padding: 6px 8px; border-radius: 4px; background: var(--diana-void); color: var(--diana-muted); font-size: 11px; overflow-wrap: anywhere; }
+.sleeping-cta { margin: 0; color: var(--diana-claude); font-weight: 600; }
+.sleeping-shell { align-self: flex-start; padding: 3px 8px; border: 1px solid var(--diana-edge); border-radius: 4px; color: var(--diana-muted); }
+.sleeping-shell:hover { border-color: var(--diana-muted); color: var(--diana-text); }
+.sleeping-card small { color: var(--diana-muted); font-size: 11px; }

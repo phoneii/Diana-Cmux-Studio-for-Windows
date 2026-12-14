@@ -3,6 +3,7 @@ import { FindBar } from "./FindBar";
 import { NotificationRing } from "./NotificationRing";
 import { AgentPaneIndicator } from "./AgentPaneIndicator";
 import { TerminalPaneHeader } from "./TerminalPaneHeader";
+import { SleepingPane } from "./SleepingPane";
 import { registerPane, unregisterPane } from "./pane-registry";
 import { acquireInstance, getInstance } from "./terminal-instance";
 
@@ -132,6 +133,7 @@ function TerminalPaneImpl({ surfaceId, workspaceId, focused, onFocusRequest }: T
       <NotificationRing surfaceId={surfaceId} />
       {/* M5: subtle agent-status dot in the pane corner (active agents only). */}
       <AgentPaneIndicator surfaceId={surfaceId} />
+      <SleepingPane surfaceId={surfaceId} />
       {findOpen && (
         <FindBar onQuery={doQuery} onNext={doNext} onPrev={doPrev} onClose={doClose} />
       )}

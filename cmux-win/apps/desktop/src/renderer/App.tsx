@@ -23,6 +23,7 @@ import { installPanelCompositor } from "./panel-compositor";
 import { installConfig } from "./store/configStore";
 import { installWindowKeybindings } from "./keybindings/dispatch";
 import { setTerminalTheme } from "./terminal-instance";
+import { ActivityTracker } from "./project-activity";
 import "./test-hook";
 import type { ThemePayload } from "../shared/ipc";
 
@@ -171,6 +172,7 @@ export function App() {
 
   return (
     <div className="app">
+      <ActivityTracker />
       <Titlebar />
       <WorkspaceToolbar />
       {error && <div className="diana-error" role="alert">{error}<button type="button" onClick={() => useDianaStore.getState().setError(null)}>ปิด</button></div>}

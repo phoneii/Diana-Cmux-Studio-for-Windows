@@ -110,11 +110,12 @@ export function Sidebar() {
                 {ids.map((id) => {
                   const surface = surfaces[id];
                   const agent = agents[id];
-                  const shown = paneName({ name: surface?.name ?? null, title: surface?.title ?? null, label: chatAccountName(agent?.chat, profiles) ?? surface?.diana?.label ?? null, agentName: agent?.agentName ?? null, role: null });
+                  const sleeping = agent?.sleeping ?? null;
+                  const shown = sleeping ? { title: sleeping.pane, sub: sleeping.account } : paneName({ name: surface?.name ?? null, title: surface?.title ?? null, label: chatAccountName(agent?.chat, profiles) ?? surface?.diana?.label ?? null, agentName: agent?.agentName ?? null, role: null });
                   const name = shown.title;
-                  const tone = surface?.diana?.provider ?? agent?.agentId ?? "terminal";
-                  const rowActivity = activity[id] ?? null;
-                  const status = rowActivity === "command" ? ACTIVITY_LABEL.command : agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
+                  const tone = surface?.diana?.provider ?? agent?.agentId ?? (sleeping ? "claude" : "terminal");
+                  const rowActivity = sleeping ? "sleeping" : activity[id] ?? null;
+                  const status = sleeping ? "พักอยู่ · กด Enter ในช่องเพื่อคุยต่อ" : rowActivity === "command" ? ACTIVITY_LABEL.command : agent?.agentId ? (rowActivity ? ACTIVITY_LABEL[rowActivity as Activity] : "Idle") : launched[id] ? "Native CLI เปิดแล้ว" : surface?.diana?.role || "Shell";
                   return <button type="button" key={id} className={workspace.focusedSurfaceId === id ? "diana-agent-row selected" : "diana-agent-row"} onClick={() => {
                     useDianaStore.getState().setZoom(null);
                     useWorkspaceStore.getState().selectWorkspace(workspace.id);

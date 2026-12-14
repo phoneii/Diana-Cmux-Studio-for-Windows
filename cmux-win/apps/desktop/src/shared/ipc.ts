@@ -99,6 +99,8 @@ export const Channels = {
   agentSessions: "agent:sessions",
   /** A restored chat is resuming: accept its folder-trust prompt once. */
   agentAnswerTrust: "agent:answer-trust",
+  /** A sleeping pane: "wake" types its resume line, "shell" leaves it as a plain shell. */
+  agentSleepAction: "agent:sleep-action",
   // M6: composited WebContentsView panels (browser / markdown / diff).
   //   panelSync     — renderer pushes the full set of live panel surfaces with
   //                   their content rects + visibility; main reconciles views
@@ -381,6 +383,19 @@ export interface AgentSurfaceState {
   waitingMessages?: number;
   /** A shell command (not an agent) is running in this pane (OSC 133 C until the next prompt). */
   command?: boolean;
+  /** The pane's Claude was put to sleep to free RAM (pane-sleep.ts); null/absent = awake. */
+  sleeping?: PaneSleepInfo | null;
+}
+
+/** A sleeping pane: where it belongs and the line that brings its chat back. */
+export interface PaneSleepInfo {
+  /** When it went to sleep (ms epoch). */
+  at: number;
+  section: string;
+  pane: string;
+  account: string | null;
+  resumeLine: string;
+  chat: { sessionId: string; cwd: string; configDir: string | null };
 }
 
 /** Per-workspace roll-up (the most attention-worthy surface's agent). */
@@ -550,6 +565,7 @@ export type ControlBridgeOp =
   | "surface.rename"
   // A terminal pane's visible screen as plain text (`send --submit` checks its Enter landed).
   | "surface.screen"
+  | "surface.sleepInfo"
   // M9 saved layouts: capture a workspace's split tree + surface kinds/cwds, and
   // apply a captured shape into a brand-new workspace (spawns shells at cwds).
   | "workspace.captureLayout"
@@ -722,6 +738,7 @@ export interface CmuxWinApi {
   listAgentSessions(cwd: string | null): Promise<AgentSessionEntry[]>;
   /** Watch this pane briefly and accept Claude's folder-trust prompt (restored chats). */
   answerTrust(surfaceId: string): void;
+  sleepAction(surfaceId: string, action: "wake" | "shell"): void;
   // M6: composited panels.
   /** Push the full set of live panel surfaces + rects (coalesced upstream). */
   syncPanels(items: PanelSyncItem[]): void;

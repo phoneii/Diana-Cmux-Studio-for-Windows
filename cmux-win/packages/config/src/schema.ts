@@ -20,6 +20,8 @@ export interface CmuxWinConfig {
     closeToTray: boolean;
     /** Move a Claude chat to an account with room when its account hits a limit. Default true. */
     autoFailover: boolean;
+    /** Minutes an idle Claude pane waits before it is put to sleep to free RAM. 0 = never. Default 30. */
+    sleepIdleMinutes: number;
     /** Ghostty theme name override (bypasses OS/ghostty config). null = auto. */
     theme: string | null;
   };
@@ -62,7 +64,7 @@ export const DEFAULT_SIDEBAR_WIDTH = 240;
 export const DEFAULT_CONFIG: CmuxWinConfig = {
   paneBorderColor: null,
   activePaneBorderColor: null,
-  app: { closeToTray: false, autoFailover: true, theme: null },
+  app: { closeToTray: false, autoFailover: true, sleepIdleMinutes: 30, theme: null },
   session: { restoreOnLaunch: true },
   sidebar: { defaultWidth: DEFAULT_SIDEBAR_WIDTH },
   terminal: { fontFamily: null, fontSize: null, scrollback: null },
@@ -114,6 +116,7 @@ export function resolveConfig(raw: unknown): CmuxWinConfig {
     app: {
       closeToTray: asBool(get(["app", "closeToTray"]), DEFAULT_CONFIG.app.closeToTray),
       autoFailover: asBool(get(["app", "autoFailover"]), DEFAULT_CONFIG.app.autoFailover),
+      sleepIdleMinutes: Math.max(0, asNumber(get(["app", "sleepIdleMinutes"])) ?? DEFAULT_CONFIG.app.sleepIdleMinutes),
       theme: asString(get(["app", "theme"])) ?? asString(get(["theme"])),
     },
     session: {

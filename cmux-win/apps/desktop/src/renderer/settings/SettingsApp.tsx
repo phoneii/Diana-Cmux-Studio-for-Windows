@@ -175,6 +175,9 @@ function GeneralSection(): ReactElement {
           onChange={(e) => void writeConfig(["app", "autoFailover"], e.target.checked)}
         />
       </Row>
+      <Row label="พักช่อง Claude ที่ว่างนาน (นาที)" hint="ช่องที่ไม่มีใครใช้ครบเวลานี้ แอปปิด Claude ของช่องนั้นเพื่อคืนแรม แล้วบอกในช่องว่าเป็นของ section ไหน กด Enter แชตเดิมจะกลับมา 0 = ไม่พัก ว่าง = 30 นาที">
+        <NumberField label="พักช่อง Claude ที่ว่างนาน (นาที)" testId="sleep-idle-minutes" value={config.app.sleepIdleMinutes} min={0} max={1440} path={["app", "sleepIdleMinutes"]} />
+      </Row>
       <ThemePicker />
       <Row label="Pane border color" hint="Divider between split panes (#RRGGBB).">
         <ColorControl

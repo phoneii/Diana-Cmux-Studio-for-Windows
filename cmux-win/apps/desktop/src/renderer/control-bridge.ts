@@ -28,7 +28,11 @@ import { getPane } from "./pane-registry";
 import { getInstance } from "./terminal-instance";
 import { useDianaStore } from "./diana-state";
 import type { DianaProfile } from "../shared/diana";
-import { cleanPaneName } from "./pane-name";
+import { cleanPaneName, paneName } from "./pane-name";
+import { unseenDone } from "./project-activity";
+import { chatResumeCommand } from "./session-restore";
+import { chatAccountName } from "./account-form";
+import { useAgentStore } from "./store/agentStore";
 
 /** Build a portable layout node (structural; no live ids) from a live tree. */
 function captureLayoutNode(node: TreeNode, surfaces: Record<string, SurfaceMeta>, focusedId: string): LayoutNode {
@@ -184,6 +188,24 @@ function execute(op: ControlBridgeRequest["op"], args: Record<string, unknown>):
       store.setSurfaceProfile(id, profile);
       useDianaStore.getState().markLaunched(id);
       return { surfaceId: id };
+    }
+
+    case "surface.sleepInfo": {
+      // Pane sleep (main/agents/pane-sleep.ts): what only this window knows about a pane.
+      const id = typeof args.surfaceId === "string" ? args.surfaceId : "";
+      const meta = store.surfaces[id];
+      const ws = findWorkspaceOf(id);
+      const agent = useAgentStore.getState().view.surfaces[id];
+      if (!meta || !ws || !agent?.chat) return null;
+      const account = chatAccountName(agent.chat, useDianaStore.getState().profiles);
+      return {
+        focused: store.activeWorkspaceId === ws.id && ws.focusedSurfaceId === id,
+        doneUnread: unseenDone(id),
+        section: workspaceTitle(ws, store.surfaces),
+        pane: paneName({ name: meta.name ?? null, title: meta.title ?? null, label: account ?? meta.diana?.label ?? null, agentName: agent.agentName, role: null }).title,
+        account,
+        resumeLine: chatResumeCommand(agent.chat, meta.shell),
+      };
     }
 
     case "surface.screen": {

@@ -108,12 +108,14 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
     // M5: if an agent session is live on this surface, record it so a restored
     // surface re-runs its resume command (agent re-attaches its conversation).
     const agent = agentView[id];
-    const chatResume = agent?.chat ? chatResumeCommand(agent.chat, meta.shell) : null;
-    if (agent?.chat && chatResume) {
+    // A sleeping pane (pane-sleep.ts) has no claude.exe, but its chat still comes back on restart.
+    const chat = agent?.chat ?? agent?.sleeping?.chat ?? null;
+    const chatResume = chat ? chatResumeCommand(chat, meta.shell) : null;
+    if (chat && chatResume) {
       // The Claude chat open in this pane (from Claude's session files): resume
       // it in its own folder with the same account.
       snap.agentId = "claude";
-      snap.agentSessionId = agent.chat.sessionId;
+      snap.agentSessionId = chat.sessionId;
       snap.agentResumeCommand = chatResume;
     } else if (agent && agent.sessionId && agent.resumeCommand) {
       snap.agentId = agent.agentId;

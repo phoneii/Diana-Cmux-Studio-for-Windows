@@ -116,6 +116,8 @@ export interface AiSendDeps {
   /** How many AI messages wait for this pane (0 clears the header badge). */
   setWaiting(surfaceId: string, count: number): void;
   input: OwnerInput;
+  /** True while the pane cannot take a message yet (a sleeping pane waking up); may wake it. */
+  hold?: (surfaceId: string) => boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -251,6 +253,7 @@ export class AiSendQueue {
   }
 
   private ownerClear(surfaceId: string): boolean {
+    if (this.d.hold?.(surfaceId)) return false;
     return !this.d.input.hasUnsent(surfaceId) && this.d.input.idleFor(surfaceId) >= this.t.idleMs;
   }
 

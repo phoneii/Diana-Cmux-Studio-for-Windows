@@ -32,9 +32,10 @@ import { PanelService } from "./panels/panel-service";
 import { CDPProxy } from "./panels/cdp-proxy";
 import { FileService } from "./panels/file-service";
 import { TopService } from "./panels/top-service";
-import { ChatBindingTracker } from "./agents/chat-binding";
 import { claudeProfiles, watchTrustPrompt } from "./agents/delegate";
 import { LimitFailover } from "./agents/limit-failover";
+import { PaneSleep, killTree, type PaneView } from "./agents/pane-sleep";
+import { ChatBindingTracker, readParents } from "./agents/chat-binding";
 import { readDianaUsage } from "./diana-usage";
 import { FeedService } from "./panels/feed-service";
 import { LayoutService } from "./panels/layout-service";
@@ -65,6 +66,7 @@ let files: FileService | null = null;
 let top: TopService | null = null;
 let chats: ChatBindingTracker | null = null;
 let failover: LimitFailover | null = null;
+let paneSleep: PaneSleep | null = null;
 let feed: FeedService | null = null;
 let layouts: LayoutService | null = null;
 let dockConfig: DockConfigService | null = null;
@@ -88,6 +90,17 @@ async function paneScreen(surfaceId: string): Promise<string | null> {
     try {
       const r = (await bridge.call("surface.screen", { surfaceId }, 2_000)) as { text?: unknown } | null;
       if (r && typeof r.text === "string") return r.text;
+    } catch { /* that window is gone or busy: try the next */ }
+  }
+  return null;
+}
+
+/** What the window holding a pane knows about it, for pane sleep (null: no window can say). */
+async function paneView(surfaceId: string): Promise<PaneView | null> {
+  for (const bridge of bridges.values()) {
+    try {
+      const r = (await bridge.call("surface.sleepInfo", { surfaceId }, 2_000)) as PaneView | null;
+      if (r) return r;
     } catch { /* that window is gone or busy: try the next */ }
   }
   return null;
@@ -237,6 +250,7 @@ async function start(): Promise<void> {
     metadata,
     agents,
     ownerInput,
+    (id, data) => paneSleep?.input(id, data) ?? false,
   );
   const aiSendAgents = agents;
   aiSend = new AiSendQueue({
@@ -246,6 +260,7 @@ async function start(): Promise<void> {
     alive: (id) => registered.host.has(id),
     setWaiting: (id, n) => aiSendAgents.setWaiting(id, n),
     input: ownerInput,
+    hold: (id) => paneSleep?.holdSend(id) ?? false,
   });
 
   const themeDir = findThemeDir();
@@ -304,6 +319,29 @@ async function start(): Promise<void> {
     handledPath: join(userData, "limit-failover-handled.json"),
   });
   failover.start();
+  // Owner 2026-12-14: an idle Claude pane gives its RAM back and comes back on Enter.
+  paneSleep = new PaneSleep({
+    home: app.getPath("home"),
+    minutes: () => (process.platform === "win32" ? config?.current().app.sleepIdleMinutes ?? 30 : 0),
+    surfaces: () => [...registered.host.pids().keys()],
+    chatOf: (id) => chats?.get(id) ?? null,
+    statusOf: (id) => agents?.shownStatusOf(id) ?? null,
+    pendingInput: (id) => ownerInput.hasUnsent(id) || aiSend?.idle(id) === false,
+    ownerIdleMs: (id) => ownerInput.idleFor(id),
+    view: (id) => paneView(id),
+    parents: readParents,
+    write: (id, data) => registered.host.write(id, data),
+    killTree,
+    alive: (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } },
+    publish: (id, info) => agents?.setSleeping(id, info),
+    answerTrust: (id) => { if (agents) watchTrustPrompt(agents, (data) => registered.host.write(id, data), id); },
+    logPath: join(userData, "sleeping-panes.md"),
+  });
+  paneSleep.start();
+  ipcMain.on(Channels.agentSleepAction, (_e, surfaceId: unknown, action: unknown) => {
+    if (typeof surfaceId !== "string") return;
+    if (action === "wake") paneSleep?.wake(surfaceId); else if (action === "shell") paneSleep?.forget(surfaceId);
+  });
   ipcMain.on(Channels.agentAnswerTrust, (_e, surfaceId: unknown) => {
     if (typeof surfaceId === "string" && agents) watchTrustPrompt(agents, (data) => registered.host.write(surfaceId, data), surfaceId);
   });
@@ -367,6 +405,7 @@ app.on("before-quit", () => {
 app.on("will-quit", () => {
   chats?.stop();
   failover?.stop();
+  paneSleep?.stop();
   globalHotkey?.dispose();
   aiSend?.dispose();
   globalHotkey = null;

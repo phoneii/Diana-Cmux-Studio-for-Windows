@@ -56,6 +56,16 @@ export function topActivity(
   return best;
 }
 
+/** The unseen-done panes, for pane sleep (control-bridge); kept by <ActivityTracker/>, which never unmounts. */
+let doneNow: ReadonlySet<string> = new Set();
+export const unseenDone = (surfaceId: string): boolean => doneNow.has(surfaceId);
+
+/** Keeps `unseenDone` current while the sidebar is hidden too. Renders nothing. */
+export function ActivityTracker(): null {
+  useSurfaceActivity(true);
+  return null;
+}
+
 function viewedSurface(windowFocused: boolean): string | null {
   if (!windowFocused) return null;
   const s = useWorkspaceStore.getState();
@@ -63,7 +73,7 @@ function viewedSurface(windowFocused: boolean): string | null {
 }
 
 /** Per-surface activity for the sidebar (state changes happen in effects only). */
-export function useSurfaceActivity(): Record<string, Activity | null> {
+export function useSurfaceActivity(track = false): Record<string, Activity | null> {
   const agents = useAgentStore((s) => s.view.surfaces);
   const activeId = useWorkspaceStore((s) => s.activeWorkspaceId);
   const focused = useWorkspaceStore((s) => s.workspaces.find((w) => w.id === s.activeWorkspaceId)?.focusedSurfaceId ?? null);
@@ -77,6 +87,8 @@ export function useSurfaceActivity(): Record<string, Activity | null> {
     previous.current = current;
     setDone((set) => nextDoneSet(prev, current, set, viewedSurface(document.hasFocus())));
   }, [agents, activeId, focused]);
+
+  useEffect(() => { if (track) doneNow = done; }, [track, done]);
 
   // Returning to the window counts as viewing the focused pane.
   useEffect(() => {

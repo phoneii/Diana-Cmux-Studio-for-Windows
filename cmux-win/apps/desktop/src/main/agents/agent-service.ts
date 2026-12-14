@@ -63,6 +63,7 @@ import {
   type AgentStatus,
   type AgentSurfaceState,
   type AgentWorkspaceState,
+  type PaneSleepInfo,
 } from "../../shared/ipc";
 import type { NotificationService } from "../notifications/notification-service";
 import { WorkingMarker } from "./working-marker";
@@ -123,6 +124,7 @@ export class AgentService {
   private readonly taps = new Map<string, Set<(chunk: string) => void>>();
   private readonly surfaces = new Map<string, SurfaceRec>();
   private readonly notes = new Map<string, string>();
+  private readonly sleeping = new Map<string, PaneSleepInfo>();
   /** AI messages (`send --submit`) waiting for the owner to finish typing, per pane. */
   private readonly waiting = new Map<string, number>();
   private readonly activity = new ActivityMonitor();
@@ -332,6 +334,7 @@ export class AgentService {
     this.surfaces.delete(surfaceId);
     this.readers.delete(surfaceId);
     this.notes.delete(surfaceId);
+    this.sleeping.delete(surfaceId);
     this.waiting.delete(surfaceId);
     this.schedulePush();
   }
@@ -661,6 +664,7 @@ export class AgentService {
       resumeCommand,
       chat,
       note: this.notes.get(surfaceId) ?? null,
+      sleeping: this.sleeping.get(surfaceId) ?? null,
       waitingMessages: this.waiting.get(surfaceId) ?? 0,
       command: this.commandRunning(surfaceId, rec),
     };
@@ -681,6 +685,18 @@ export class AgentService {
   statusOf(surfaceId: string): AgentStatus | null {
     const rec = this.surfaces.get(surfaceId);
     return rec ? this.baseStatus(rec) : null;
+  }
+
+  /** The status the sidebar shows: open questions and running subagents count (null: not tracked). */
+  shownStatusOf(surfaceId: string): AgentStatus | null {
+    const rec = this.surfaces.get(surfaceId);
+    return rec ? this.effectiveStatus(rec) : null;
+  }
+
+  /** Mark a pane asleep (pane-sleep.ts) or awake (null). */
+  setSleeping(surfaceId: string, info: PaneSleepInfo | null): void {
+    if (info === null) this.sleeping.delete(surfaceId); else this.sleeping.set(surfaceId, info);
+    this.schedulePush();
   }
 
   /** A short line for the pane header (limit-failover moves and waits); null clears it. */

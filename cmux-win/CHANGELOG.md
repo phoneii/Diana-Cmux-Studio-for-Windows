@@ -7,6 +7,20 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.14] - 2026-12-14
+
+Test build.
+
+### Added
+
+- A Claude pane nobody has used for 30 minutes goes to sleep by itself: its claude.exe ends and gives the RAM back.
+  The pane shows its section, pane name, account and the resume line; the sidebar row says it is sleeping. A click
+  or Enter in the pane brings the same chat back. Each sleep is also written to `%APPDATA%\DIANA\sleeping-panes.md`.
+  Never put to sleep: a pane that is working, waiting for an answer, has an unread "done", has child processes
+  (background shell, MCP server, browser), scheduled a timer, is the focused pane, or has unsent typing.
+  Set the minutes in Settings or `app.sleepIdleMinutes` in `cmux.json` (0 = off).
+- An AI message (`send --submit`) to a sleeping pane wakes it and goes in once the chat is back.
+
 ## [0.3.0-beta.13] - 2026-12-09
 
 Test build.

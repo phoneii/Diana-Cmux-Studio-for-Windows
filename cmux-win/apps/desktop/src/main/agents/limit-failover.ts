@@ -52,7 +52,7 @@ export function readLimitHit(tail: string, nowSec: number): LimitHit | null {
   return null;
 }
 
-function readTail(file: string): string {
+export function readTail(file: string): string {
   const fd = openSync(file, "r");
   try {
     const size = fstatSync(fd).size;
