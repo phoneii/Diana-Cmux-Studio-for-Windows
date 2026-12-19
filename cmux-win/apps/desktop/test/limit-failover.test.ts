@@ -72,7 +72,7 @@ describe("moving the chat to an account with room", () => {
     writeFileSync(join(project, `${SID}.jsonl`), `${userEntry}\n${limitEntry("hit-1", RESET)}\n`);
     writeFileSync(join(project, SID, "subagents", "agent-1.jsonl"), "{}\n");
     let alive = true;
-    const state = { configDir: dirA(), pid: 4242 };
+    const state = { configDir: dirA(), pid: 4242, menu: "none" as "none" | "copied" | "no-copy" | "stuck", pending: false };
     const writes: string[] = [];
     const notes: Array<string | null> = [];
     const presented: string[] = [];
@@ -89,6 +89,8 @@ describe("moving the chat to an account with room", () => {
       usage: async (p) => usageOf(p),
       present: (_id, p) => presented.push(p.name),
       answerTrust: () => {},
+      answerAccount: async () => state.menu,
+      pendingInput: () => state.pending,
       alive: () => alive,
       logPath: join(home, "limit-failover.log"),
       handledPath: join(home, "handled.json"),
@@ -182,6 +184,40 @@ describe("moving the chat to an account with room", () => {
     expect(await failover.switchTo("surface:7", "Claude Z")).toBe("ไม่พบบัญชี Claude Z");
     (failover as unknown as { d: { statusOf: () => string } }).d.statusOf = () => "running";
     expect(await failover.switchTo("surface:7", "Claude B")).toMatch(/กำลังทำงาน/);
+    expect(writes).toEqual([]);
+  });
+
+  it("when the new account's Claude offers only Exit, resumes the chat on its own account and says so", async () => {
+    const { failover, writes, notes, presented, state } = setup(() => usage(10, 10));
+    state.menu = "no-copy";
+    expect(await failover.switchTo("surface:7", "Claude B")).toMatch(/^Claude B ไม่รับแชทนี้/);
+    expect(writes[3]).toBe(delegateLaunchLine(profiles()[1]!, "D:\\work\\app", MANUAL_CONTINUE_PROMPT, SID));
+    expect(writes[4]).toBe(delegateLaunchLine(profiles()[0]!, "D:\\work\\app", "", SID));
+    expect(presented).toEqual([]);
+    expect(notes.at(-1)).toBe("ย้ายไม่ได้ · Claude B ไม่รับแชทนี้ · กลับมาใช้ Claude A");
+  });
+
+  it("auto failover never retries an account that refused the chat: it waits for the reset instead", async () => {
+    const { failover, writes, notes, state } = setup(() => usage(10, 10));
+    state.menu = "no-copy";
+    await failover.check();
+    expect(writes.filter((w) => w.includes("--resume"))).toHaveLength(2); // there, and back
+    expect(notes.at(-1)).toMatch(/^limit หมดทุกบัญชี/);
+    expect((failover as unknown as { refused: Map<string, Set<string>> }).refused.get(SID)?.size).toBe(1);
+  });
+
+  it("stuck on the account menu: leaves the pane to the owner with a note, no second launch", async () => {
+    const { failover, writes, notes, state } = setup(() => usage(10, 10));
+    state.menu = "stuck";
+    expect(await failover.switchTo("surface:7", "Claude B")).toMatch(/ค้างที่หน้าถามบัญชี/);
+    expect(writes.filter((w) => w.includes("--resume"))).toHaveLength(1);
+    expect(notes.at(-1)).toBe("ย้ายไป Claude B ค้างที่หน้าถามบัญชี · ดูหน้าจอช่องนี้");
+  });
+
+  it("the owner's switch refuses while unsent text sits in the input box", async () => {
+    const { failover, writes, state } = setup(() => usage(10, 10));
+    state.pending = true;
+    expect(await failover.switchTo("surface:7", "Claude B")).toMatch(/ข้อความพิมพ์ค้าง/);
     expect(writes).toEqual([]);
   });
 

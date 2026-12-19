@@ -34,6 +34,7 @@ import { FileService } from "./panels/file-service";
 import { TopService } from "./panels/top-service";
 import { claudeProfiles, watchTrustPrompt } from "./agents/delegate";
 import { LimitFailover } from "./agents/limit-failover";
+import { watchAccountMenu } from "./agents/account-menu";
 import { PaneSleep, killTree, type PaneView } from "./agents/pane-sleep";
 import { ChatBindingTracker, readParents } from "./agents/chat-binding";
 import { readDianaUsage } from "./diana-usage";
@@ -314,6 +315,8 @@ async function start(): Promise<void> {
     usage: (profile) => readDianaUsage(profile),
     present: (id, profile) => void focusedBridge()?.call("surface.present", { surfaceId: id, profile, moved: true }).catch(() => null),
     answerTrust: (id) => { if (agents) watchTrustPrompt(agents, (data) => registered.host.write(id, data), id); },
+    answerAccount: (id) => (agents ? watchAccountMenu((fn) => agents!.tap(id, fn), (data) => registered.host.write(id, data)) : Promise.resolve("none")),
+    pendingInput: (id) => ownerInput.hasUnsent(id),
     alive: (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } },
     logPath: join(userData, "limit-failover.log"),
     handledPath: join(userData, "limit-failover-handled.json"),

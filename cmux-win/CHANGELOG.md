@@ -7,6 +7,21 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.16] - 2026-12-19
+
+Test build.
+
+### Fixed
+
+- Moving a chat to another account (limit failover or the account picker) now answers Claude Code's
+  "This session belongs to another account" menu: it picks "Copy to <account> and continue", then "Continue".
+  The chat goes on as a copy owned by the new account (Claude gives it a new session id). Before, the move
+  stopped at that menu with "Exit" selected, which is why automatic failover seemed not to work.
+- When Claude offers only "Exit" for a chat, the move stops, the chat is resumed on its own account and the
+  pane says it could not move. Failover does not try that account for that chat again; it waits for the reset.
+- A switch that stalls on that menu leaves a note on the pane instead of claiming a move.
+- The account picker refuses while there is unsent text in the input box, so it is not lost.
+
 ## [0.3.0-beta.15] - 2026-12-19
 
 Test build.

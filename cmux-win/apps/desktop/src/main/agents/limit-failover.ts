@@ -14,6 +14,7 @@ import { basename, dirname, join } from "node:path";
 import type { AgentStatus } from "../../shared/ipc";
 import type { DianaProfile, DianaUsage } from "../../shared/diana";
 import { transcriptPath, type ChatBinding } from "./chat-binding";
+import type { AccountMenuResult } from "./account-menu";
 import { chooseAccount, delegateLaunchLine, findAccount, whenText, type AccountChoice } from "./delegate";
 
 export const CONTINUE_PROMPT = "continue the task you were doing; the previous account ran out of limit";
@@ -97,6 +98,10 @@ export interface FailoverDeps {
   usage(profile: DianaProfile): Promise<DianaUsage | null>;
   present(surfaceId: string, profile: DianaProfile): void;
   answerTrust(surfaceId: string): void;
+  /** Answer Claude's "This session belongs to another account" menu after a resume line (none = no menu). */
+  answerAccount?(surfaceId: string): Promise<AccountMenuResult>;
+  /** The owner has typed text in the pane that was not sent: a manual switch would lose it. */
+  pendingInput?(surfaceId: string): boolean;
   alive(pid: number): boolean;
   /** Where moves are logged for the owner, and where handled hits are remembered. */
   logPath: string;
@@ -113,6 +118,8 @@ export class LimitFailover {
   private readonly seen = new Map<string, number>();
   private readonly noteTimers = new Map<string, NodeJS.Timeout>();
   private readonly handled: string[];
+  /** Session id -> account dirs (lowercase) whose Claude offered only "Exit" for it: never tried again. */
+  private readonly refused = new Map<string, Set<string>>();
   /** Account dir (lowercase) -> epoch s its own limit hit says it is out until. Beats lagging usage bars. */
   private readonly outUntil = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
@@ -184,7 +191,8 @@ export class LimitFailover {
   /** The best other account, read from the same limit bars as `delegate`. */
   private async choose(chat: ChatBinding): Promise<AccountChoice | null> {
     const from = accountDir(chat.configDir, this.d.home);
-    const others = this.d.profiles().filter((p) => !samePath(accountDir(p.configDir, this.d.home), from));
+    const refused = this.refused.get(chat.sessionId);
+    const others = this.d.profiles().filter((p) => !samePath(accountDir(p.configDir, this.d.home), from) && !refused?.has(accountKey(p.configDir, this.d.home)));
     const nowSec = this.now() / 1000;
     const usage = await Promise.all(others.map((p): Promise<DianaUsage | null> => {
       // An account that hit its limit is out until its reset, whatever its (up to 5 min old) bars say.
@@ -219,14 +227,15 @@ export class LimitFailover {
     const from = this.nameOf(chat.configDir);
     const why = `${from} ${hit.kind === "seven_day" ? "weekly" : hit.kind === "five_hour" ? "5-hour" : ""} limit until ${whenText(hit.resetsAt)}; ${choice.reason}`;
     const result = await this.relaunch(surfaceId, chat, file, choice.profile, CONTINUE_PROMPT, `ย้ายไป ${choice.profile.name} · limit ${from} หมด`, why);
-    if (result !== "moved") this.wait(surfaceId, chat, hit, null);
+    // Stuck on the account menu: the pane is in an unknown state, so leave it to the owner (the note says so).
+    if (result !== "moved" && result !== "stuck") this.wait(surfaceId, chat, hit, null);
   }
 
   /**
    * The one path that moves a chat to another account, for limit failover and
    * the owner's manual switch: copy the chat, leave Claude, resume it there.
    */
-  private async relaunch(surfaceId: string, chat: ChatBinding, file: string, profile: DianaProfile, prompt: string, noteText: string, why: string): Promise<"moved" | "copy-failed" | "no-exit"> {
+  private async relaunch(surfaceId: string, chat: ChatBinding, file: string, profile: DianaProfile, prompt: string, noteText: string, why: string): Promise<"moved" | "copy-failed" | "no-exit" | "refused" | "stuck"> {
     const from = this.nameOf(chat.configDir);
     const to = profile.name;
     try { copyChat(file, accountDir(profile.configDir, this.d.home)); }
@@ -244,6 +253,24 @@ export class LimitFailover {
     await this.sleep(1_500); // let PowerShell draw its prompt
     this.d.write(surfaceId, delegateLaunchLine(profile, chat.cwd, prompt, chat.sessionId));
     this.d.answerTrust(surfaceId);
+    const menu = this.d.answerAccount ? await this.d.answerAccount(surfaceId) : "none";
+    if (menu === "stuck") {
+      this.note(surfaceId, `ย้ายไป ${to} ค้างที่หน้าถามบัญชี · ดูหน้าจอช่องนี้`, null);
+      this.log(surfaceId, from, to, "stuck on Claude's account menu; left for the owner");
+      return "stuck";
+    }
+    if (menu === "no-copy") {
+      // Claude offered only "Exit" and has exited: bring the chat back on its own account.
+      this.refused.set(chat.sessionId, (this.refused.get(chat.sessionId) ?? new Set()).add(accountKey(profile.configDir, this.d.home)));
+      const home = this.d.profiles().find((p) => samePath(accountDir(p.configDir, this.d.home), accountDir(chat.configDir, this.d.home)))
+        ?? { id: from, name: from, provider: "claude" as const, configDir: chat.configDir };
+      await this.sleep(1_500);
+      this.d.write(surfaceId, delegateLaunchLine(home, chat.cwd, "", chat.sessionId));
+      this.d.answerTrust(surfaceId);
+      this.note(surfaceId, `ย้ายไม่ได้ · ${to} ไม่รับแชทนี้ · กลับมาใช้ ${from}`, NOTE_MS);
+      this.log(surfaceId, from, to, "Claude offered only Exit for this chat on the new account; resumed on the old one");
+      return "refused";
+    }
     this.d.present(surfaceId, profile);
     this.note(surfaceId, noteText, NOTE_MS);
     this.log(surfaceId, from, to, why);
@@ -264,6 +291,7 @@ export class LimitFailover {
     if (this.busy.has(surfaceId)) return "กำลังย้ายแชทช่องนี้อยู่";
     if (this.d.statusOf(surfaceId) === "running") return "Claude กำลังทำงาน รอให้เสร็จก่อนแล้วค่อยสลับ";
     if (!/^(powershell|pwsh)$/.test(this.d.shellOf(surfaceId) ?? "")) return "สลับได้เฉพาะช่องที่เป็น PowerShell";
+    if (this.d.pendingInput?.(surfaceId)) return "มีข้อความพิมพ์ค้างอยู่ ส่งหรือลบก่อนแล้วค่อยสลับ";
     const file = transcriptPath(accountDir(chat.configDir, this.d.home), chat.sessionId, chat.cwd);
     if (!file) return "หาไฟล์แชทไม่เจอ";
 
@@ -278,12 +306,15 @@ export class LimitFailover {
     if (waiting) { clearTimeout(waiting.timer); this.waiting.delete(surfaceId); }
 
     this.busy.add(surfaceId);
+    this.note(surfaceId, `กำลังย้ายไป ${profile.name}…`, null);
     try {
       // Stuck on a limit: ask it to carry on. Otherwise resume as it was and let the owner type.
       const result = await this.relaunch(surfaceId, chat, file, profile, hit ? MANUAL_CONTINUE_PROMPT : "", `สลับไป ${profile.name} แล้ว`, "switched by the owner");
-      if (result === "copy-failed") return "คัดลอกแชทไม่สำเร็จ ยังไม่ได้ย้าย";
-      if (result === "no-exit") return "Claude ไม่ยอมปิด ยังไม่ได้ย้าย";
-      return null;
+      if (result === "moved") return null;
+      if (result === "refused") return `${profile.name} ไม่รับแชทนี้ (Claude ให้เลือกแค่ปิด) กลับมาใช้บัญชีเดิมแล้ว`;
+      if (result === "stuck") return "ค้างที่หน้าถามบัญชีของ Claude ดูหน้าจอช่องนี้";
+      this.note(surfaceId, null, null);
+      return result === "copy-failed" ? "คัดลอกแชทไม่สำเร็จ ยังไม่ได้ย้าย" : "Claude ไม่ยอมปิด ยังไม่ได้ย้าย";
     } finally { this.busy.delete(surfaceId); }
   }
 
