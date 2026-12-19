@@ -55,7 +55,7 @@ export function accountMenuStep(screen: string): AccountMenuStep | null {
   if (/GoBack/.test(text) && /Continue/.test(text)) {
     const keys = pick(text, [/Continue/, /GoBack/], 0);
     if (keys) return { kind: "confirm", keys };
-    // shortcut: no frame of this page was captured; with no ❯ assume Go Back is picked, buttons stacked or side by side.
+    // Seen 19 Dec: stacked, ❯ on Go Back. Without a ❯ (a later layout) assume Go Back is picked, stacked or side by side.
     return { kind: "confirm", keys: text.search(/Continue/) < text.search(/GoBack/) ? [UP, "\x1b[D", "\r"] : [DOWN, "\x1b[C", "\r"] };
   }
   return null;

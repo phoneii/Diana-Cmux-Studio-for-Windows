@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountMenuStep, watchAccountMenu, type AccountMenuResult } from "../src/main/agents/account-menu";
-import { COPY_MENU, EXIT_ONLY_MENU } from "./account-menu-frames";
+import { CONFIRM_PAGE, COPY_MENU, EXIT_ONLY_MENU } from "./account-menu-frames";
 
 const DOWN = "\x1b[B";
 const UP = "\x1b[A";
@@ -25,6 +25,7 @@ describe("reading Claude's 'belongs to another account' menu (2026-12-19)", () =
   it("moves to Continue on the next page, which starts on Go Back", () => {
     expect(accountMenuStep("  Continue\n❯ Go Back\n")).toEqual({ kind: "confirm", keys: [UP, "\r"] });
     expect(accountMenuStep("❯ Go Back\n  Continue\n")).toEqual({ kind: "confirm", keys: [DOWN, "\r"] });
+    expect(accountMenuStep(live(CONFIRM_PAGE))).toEqual({ kind: "confirm", keys: [UP, "\r"] });
   });
 });
 
@@ -46,7 +47,7 @@ describe("answering the menu in a pane", () => {
     p.show(live(COPY_MENU));
     await vi.advanceTimersByTimeAsync(3_000);
     expect(p.writes).toEqual([DOWN, DOWN, "\r"]);
-    p.show("  Continue\n❯ Go Back\n");
+    p.show(live(CONFIRM_PAGE));
     await vi.advanceTimersByTimeAsync(3_000);
     expect(p.writes.slice(3)).toEqual([UP, "\r"]);
     p.show("∷ Copied to owner@example.com (Example). The original stays with the account that started it.");
