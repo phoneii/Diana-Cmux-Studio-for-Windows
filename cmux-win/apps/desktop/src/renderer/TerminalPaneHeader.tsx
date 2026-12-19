@@ -9,6 +9,7 @@ import { chatAccountName, resolveSurfaceProfile } from "./account-form";
 import { cleanPaneName, paneName } from "./pane-name";
 import { PANE_MIME, usePaneDrag } from "./PaneDropOverlay";
 import { PaneImages } from "./ImageTray";
+import { AccountSwitch } from "./AccountSwitch";
 import { closePane } from "./pane-close";
 import { CloseIcon, MaximizeIcon, PlayIcon, RestoreIcon, ReturnShellIcon } from "./icons";
 import type { AgentStatus } from "../shared/ipc";
@@ -46,6 +47,11 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
   };
   const identified = !returned && Boolean(agent?.agentId || agent?.agentName);
   const status = identified && agent ? statusLabel(agent.status) : launched ? "เปิด CLI แล้ว · ดู terminal" : returned ? "กลับสู่ shell" : "ยังไม่เริ่ม";
+  // The account picker replaces the account text in the title, so it is not shown twice.
+  const profiles = useDianaStore((s) => s.profiles);
+  const switchable = identified && account !== null && profiles.filter((p) => p.provider === "claude").length > 1;
+  const title = switchable && shown.title === account ? agent?.agentName?.trim() || "Claude" : shown.title;
+  const sub = switchable && shown.sub === account ? null : shown.sub;
 
   return (
     <>
@@ -63,7 +69,8 @@ export function TerminalPaneHeader({ surfaceId, workspaceId }: { surfaceId: stri
               onChange={(e) => setEditing(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") saveName(editing); else if (e.key === "Escape") setEditing(null); e.stopPropagation(); }}
               onBlur={() => saveName(editing)} />
-          : <span className="diana-pane-title" title={`${shown.title} — ดับเบิลคลิกเพื่อเปลี่ยนชื่อ`} onDoubleClick={() => setEditing(surface?.name ?? shown.title)}>{shown.title}{shown.sub && <small> · {shown.sub}</small>}</span>}
+          : <span className="diana-pane-title" title={`${shown.title} — ดับเบิลคลิกเพื่อเปลี่ยนชื่อ`} onDoubleClick={() => setEditing(surface?.name ?? shown.title)}>{title}{sub && <small> · {sub}</small>}</span>}
+        {switchable && account && <AccountSwitch surfaceId={surfaceId} account={account} running={agent?.status === "running"} profiles={profiles} />}
         {agent?.waitingMessages ? <span className="diana-pane-note diana-pane-waiting" role="status" title="ข้อความจาก AI ช่องอื่นรอส่งอยู่ จะส่งเองเมื่อคุณกด Enter หรือลบข้อความที่พิมพ์ค้าง แล้วไม่พิมพ์ต่อ 5 วินาที">✉ รอส่ง {agent.waitingMessages}</span> : null}
         {agent?.note && <span className="diana-pane-note" title={`${agent.note} — บันทึกอยู่ใน %APPDATA%/DIANA/limit-failover.log`}>{agent.note}</span>}
         <PaneImages surfaceId={surfaceId} />

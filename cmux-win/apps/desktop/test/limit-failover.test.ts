@@ -6,7 +6,7 @@ import type { DianaProfile, DianaUsage } from "../src/shared/diana";
 
 vi.mock("electron", () => ({ ipcMain: { handle: vi.fn() } }));
 const { chooseAccount, delegateLaunchLine } = await import("../src/main/agents/delegate");
-const { CONTINUE_PROMPT, LimitFailover, copyChat, readLimitHit } = await import("../src/main/agents/limit-failover");
+const { CONTINUE_PROMPT, MANUAL_CONTINUE_PROMPT, LimitFailover, copyChat, readLimitHit } = await import("../src/main/agents/limit-failover");
 
 const SID = "fa4b695b-8917-40cc-a394-d6972be5bdd2";
 const NOW = Date.parse("2026-12-03T05:00:00Z");
@@ -147,6 +147,42 @@ describe("moving the chat to an account with room", () => {
     await failover.check();
     expect(writes).toEqual([]);
     expect(notes.at(-1)).toMatch(/^limit หมดทุกบัญชี/);
+  });
+
+  it("the owner's switch moves a healthy chat with no prompt, even with auto failover off", async () => {
+    const { failover, writes, notes, presented } = setup(() => usage(10, 10));
+    (failover as unknown as { d: { enabled: () => boolean } }).d.enabled = () => false;
+    writeFileSync(join(dirA(), "projects", PROJECT, `${SID}.jsonl`), `${userEntry}\n${reply}\n`);
+    expect(await failover.switchTo("surface:7", "Claude B")).toBeNull();
+
+    expect(existsSync(join(dirB(), "projects", PROJECT, SID, "subagents", "agent-1.jsonl"))).toBe(true);
+    expect(writes.slice(0, 3)).toEqual(["\x03", "\x03", "\x03"]);
+    expect(writes[3]).toBe(delegateLaunchLine(profiles()[1]!, "D:\\work\\app", "", SID));
+    expect(presented).toEqual(["Claude B"]);
+    expect(notes.at(-1)).toBe("สลับไป Claude B แล้ว");
+    expect(readFileSync(join(home, "limit-failover.log"), "utf8")).toMatch(/surface:7\tClaude A\tClaude B\tswitched by the owner/);
+  });
+
+  it("the owner's switch off a limit asks it to carry on, and auto failover does not move it again", async () => {
+    const { failover, writes, state, revive } = setup(() => usage(10, 10));
+    expect(await failover.switchTo("surface:7", "b")).toBeNull();
+    expect(writes[3]).toBe(delegateLaunchLine(profiles()[1]!, "D:\\work\\app", MANUAL_CONTINUE_PROMPT, SID));
+
+    // Now on B, its copy still ends with A's hit: that is not B running out.
+    revive();
+    Object.assign(state, { configDir: dirB(), pid: 5151 });
+    writes.length = 0;
+    await failover.check();
+    expect(writes).toEqual([]);
+  });
+
+  it("the owner's switch refuses, with the reason, while working, onto the same account, or onto an unknown one", async () => {
+    const { failover, writes } = setup(() => usage(10, 10));
+    expect(await failover.switchTo("surface:7", "Claude A")).toBe("ช่องนี้ใช้ Claude A อยู่แล้ว");
+    expect(await failover.switchTo("surface:7", "Claude Z")).toBe("ไม่พบบัญชี Claude Z");
+    (failover as unknown as { d: { statusOf: () => string } }).d.statusOf = () => "running";
+    expect(await failover.switchTo("surface:7", "Claude B")).toMatch(/กำลังทำงาน/);
+    expect(writes).toEqual([]);
   });
 
   it("does not move while the pane is working", async () => {

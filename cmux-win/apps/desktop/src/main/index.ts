@@ -14,7 +14,7 @@
 import { app, ipcMain } from "electron";
 import { join } from "node:path";
 import { unlinkSync } from "node:fs";
-import { resolveSocketPassword } from "@cmux-win/control-protocol";
+import { err, ok, resolveSocketPassword } from "@cmux-win/control-protocol";
 import { windowsRelayDir } from "@cmux-win/wsl";
 import { WindowManager, type AppWindow } from "./window-manager";
 import { RendererBridge } from "./control/renderer-bridge";
@@ -342,6 +342,15 @@ async function start(): Promise<void> {
     if (typeof surfaceId !== "string") return;
     if (action === "wake") paneSleep?.wake(surfaceId); else if (action === "shell") paneSleep?.forget(surfaceId);
   });
+  // Owner 2026-12-19: move a pane's chat to another account by hand (pane header, `cmux-win switch-account`).
+  const switchAccount = async (surfaceId: string, account: string): Promise<string | null> => {
+    if (!failover) return "ยังไม่พร้อม";
+    // A sleeping pane would type its own resume line on the next Enter, on top of the moved chat.
+    if (paneSleep?.isSleeping(surfaceId)) return "ช่องนี้หลับอยู่ กด Enter ปลุกก่อนแล้วค่อยสลับ";
+    return failover.switchTo(surfaceId, account);
+  };
+  ipcMain.handle(Channels.agentSwitchAccount, (_e, surfaceId: unknown, account: unknown) =>
+    typeof surfaceId === "string" && typeof account === "string" ? switchAccount(surfaceId, account) : "คำขอไม่ถูกต้อง");
   ipcMain.on(Channels.agentAnswerTrust, (_e, surfaceId: unknown) => {
     if (typeof surfaceId === "string" && agents) watchTrustPrompt(agents, (data) => registered.host.write(surfaceId, data), surfaceId);
   });
@@ -368,6 +377,12 @@ async function start(): Promise<void> {
     layouts,
     aiSend,
   );
+  controlPlane.server.register("agent.switch_account", async (params) => {
+    const surfaceId = typeof params["surface_id"] === "string" ? params["surface_id"] : "";
+    const account = typeof params["account"] === "string" ? params["account"] : "";
+    const refused = await switchAccount(surfaceId, account);
+    return refused === null ? ok({ surface_id: surfaceId, account }) : err("refused", refused, { surface_id: surfaceId });
+  });
 
   ipcMain.on(Channels.settingsOpen, (_e, section: string | null) => openSettings(section ?? undefined));
   // M8: open a new peer window (Ctrl+Shift+N / palette / CLI window action).

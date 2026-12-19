@@ -170,6 +170,7 @@ const VERB_TABLE: Record<string, Verb> = {
   delegate: runDelegate,
   "pick-account": runPickAccount,
   "close-surface": runCloseSurface,
+  "switch-account": runSwitchAccount,
   "rename-tab": runRenameTab,
   "rename-surface": runRenameTab,
   team: runTeam,
@@ -787,6 +788,16 @@ async function runCloseSurface(args: string[], context: CommandContext): Promise
   if (surface === undefined) throw new CLIError("Usage: cmux-win close-surface --surface <id|ref>");
   const surfaceId = (await normalizeSurfaceHandle(surface, context.client, undefined)) ?? surface;
   const payload = await context.client.request("surface.close", { surface_id: surfaceId });
+  context.io.stdout(context.json ? jsonString(payload) : "OK");
+}
+
+/** `cmux-win switch-account --surface <id> --account <name>` — move a pane's Claude chat to another account, history kept. */
+async function runSwitchAccount(args: string[], context: CommandContext): Promise<void> {
+  const { value: surface, rest } = parseOption(args, "--surface");
+  const { value: account } = parseOption(rest, "--account");
+  if (surface === undefined || account === undefined) throw new CLIError(USAGE["switch-account"] ?? "Usage: cmux-win switch-account --surface <id|ref> --account <name>");
+  const surfaceId = (await normalizeSurfaceHandle(surface, context.client, undefined)) ?? surface;
+  const payload = await context.client.request("agent.switch_account", { surface_id: surfaceId, account });
   context.io.stdout(context.json ? jsonString(payload) : "OK");
 }
 

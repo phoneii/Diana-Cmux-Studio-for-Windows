@@ -40,6 +40,7 @@ Commands:
   delegate                   Hand work to another Claude or Codex in a new split (picks the account by limits)
   pick-account               Print which Claude account should take new work, and why
   close-surface              Close a pane (e.g. a finished delegate helper)
+  switch-account             Move a pane's Claude chat to another account, history kept
   rename-tab                 Name a pane by its topic (default: your own pane)
   notify                     Send a notification to a workspace/surface
   wsl                        WSL2: list-distros | install-cli (Windows)
@@ -89,6 +90,7 @@ export const USAGE: Record<string, string> = {
   ].join("\n"),
   "pick-account": "Usage: cmux-win pick-account [--json]",
   "close-surface": "Usage: cmux-win close-surface --surface <id|ref>",
+  "switch-account": "Usage: cmux-win switch-account --surface <id|ref> --account <name>",
   "rename-tab": "Usage: cmux-win rename-tab [--surface <id|ref>] <name> | --clear",
   "rename-surface": "Usage: cmux-win rename-tab [--surface <id|ref>] <name> | --clear",
   identify:

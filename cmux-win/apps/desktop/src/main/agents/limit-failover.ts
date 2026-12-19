@@ -14,9 +14,10 @@ import { basename, dirname, join } from "node:path";
 import type { AgentStatus } from "../../shared/ipc";
 import type { DianaProfile, DianaUsage } from "../../shared/diana";
 import { transcriptPath, type ChatBinding } from "./chat-binding";
-import { chooseAccount, delegateLaunchLine, whenText, type AccountChoice } from "./delegate";
+import { chooseAccount, delegateLaunchLine, findAccount, whenText, type AccountChoice } from "./delegate";
 
 export const CONTINUE_PROMPT = "continue the task you were doing; the previous account ran out of limit";
+export const MANUAL_CONTINUE_PROMPT = "continue the task you were doing";
 const TAIL_BYTES = 64 * 1024;
 const EXIT_WAIT_MS = 20_000;
 const MAX_WAIT_STEP_MS = 30 * 60_000;
@@ -216,10 +217,20 @@ export class LimitFailover {
 
   private async move(surfaceId: string, chat: ChatBinding, file: string, choice: AccountChoice, hit: LimitHit): Promise<void> {
     const from = this.nameOf(chat.configDir);
-    const to = choice.profile.name;
     const why = `${from} ${hit.kind === "seven_day" ? "weekly" : hit.kind === "five_hour" ? "5-hour" : ""} limit until ${whenText(hit.resetsAt)}; ${choice.reason}`;
-    try { copyChat(file, accountDir(choice.profile.configDir, this.d.home)); }
-    catch (error) { this.log(surfaceId, from, to, `copy failed, not moved: ${String(error)}`); this.wait(surfaceId, chat, hit, null); return; }
+    const result = await this.relaunch(surfaceId, chat, file, choice.profile, CONTINUE_PROMPT, `ย้ายไป ${choice.profile.name} · limit ${from} หมด`, why);
+    if (result !== "moved") this.wait(surfaceId, chat, hit, null);
+  }
+
+  /**
+   * The one path that moves a chat to another account, for limit failover and
+   * the owner's manual switch: copy the chat, leave Claude, resume it there.
+   */
+  private async relaunch(surfaceId: string, chat: ChatBinding, file: string, profile: DianaProfile, prompt: string, noteText: string, why: string): Promise<"moved" | "copy-failed" | "no-exit"> {
+    const from = this.nameOf(chat.configDir);
+    const to = profile.name;
+    try { copyChat(file, accountDir(profile.configDir, this.d.home)); }
+    catch (error) { this.log(surfaceId, from, to, `copy failed, not moved: ${String(error)}`); return "copy-failed"; }
 
     // Leave Claude: Ctrl+C clears any typed text, the next two exit. The resume
     // line is typed only once claude.exe is gone, never into a live Claude (2026-11-30 bug).
@@ -227,16 +238,53 @@ export class LimitFailover {
     const deadline = this.now() + EXIT_WAIT_MS;
     while (chat.pid !== undefined && this.d.alive(chat.pid) && this.now() < deadline) await this.sleep(500);
     if (chat.pid === undefined || this.d.alive(chat.pid)) {
-      this.log(surfaceId, from, to, "Claude did not exit; not moved, continuing here at the reset");
-      this.wait(surfaceId, chat, hit, null);
-      return;
+      this.log(surfaceId, from, to, "Claude did not exit; not moved");
+      return "no-exit";
     }
     await this.sleep(1_500); // let PowerShell draw its prompt
-    this.d.write(surfaceId, delegateLaunchLine(choice.profile, chat.cwd, CONTINUE_PROMPT, chat.sessionId));
+    this.d.write(surfaceId, delegateLaunchLine(profile, chat.cwd, prompt, chat.sessionId));
     this.d.answerTrust(surfaceId);
-    this.d.present(surfaceId, choice.profile);
-    this.note(surfaceId, `ย้ายไป ${to} · limit ${from} หมด`, NOTE_MS);
+    this.d.present(surfaceId, profile);
+    this.note(surfaceId, noteText, NOTE_MS);
     this.log(surfaceId, from, to, why);
+    return "moved";
+  }
+
+  /**
+   * The owner picked another account in the pane header (or `cmux-win
+   * switch-account`): move the chat there now, limit hit or not. Works with
+   * auto failover switched off. Returns why it refused, or null once moved.
+   */
+  async switchTo(surfaceId: string, account: string): Promise<string | null> {
+    const chat = this.d.chatOf(surfaceId);
+    if (!chat || chat.pid === undefined) return "ไม่มีแชท Claude เปิดอยู่ในช่องนี้";
+    const profile = findAccount(this.d.profiles(), account);
+    if (!profile) return `ไม่พบบัญชี ${account}`;
+    if (samePath(accountDir(profile.configDir, this.d.home), accountDir(chat.configDir, this.d.home))) return `ช่องนี้ใช้ ${profile.name} อยู่แล้ว`;
+    if (this.busy.has(surfaceId)) return "กำลังย้ายแชทช่องนี้อยู่";
+    if (this.d.statusOf(surfaceId) === "running") return "Claude กำลังทำงาน รอให้เสร็จก่อนแล้วค่อยสลับ";
+    if (!/^(powershell|pwsh)$/.test(this.d.shellOf(surfaceId) ?? "")) return "สลับได้เฉพาะช่องที่เป็น PowerShell";
+    const file = transcriptPath(accountDir(chat.configDir, this.d.home), chat.sessionId, chat.cwd);
+    if (!file) return "หาไฟล์แชทไม่เจอ";
+
+    let hit: LimitHit | null = null;
+    try { hit = readLimitHit(readTail(file), this.now() / 1000); } catch { /* unreadable tail: plain switch */ }
+    if (hit && !this.handled.includes(hit.uuid)) {
+      // The copied chat ends with this hit: without this the next check blames the new account and moves it again.
+      this.remember(hit.uuid);
+      this.outUntil.set(accountKey(chat.configDir, this.d.home), hit.resetsAt);
+    }
+    const waiting = this.waiting.get(surfaceId);
+    if (waiting) { clearTimeout(waiting.timer); this.waiting.delete(surfaceId); }
+
+    this.busy.add(surfaceId);
+    try {
+      // Stuck on a limit: ask it to carry on. Otherwise resume as it was and let the owner type.
+      const result = await this.relaunch(surfaceId, chat, file, profile, hit ? MANUAL_CONTINUE_PROMPT : "", `สลับไป ${profile.name} แล้ว`, "switched by the owner");
+      if (result === "copy-failed") return "คัดลอกแชทไม่สำเร็จ ยังไม่ได้ย้าย";
+      if (result === "no-exit") return "Claude ไม่ยอมปิด ยังไม่ได้ย้าย";
+      return null;
+    } finally { this.busy.delete(surfaceId); }
   }
 
   /**

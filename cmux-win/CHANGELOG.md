@@ -7,6 +7,18 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.15] - 2026-12-19
+
+Test build.
+
+### Added
+
+- Switch a pane's Claude account by hand: the account name in the pane header is now a picker. Pick another
+  account and the same chat carries on there with its full history, for when automatic failover did not move it.
+  Locked while Claude is working. A chat stuck on a limit is asked to continue; any other chat resumes as it was.
+  Each switch is logged in `%APPDATA%\DIANA\limit-failover.log`. The same move from a pane or script:
+  `cmux-win switch-account --surface surface:N --account "Claude A"`.
+
 ## [0.3.0-beta.14] - 2026-12-14
 
 Test build.

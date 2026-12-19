@@ -101,6 +101,8 @@ export const Channels = {
   agentAnswerTrust: "agent:answer-trust",
   /** A sleeping pane: "wake" types its resume line, "shell" leaves it as a plain shell. */
   agentSleepAction: "agent:sleep-action",
+  /** The owner moves a pane's chat to another Claude account: resolves to why it refused, or null. */
+  agentSwitchAccount: "agent:switch-account",
   // M6: composited WebContentsView panels (browser / markdown / diff).
   //   panelSync     — renderer pushes the full set of live panel surfaces with
   //                   their content rects + visibility; main reconciles views
@@ -739,6 +741,7 @@ export interface CmuxWinApi {
   /** Watch this pane briefly and accept Claude's folder-trust prompt (restored chats). */
   answerTrust(surfaceId: string): void;
   sleepAction(surfaceId: string, action: "wake" | "shell"): void;
+  switchAccount(surfaceId: string, account: string): Promise<string | null>;
   // M6: composited panels.
   /** Push the full set of live panel surfaces + rects (coalesced upstream). */
   syncPanels(items: PanelSyncItem[]): void;

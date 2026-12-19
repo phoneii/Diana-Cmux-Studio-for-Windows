@@ -100,7 +100,8 @@ export function delegateLaunchLine(profile: DianaProfile, cwd: string, prompt: s
     ? `$env:${envName} = ${psQuote(profile.configDir)}`
     : `Remove-Item Env:${envName} -ErrorAction SilentlyContinue`;
   const chat = agent === "claude" && resume && /^[0-9a-f-]{36}$/.test(resume) ? `--resume ${resume} ` : "";
-  return `${env}; Set-Location -LiteralPath ${psQuote(cwd)}; ${agent} ${chat}${psQuote(prompt)}\r`;
+  // An empty prompt resumes the chat as it was, waiting for the owner (manual account switch).
+  return `${env}; Set-Location -LiteralPath ${psQuote(cwd)}; ${`${agent} ${chat}${prompt ? psQuote(prompt) : ""}`.trimEnd()}\r`;
 }
 
 /** First message for the delegated Claude. */

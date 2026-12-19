@@ -140,6 +140,7 @@ const api: CmuxWinApi = {
     ipcRenderer.invoke(Channels.agentSessions, cwd),
   answerTrust: (surfaceId: string): void => ipcRenderer.send(Channels.agentAnswerTrust, surfaceId),
   sleepAction: (surfaceId: string, action: "wake" | "shell"): void => ipcRenderer.send(Channels.agentSleepAction, surfaceId, action),
+  switchAccount: (surfaceId: string, account: string): Promise<string | null> => ipcRenderer.invoke(Channels.agentSwitchAccount, surfaceId, account),
 
   // M6: composited panels.
   syncPanels: (items: PanelSyncItem[]): void => {

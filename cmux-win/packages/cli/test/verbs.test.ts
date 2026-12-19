@@ -484,6 +484,17 @@ describe("rename-tab", () => {
   });
 });
 
+describe("switch-account", () => {
+  it("asks the app to move the pane's chat to the named account", async () => {
+    const calls: JsonObject[] = [];
+    server.register("agent.switch_account", (params) => { calls.push(params); return ok({ surface_id: "surface:9", account: "Claude A" }); });
+    const done = await run(["switch-account", "--surface", "surface:9", "--account", "Claude A"], {});
+    expect(done.code).toBe(0);
+    expect(calls[0]).toMatchObject({ account: "Claude A" });
+    expect((await run(["switch-account", "--surface", "surface:9"], {})).code).not.toBe(0);
+  });
+});
+
 describe("delegate", () => {
   it("passes --agent codex through, and leaves it out by default", async () => {
     const calls: JsonObject[] = [];

@@ -110,6 +110,11 @@ describe("starting a delegated Codex (owner 2026-12-04)", () => {
       .toBe(`$env:CLAUDE_CONFIG_DIR = 'C:\\Users\\me\\.claude-accounts\\claude-personal'; Set-Location -LiteralPath 'D:\\work'; claude --resume ${resume} 'go'\r`);
   });
 
+  it("resumes a Claude chat with no prompt when none is given (manual account switch)", () => {
+    expect(delegateLaunchLine(B, "D:\\work", "", resume))
+      .toBe(`$env:CLAUDE_CONFIG_DIR = 'C:\\Users\\me\\.claude-accounts\\claude-personal'; Set-Location -LiteralPath 'D:\\work'; claude --resume ${resume}\r`);
+  });
+
   it("picks the named Codex account, else the first one, else Codex's own login", () => {
     expect(codexAccount([X, Y], "codex home")?.id).toBe("codex-home");
     expect(codexAccount([X, Y], "nobody")).toBeNull();
