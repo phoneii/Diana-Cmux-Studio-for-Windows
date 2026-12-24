@@ -67,7 +67,7 @@ import {
 } from "../../shared/ipc";
 import type { NotificationService } from "../notifications/notification-service";
 import { WorkingMarker } from "./working-marker";
-import { transcriptPath, type ChatBinding } from "./chat-binding";
+import { transcriptPath, type ChatBinding, type CodexChat } from "./chat-binding";
 import { accountDir } from "./limit-failover";
 import { TranscriptWork, type PaneWork } from "./transcript-work";
 
@@ -120,6 +120,7 @@ function statusRank(s: AgentStatus): number {
 
 export class AgentService {
   private chatOf: ((surfaceId: string) => ChatBinding | null) | null = null;
+  private codexOf: ((surfaceId: string) => CodexChat | null) | null = null;
   /** Short-lived output watchers (delegate answers the trust prompt). */
   private readonly taps = new Map<string, Set<(chunk: string) => void>>();
   private readonly surfaces = new Map<string, SurfaceRec>();
@@ -663,6 +664,7 @@ export class AgentService {
       sessionId: rec.sessionId ?? chat?.sessionId ?? null,
       resumeCommand,
       chat,
+      codexChat: this.codexOf?.(surfaceId) ?? null,
       note: this.notes.get(surfaceId) ?? null,
       sleeping: this.sleeping.get(surfaceId) ?? null,
       waitingMessages: this.waiting.get(surfaceId) ?? 0,
@@ -712,9 +714,10 @@ export class AgentService {
     this.schedulePush();
   }
 
-  /** Source of the Claude chat open in each pane (see chat-binding.ts). */
-  setChatSource(chatOf: (surfaceId: string) => ChatBinding | null): void {
+  /** Source of the Claude (and Codex) chat open in each pane (see chat-binding.ts). */
+  setChatSource(chatOf: (surfaceId: string) => ChatBinding | null, codexOf?: (surfaceId: string) => CodexChat | null): void {
     this.chatOf = chatOf;
+    this.codexOf = codexOf ?? null;
   }
 
   /** The chat source changed: republish so the session snapshot picks it up. */

@@ -38,13 +38,13 @@ const LAYOUT_DEBOUNCE_MS = 800;
 const SCROLLBACK_INTERVAL_MS = 8_000; // cmux autosaveInterval
 
 /**
- * The resume line for a pane's Claude chat in its shell, or null: go to the
- * chat's folder, set the account, `claude --resume <id>`. The folder is in the
+ * The resume line for a pane's Claude or Codex chat in its shell, or null: go to the
+ * chat's folder, set the account, `claude --resume <id>` (or `codex resume <id>`). The folder is in the
  * line itself because main re-stamps a snapshot's cwd with the shell's real cwd
  * (seen 2026-11-28: panes reopened in the home folder, Claude asked to trust it
  * home folder and exited).
  */
-export function chatResumeCommand(chat: { sessionId: string; cwd: string; configDir: string | null }, shell: string): string | null {
+export function chatResumeCommand(chat: { sessionId: string; cwd: string; configDir: string | null }, shell: string, provider: "claude" | "codex" = "claude"): string | null {
   if (/[\x00-\x1f]/.test(chat.cwd)) return null;
   let cd: string;
   if (shell === "powershell" || shell === "pwsh") cd = `Set-Location -LiteralPath '${chat.cwd.replaceAll("'", "''")}'; `;
@@ -52,7 +52,7 @@ export function chatResumeCommand(chat: { sessionId: string; cwd: string; config
   else if (["bash", "zsh", "posix", "wsl"].includes(shell)) cd = `cd '${chat.cwd.replaceAll("'", "'\\''")}' && `;
   else return null;
   try {
-    return cd + agentCommand({ id: "resume", name: "Claude", provider: "claude", configDir: chat.configDir }, shell, chat.sessionId, null).replace(/\r$/, "");
+    return cd + agentCommand({ id: "resume", name: provider, provider, configDir: chat.configDir }, shell, chat.sessionId, null).replace(/\r$/, "");
   } catch { return null; }
 }
 
@@ -111,12 +111,19 @@ export function buildSnapshot(captureScrollback: boolean): SessionSnapshot {
     // A sleeping pane (pane-sleep.ts) has no claude.exe, but its chat still comes back on restart.
     const chat = agent?.chat ?? agent?.sleeping?.chat ?? null;
     const chatResume = chat ? chatResumeCommand(chat, meta.shell) : null;
+    const codex = agent?.codexChat ?? null;
+    const codexResume = codex ? chatResumeCommand(codex, meta.shell, "codex") : null;
     if (chat && chatResume) {
       // The Claude chat open in this pane (from Claude's session files): resume
       // it in its own folder with the same account.
       snap.agentId = "claude";
       snap.agentSessionId = chat.sessionId;
       snap.agentResumeCommand = chatResume;
+    } else if (codex && codexResume) {
+      // Owner 2026-12-24: Codex panes come back too, same folder and CODEX_HOME.
+      snap.agentId = "codex";
+      snap.agentSessionId = codex.sessionId;
+      snap.agentResumeCommand = codexResume;
     } else if (agent && agent.sessionId && agent.resumeCommand) {
       snap.agentId = agent.agentId;
       snap.agentSessionId = agent.sessionId;

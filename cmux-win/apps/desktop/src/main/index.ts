@@ -296,8 +296,9 @@ async function start(): Promise<void> {
   // Which Claude chat is open in each pane, so a restart resumes every chat.
   const accountsPath = join(app.getPath("userData"), "accounts.json");
   chats = new ChatBindingTracker(app.getPath("home"), () => registered.host.pids(), () => agents?.chatsChanged(), undefined,
-    () => claudeProfiles(accountsPath).flatMap((p) => (p.configDir ? [p.configDir] : [])));
-  agents.setChatSource((surfaceId) => chats?.get(surfaceId) ?? null);
+    () => claudeProfiles(accountsPath).flatMap((p) => (p.configDir ? [p.configDir] : [])),
+    () => claudeProfiles(accountsPath, "codex").flatMap((p) => (p.configDir ? [p.configDir] : [])));
+  agents.setChatSource((surfaceId) => chats?.get(surfaceId) ?? null, (surfaceId) => chats?.codex(surfaceId) ?? null);
   agents.watchTranscripts(app.getPath("home"));
   chats.start();
   // Owner 2026-12-03: a pane whose account runs out carries on, by itself, on an account with room.

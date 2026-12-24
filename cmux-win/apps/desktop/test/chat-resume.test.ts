@@ -8,13 +8,14 @@ vi.mock("../src/renderer/terminal-instance", () => ({
   primeRestore: (map: Record<string, { resumeCommand: string | null; cwd: string }>) => { primed.map = map; },
   getInstance: () => undefined,
 }));
-vi.mock("../src/renderer/store/workspaceStore", () => ({ useWorkspaceStore: { getState: () => ({ hydrate: () => {} }) } }));
-vi.mock("../src/renderer/store/agentStore", () => ({ useAgentStore: { getState: () => ({ view: { surfaces: {} } }) } }));
+const stores = vi.hoisted(() => ({ surfaces: {} as Record<string, unknown>, agents: {} as Record<string, unknown> }));
+vi.mock("../src/renderer/store/workspaceStore", () => ({ useWorkspaceStore: { getState: () => ({ hydrate: () => {}, surfaces: stores.surfaces, workspaces: [] }) } }));
+vi.mock("../src/renderer/store/agentStore", () => ({ useAgentStore: { getState: () => ({ view: { surfaces: stores.agents } }) } }));
 vi.mock("../src/renderer/pane-registry", () => ({ getPane: () => undefined }));
 vi.mock("../src/renderer/diana-state", () => ({ useDianaStore: { getState: () => ({}) } }));
 
-const { bindChats, claudeConfigDirs, readSessionFiles, surfaceForPid } = await import("../src/main/agents/chat-binding");
-const { chatResumeCommand, restoreSessionBeforeRender } = await import("../src/renderer/session-restore");
+const { bindChats, bindCodexChats, claudeConfigDirs, codexHomes, parseProcesses, readSessionFiles, surfaceForPid } = await import("../src/main/agents/chat-binding");
+const { buildSnapshot, chatResumeCommand, restoreSessionBeforeRender } = await import("../src/renderer/session-restore");
 
 const SID = "fa4b695b-8917-40cc-a394-d6972be5bdd2";
 let home: string | null = null;
@@ -111,5 +112,75 @@ describe("restart brings every chat back", () => {
     expect(primed.map?.["surface:1"]?.resumeCommand).toBe(resume + "\r");
     expect(primed.map?.["surface:2"]?.resumeCommand).toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Codex panes come back after a restart too (owner 2026-12-24)", () => {
+  // Codex ids are UUIDv7: the first 48 bits are the creation time in ms.
+  const at = (ms: number): string => { const h = ms.toString(16).padStart(12, "0"); return `${h.slice(0, 8)}-${h.slice(8)}-7000-8000-000000000000`; };
+  const T = Date.UTC(2026, 11, 24, 7, 39, 56); // 14:39:56 in Bangkok
+  const dayOf = (dir: string, ms: number): string => {
+    const d = new Date(ms);
+    return join(dir, "sessions", String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0"));
+  };
+  const rollout = (dir: string, id: string, ms: number, source: string, cwd: string, originator = "codex-tui"): void => {
+    mkdirSync(dayOf(dir, ms), { recursive: true });
+    const meta = { timestamp: new Date(ms).toISOString(), type: "session_meta", payload: { session_id: id, id, timestamp: new Date(ms).toISOString(), cwd, originator, source: JSON.parse(source), base_instructions: { text: "x".repeat(40_000) } } };
+    writeFileSync(join(dayOf(dir, ms), `rollout-x-${id}.jsonl`), JSON.stringify(meta) + "\n" + JSON.stringify({ type: "event" }) + "\n");
+  };
+  const EXE = String.raw`"C:\npm\codex-win32-x64\vendor\bin\codex.exe"`;
+
+  it("finds each pane's Codex chat: a fresh codex by start time, a resumed one by its id", () => {
+    home = mkdtempSync(join(tmpdir(), "codex-bind-"));
+    const codexB = join(home, "codex-b");
+    const fresh = at(T + 2_000), guardian = at(T + 3_000), exec = at(T + 2_500), ide = at(T + 2_200), old = at(T - 3 * 86_400_000);
+    // Real pane chats say source "vscode" (the TUI talks to the shared app-server) and originator codex-tui.
+    rollout(join(home, ".codex"), fresh, T + 2_000, '"vscode"', String.raw`\\?\D:\work\scan`);
+    rollout(join(home, ".codex"), guardian, T + 3_000, '{"subagent":{"other":"guardian"}}', String.raw`D:\work\scan`);
+    rollout(join(home, ".codex"), exec, T + 2_500, '"exec"', String.raw`E:\next`, "codex_exec");
+    rollout(join(home, ".codex"), ide, T + 2_200, '"vscode"', String.raw`D:\ide`, "codex_vscode");
+    rollout(codexB, old, T - 3 * 86_400_000, '"cli"', String.raw`D:\old chat`);
+    const procs = [
+      { pid: 30, startedAt: T, args: `${EXE} "You were started by cmux-win delegate. Do not resume ${old}."` },
+      { pid: 31, startedAt: T + 1_000, args: `${EXE} resume ${old}` },
+      { pid: 32, startedAt: T + 5_000, args: `${EXE} app-server --listen` },
+      { pid: 34, startedAt: T + 1_500, args: `${EXE} resume --last` },
+    ];
+    const parents = new Map([[30, 20], [20, 1], [31, 2], [32, 30], [34, 4], [1, 0], [2, 0], [4, 0]]);
+    const roots = new Map([["surface:377", 1], ["surface:378", 2], ["surface:8", 4]]);
+    const bound = bindCodexChats(procs, parents, roots, codexHomes(home, [codexB]));
+    expect(bound.get("surface:377")).toEqual({ sessionId: fresh, cwd: String.raw`D:\work\scan`, configDir: null });
+    expect(bound.get("surface:378")).toEqual({ sessionId: old, cwd: String.raw`D:\old chat`, configDir: codexB });
+    expect(bound.has("surface:8")).toBe(false); // resume --last names no chat: no guess
+    expect(bound.size).toBe(2);
+  });
+
+  it("an idle codex does not take the chat of a pane started after it (review 2026-12-24)", () => {
+    home = mkdtempSync(join(tmpdir(), "codex-bind-"));
+    const later = at(T + 12_000);
+    rollout(join(home, ".codex"), later, T + 12_000, '"cli"', String.raw`D:\b`);
+    const procs = [{ pid: 40, startedAt: T, args: EXE }, { pid: 41, startedAt: T + 10_000, args: EXE }];
+    const bound = bindCodexChats(procs, new Map([[40, 1], [41, 2], [1, 0], [2, 0]]), new Map([["surface:A", 1], ["surface:B", 2]]), codexHomes(home));
+    expect(bound.get("surface:B")?.sessionId).toBe(later);
+    expect(bound.has("surface:A")).toBe(false);
+  });
+
+  it("reads codex.exe start times and command lines from the process table", () => {
+    const p = parseProcesses("10,1\r\n30,20,1798097995000,codex.exe resume a,b\r\n\r\n4,0\r\nbad,line\r\n");
+    expect([...p.parents]).toEqual([[10, 1], [30, 20], [4, 0]]);
+    expect(p.codex).toEqual([{ pid: 30, startedAt: 1798097995000, args: "codex.exe resume a,b" }]);
+  });
+
+  it("saves `codex resume <id>` in the chat's folder and account for a Codex pane", () => {
+    const id = at(T);
+    stores.surfaces = { "surface:377": { shell: "powershell", cwd: "C:/Users/me", title: "codex", kind: "terminal" } };
+    stores.agents = { "surface:377": { codexChat: { sessionId: id, cwd: String.raw`D:\work\scan`, configDir: null } } };
+    const snap = buildSnapshot(false).surfaces["surface:377"]!;
+    expect(snap.agentId).toBe("codex");
+    expect(snap.agentResumeCommand).toBe(String.raw`Set-Location -LiteralPath 'D:\work\scan'; Remove-Item Env:CODEX_HOME -ErrorAction SilentlyContinue; codex resume ` + id);
+    stores.agents = { "surface:377": { codexChat: { sessionId: id, cwd: "D:\\w", configDir: "C:\\codex-b" } } };
+    expect(buildSnapshot(false).surfaces["surface:377"]!.agentResumeCommand).toBe(`Set-Location -LiteralPath 'D:\\w'; $env:CODEX_HOME = 'C:\\codex-b'; codex resume ${id}`);
+    stores.surfaces = {};
+    stores.agents = {};
   });
 });

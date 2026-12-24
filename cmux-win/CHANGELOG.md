@@ -7,6 +7,19 @@ between releases are `<next minor>-beta.N`.
 
 ## [Unreleased]
 
+## [0.3.0-beta.17] - 2026-12-24
+
+Test build.
+
+### Fixed
+
+- Codex panes come back after closing and reopening cmux Studio, like Claude panes: each pane types
+  `codex resume <id>` in the chat's own folder with the same `CODEX_HOME`. Before, only Claude chats were
+  saved, so a Codex pane reopened as an empty shell. The pane's chat is found from Codex's own files
+  (`<CODEX_HOME>/sessions/`), no hook needed: `resume <id>` on the running codex.exe, else the first new chat
+  written after it started. Background `codex exec` runs and guardian reviews are never taken for a pane.
+  Known limit: a chat switched inside Codex (`/new`, `/resume`) is picked up only after that Codex restarts.
+
 ## [0.3.0-beta.16] - 2026-12-19
 
 Test build.

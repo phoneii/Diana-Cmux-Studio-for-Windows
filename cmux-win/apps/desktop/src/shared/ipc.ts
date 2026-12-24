@@ -379,6 +379,8 @@ export interface AgentSurfaceState {
   resumeCommand: string | null;
   /** The Claude chat open in this pane, read from Claude's own session files. */
   chat?: { sessionId: string; cwd: string; configDir: string | null } | null;
+  /** The Codex chat open in this pane, from Codex's rollout files (restart resumes it). */
+  codexChat?: { sessionId: string; cwd: string; configDir: string | null } | null;
   /** Limit failover: which account the chat moved to and why, or when it continues. */
   note?: string | null;
   /** AI messages (`send --submit`) held until the owner finishes typing in this pane. */
